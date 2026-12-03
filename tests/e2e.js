@@ -396,6 +396,9 @@ const b64 = f => fs.readFileSync(f).toString("base64");
       }, sel);
     }
     check("Labor tables freeze up to 성명 and expense tables up to 계정/항목 when scrolled sideways", frz.internal[0] === "성명" && frz.internal[1] === 0 && frz.expense[0] === "계정 / 항목" && frz.expense[1] === 0, JSON.stringify(frz));
+    // 탭 줄 고정: 화면을 내려도 머리줄 바로 아래에
+    const tabPos = await page.evaluate(async () => { window.scrollTo(0, 600); await new Promise(r => setTimeout(r, 50)); const t = document.getElementById("tabs").getBoundingClientRect(), h = document.querySelector(".topbar").getBoundingClientRect(); window.scrollTo(0, 0); return [Math.round(t.top - h.bottom), document.body.scrollHeight > innerHeight + 600]; });
+    check("Tab bar stays just below the header when the page is scrolled", tabPos[0] >= 0 && tabPos[0] <= 12 || !tabPos[1], JSON.stringify(tabPos));
     let merged = "";
     try { merged = execFileSync("python3", ["-c", `import openpyxl,sys;wb=openpyxl.load_workbook(sys.argv[1]);ws=wb["01_통합보고"];r=[k for k in range(1,60) if ws.cell(k,2).value=="프로젝트 설명"][0];m=[str(x) for x in ws.merged_cells.ranges if x.min_row==r][0];print(m, ws.row_dimensions[r].height, ws["B1"].font.b, ws.cell(r,2).fill.fgColor.rgb, ws["A1"].parent.column_dimensions["A"].width, len(wb.sheetnames))`, rpath], { encoding: "utf8" }).trim(); } catch (e) { merged = "openpyxl: " + e.message.split("\n")[0]; }
     check("Report: styled like the company form (gray labels, merged description C:J with a fitted row height)", /^C\d+:J\d+ \d+(\.\d+)? True FFEEF2F7 2(\.0)? 3$/.test(merged) && Number(merged.split(" ")[1]) >= 30, merged);

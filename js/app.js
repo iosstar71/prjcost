@@ -6,7 +6,7 @@
   "use strict";
   const PC = root.PC;
   const { Calc, Model: M, Store, UI, Views, Xlsx: X, Workbook: W, clone, won, esc, num, safeId } = PC;
-  const APP_NAME = "PM Hub Cost", VERSION = "v1.0.9";
+  const APP_NAME = "PM Hub Cost", VERSION = "v1.0.10";
   PC.VERSION = VERSION;   // 엑셀 00_Export_Meta 에 적음
 
   const S = {
@@ -631,6 +631,10 @@
   async function start() {
     $("verBadge").textContent = VERSION;
     PC.fillIcons();
+    // 탭 줄을 머리줄 바로 아래에 고정 — 머리줄이 두 줄로 바뀌어도 맞게
+    const bar = document.querySelector(".topbar"), setBarH = () => document.documentElement.style.setProperty("--topbar-h", `${bar.getBoundingClientRect().height}px`);
+    setBarH();
+    if (typeof ResizeObserver !== "undefined") new ResizeObserver(setBarH).observe(bar);
     S.proj = M.newProject(S.master);
     markSaved();
     document.addEventListener("change", e => {

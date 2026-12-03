@@ -340,3 +340,6 @@ table[data-freeze] .fz4 { left: var(--fz4); }
 table[data-freeze] .fz5 { left: var(--fz5); }
 table[data-freeze] .fz6 { left: var(--fz6); }
 table[data-freeze] .fz7 { left: var(--fz7); }
+
+/* ---------- 탭 줄 고정: 머리줄 바로 아래 (머리줄 높이는 app.js 가 --topbar-h 로) — 위 틈은 바탕색으로 덮어 표가 비치지 않게 ---------- */
+.tabs { position: sticky; top: calc(var(--topbar-h, 56px) + 8px); z-index: 20; box-shadow: var(--shadow), 0 -8px 0 var(--bg); }
