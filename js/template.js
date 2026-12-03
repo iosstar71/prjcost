@@ -83,10 +83,10 @@
     const d = calc.details, months = calc.months.slice(0, MAX_MONTHS), out = {};
     for (let i = 1; i <= MAX_MONTHS; i++) out[`월${i}`] = months[i - 1] ? `${months[i - 1].slice(2, 4)}.${months[i - 1].slice(5)}` : "";
     const perMonth = (f, prefix) => Object.fromEntries(Array.from({ length: MAX_MONTHS }, (_, i) => [`${prefix || "M"}${i + 1}`, months[i] ? f(months[i]) : ""]));
-    // 최초 · 변경 단가: 투입한 첫 달의 단가와, 그 뒤 처음 달라진 단가(연봉 인상 · 협상 단가) — MM 도 단가별로 나눔
+    // 최초 · 변경 단가: 투입한 첫 달의 단가와 마지막으로 바뀐 단가(단가변경 1차 · 2차), 변경월은 모두(26.03/26.05) — MM 은 최초 단가 · 바뀐 뒤로 나눔
     const rateSplit = r => {
       const x = PC.Calc.rateChange(r, calc.months), has = !!months.length;   // 기간 전체 (양식의 달 열은 1년까지지만 MM · 단가는 전체)
-      return { 최초단가: has ? x.first : "", 변경단가: x.changed === null ? "" : x.changed, 변경월: x.changeYm ? `${x.changeYm.slice(2, 4)}.${x.changeYm.slice(5)}` : "",
+      return { 최초단가: has ? x.first : "", 변경단가: x.changed === null ? "" : x.changed, 변경월: x.steps.map(t => `${t.ym.slice(2, 4)}.${t.ym.slice(5)}`).join("/"),
         MM최초: x.mmFirst || "", MM변경: x.mmChanged || "" };
     };
     const person = (r, kind) => Object.assign({

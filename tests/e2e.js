@@ -179,13 +179,20 @@ const b64 = f => fs.readFileSync(f).toString("base64");
 
     await page.click('[data-act="showTab"][data-args*="settings"]');
     await page.evaluate(id => PC.App.A.showSettings(id), "rates");
-    await page.fill(B("settings.raise_month"), "04"); await page.keyboard.press("Tab");
-    await page.waitForFunction(() => PC.App.S.calc.details.internal_labor[1].calc["2026-03"].rate === 6000000, null, { timeout: 3000 }).catch(() => {});
-    const rm = await page.evaluate(() => ["2026-03", "2026-04"].map(m => PC.App.S.calc.details.internal_labor[1].calc[m].rate));
+    const stepCols = await page.evaluate(() => [...document.querySelectorAll('table[data-list="settings.internal_grades"] thead th')].map(t => t.textContent.trim()).join("|"));
+    const kimBefore = await page.evaluate(() => ["2026-02", "2026-03", "2026-05"].map(m => PC.App.S.calc.details.internal_labor[0].calc[m].rate));
+    await page.click('[data-act="bulkChangeMonths"][data-args*="internal_grades"]');
+    await page.waitForSelector(".dialog-form");
+    const bulkDefaults = await page.evaluate(() => [...document.querySelectorAll(".dialog [data-key]")].map(e => e.value).join());
+    await page.fill('.dialog [data-key="m1"]', "04");   // 2차는 기본값 05
+    await page.click('.dialog button[data-id="ok"]');
+    await page.waitForFunction(() => PC.App.S.proj.settings.internal_grades.every(g => g.chg1_ym === "2026-04"), null, { timeout: 3000 }).catch(() => {});
+    const bulk = await page.evaluate(() => ({ ym: PC.App.S.proj.settings.internal_grades.map(g => `${g.chg1_ym}/${g.chg2_ym}`), rm: ["2026-03", "2026-04"].map(m => PC.App.S.calc.details.internal_labor[1].calc[m].rate), note: (document.querySelector(".emp-notes") || {}).textContent || "" }));
     await page.evaluate(id => PC.App.A.showSettings(id), "vendors");
-    const vr = await page.evaluate(() => ({ ym: [...document.querySelectorAll('[data-bind$=".raise_ym"]')].map(e => e.value).filter(Boolean).join(), rates: ["2026-03", "2026-04"].map(m => PC.App.S.calc.details.external_labor[0].calc[m].rate) }));
-    check("Settings: changing the raise month moves the internal raise; vendor rate has its own raise month and rate", rm.join() === "6000000,6200000" && vr.ym === "2026-04" && vr.rates.join() === "7800000,8000000", JSON.stringify({ rm, vr }));
-    await page.evaluate(() => document.activeElement.blur());
+    const vr = await page.evaluate(() => ({ cols: [...document.querySelectorAll('table[data-list="settings.vendor_rates"] thead th')].map(t => t.textContent.trim()).join("|"), ym: [...document.querySelectorAll('[data-bind$=".chg1_ym"]')].map(e => e.value).filter(Boolean).join(), rates: ["2026-03", "2026-04"].map(m => PC.App.S.calc.details.external_labor[0].calc[m].rate) }));
+    check("Settings: internal grades laid out like vendor rates (1차 · 2차 변경월 · 단가); 2 changes (03 · 05) apply; bulk entry (default 03 · 05) moves change 1 to 04 for every grade; grades with a month but no rate are noted, not errors",
+      /1차 변경월\|1차 단가 \(원\)\|2차 변경월\|2차 단가 \(원\)/.test(stepCols) && vr.cols.includes("2차 단가") && kimBefore.join() === "8500000,8800000,9000000" && bulkDefaults === "03,05"
+        && bulk.ym.every(x => x === "2026-04/2026-05") && bulk.rm.join() === "6000000,6200000" && /단가가 빈 줄/.test(bulk.note) && vr.ym === "2026-04" && vr.rates.join() === "7800000,8000000", JSON.stringify({ stepCols, kimBefore, bulkDefaults, bulk, vr }));
     await page.keyboard.press("Control+z");
     // 기준정보 목록의 순서 바꾸기 (▲ ▼) → 투입 현황도 그 순서
     await page.evaluate(id => PC.App.A.showSettings(id), "areas");
@@ -385,6 +392,10 @@ const b64 = f => fs.readFileSync(f).toString("base64");
     const PCn = require("../js/util.js"); require("../js/xlsx.js");
     const rwb = await PCn.Xlsx.read(fs.readFileSync(rpath));
     check("Report button downloads an Excel report (통합보고 · 항목별상세 · 투입현황)", rwb.sheets.map(x => x.name).join() === "01_통합보고,02_항목별상세,03_투입현황" && /^PRJ-2026-01_원가보고서_\d{8}_\d{6}\.xlsx$/.test(await page.evaluate(() => window.__lastDownload)), await page.evaluate(() => window.__lastDownload));
+    const rToast = await page.evaluate(() => document.getElementById("toasts").textContent);
+    let rForm = "";
+    try { rForm = execFileSync("python3", ["-c", `import openpyxl,sys;wb=openpyxl.load_workbook(sys.argv[1]);print(sum(1 for ws in wb for row in ws.iter_rows() for c in row if isinstance(c.value,str) and c.value.startswith("=SUM(")))`, rpath], { encoding: "utf8" }).trim(); } catch (e) { rForm = "openpyxl: " + e.message.split("\n")[0]; }
+    check("Report totals are Excel formulas, checked against the screen on export", Number(rForm) > 50 && /합계 수식 \d+개 모두 화면과 같음/.test(rToast), JSON.stringify({ rForm, rToast }));
     // 프로젝트 파일 내보내기: 같은 프로젝트 엑셀(통합용 시트 포함), 다시 열 수 있음
     const [pdl] = await Promise.all([page.waitForEvent("download"), page.click('[data-act="exportProject"]')]);
     const ppath = path.join(require("os").tmpdir(), `pmhubcost_project_${Date.now()}.xlsx`);
@@ -425,6 +436,12 @@ const b64 = f => fs.readFileSync(f).toString("base64");
     check("사번/ID column after 성명 (temp ID dimmed, note shown); split from a month makes a new row (new staff ID, same emp ID, new grade); a real ID offers to fill the same-name rows (text, leading zero kept)",
       empUi[0] === "사번" && /-I0\d$/.test(empUi[1]) && empUi[2] && empUi[3] && split[0] !== split[1] && split[2] && split[3] === "책임" && split[4] === "2026-04,2026-05,2026-06"
         && sameMsg.includes("같은 이름") && empFilled[1] === "0012345" && empFilled[2] === "0012345", JSON.stringify({ empUi, split, empFilled }));
+    // 사번별 보기: 나눈 두 줄(같은 사번)이 한 사람으로 — 직급 두 개 · MM 합. 읽기 전용, [줄별 보기]로 돌아감
+    await page.click('[data-act="toggleEmpView"][data-args*="internal_labor"]');
+    const ev = await page.evaluate(() => ({ rows: [...document.querySelectorAll("table.emp-view tbody tr:not(.total)")].map(tr => [tr.cells[0].textContent.trim(), tr.cells[2].querySelectorAll(".emp-part").length]), inputs: document.querySelectorAll("table.emp-view input").length, grid: !!document.querySelector('table[data-list="internal_labor"]'), note: document.querySelector(".emp-notes").textContent }));
+    await page.click('[data-act="toggleEmpView"][data-args*="internal_labor"]');
+    const evBack = await page.evaluate(() => !!document.querySelector('table[data-list="internal_labor"]'));
+    check("Internal staffing by 사번: split rows shown as one person with both grades (read only), and back to rows", ev.rows.length === 2 && ev.rows[1][0] === "0012345" && ev.rows[1][1] === 2 && ev.inputs === 0 && !ev.grid && /줄 3개/.test(ev.note) && evBack, JSON.stringify({ ev, evBack }));
     for (let k = 0; k < 3; k++) await page.keyboard.press("Control+z");
     let merged = "";
     try { merged = execFileSync("python3", ["-c", `import openpyxl,sys;wb=openpyxl.load_workbook(sys.argv[1]);ws=wb["01_통합보고"];r=[k for k in range(1,60) if ws.cell(k,2).value=="프로젝트 설명"][0];m=[str(x) for x in ws.merged_cells.ranges if x.min_row==r][0];print(m, ws.row_dimensions[r].height, ws["B1"].font.b, ws.cell(r,2).fill.fgColor.rgb, ws["A1"].parent.column_dimensions["A"].width, len(wb.sheetnames))`, rpath], { encoding: "utf8" }).trim(); } catch (e) { merged = "openpyxl: " + e.message.split("\n")[0]; }
@@ -443,7 +460,7 @@ const b64 = f => fs.readFileSync(f).toString("base64");
     let tchk = "";
     try { tchk = execFileSync("python3", ["-c", `import openpyxl,sys;ws=openpyxl.load_workbook(sys.argv[1])["사업개요"];wv=openpyxl.load_workbook(sys.argv[1],data_only=True)["사업개요"];print(ws["D8"].value, ws["D8"].number_format, ws["I8"].value, ws["F4"].value, ws["B7"].fill.fgColor.rgb, ws["D9"].value, round(wv["F13"].value,4), ws["E26"].number_format, len(ws.merged_cells.ranges), ws.column_dimensions["A"].hidden, ws["D19"].value, wv["D19"].value, sep="|")`, tpath], { encoding: "utf8" }).trim(); } catch (e) { tchk = "openpyxl: " + e.message.split("\n")[0]; }
     check("Template output: built-in 사업검토서 seeded in templates/, values filled with the template's formats kept, file named 양식_ID_이름_최종작성일",
-      tplList.includes("Offline사업검토서_단가고정.xlsx") && tplList.includes("Offline사업검토서_단가변경.xlsx") && /^Offline사업검토서_단가고정_PRJ-2026-01_차세대 원가·공정 시스템 구축_\d{8}\.xlsx$/.test(tname) && /^240000000\|"₩"#,##0\|SI-AD\|김철수\|(FF|00)D9D9D9\|2026\.01\.01 ~ 2026\.06\.30 \(6개월\)\|0\.\d+\|0\.00%\|\d+\|True\|=SUM\(D13:D18\)\|125000000$/.test(tchk), JSON.stringify({ tplList, tname, tchk }));
+      tplList.includes("Offline사업검토서_단가고정.xlsx") && tplList.includes("Offline사업검토서_단가변경.xlsx") && /^Offline사업검토서_단가고정_PRJ-2026-01_차세대 원가·공정 시스템 구축_\d{8}\.xlsx$/.test(tname) && /^240000000\|"₩"#,##0\|SI-AD\|김철수\|(FF|00)D9D9D9\|2026\.01\.01 ~ 2026\.06\.30 \(6개월\)\|0\.\d+\|0\.00%\|\d+\|True\|=SUM\(D13:D18\)\|125400000$/.test(tchk), JSON.stringify({ tplList, tname, tchk }));
     const ttoast = await page.evaluate(() => [...document.querySelectorAll(".toast")].map(t => t.textContent).join(" / "));
     // [관리자용] 배포용 기본 양식: 연결한 폴더의 templates 양식을 담은 builtin-templates.js (같은 형식, 같은 내용)
     await page.click('[data-act="showTab"][data-args*="settings"]');

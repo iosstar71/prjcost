@@ -17,7 +17,6 @@
   // 기준정보가 하나도 없을 때(새 폴더) 쓰는 값. 인비례 기준금액(원/MM)은 회사 기준으로 넣어 쓰도록 0
   function defaultSettings() {
     return {
-      raise_month: "",
       departments: [],           // 부서 — 2개 이상이면 부서 칸 · [부서별] 탭이 나타남
       dept_common_basis: "cost", // 공통경비(부서를 정하지 않은 경비)를 나누는 기준
       approvers: ["", "", "", "", ""],   // 보고서 결재자 (기안(PM) · 검토 · 사업팀장 · 영업팀장 · 본부장) — 인사이동이 있을 때만 바꿈
@@ -52,7 +51,8 @@
   }
 
   // ---------- 마스터 (전사에서 같이 쓰는 기준정보 — master/master_rates.xlsx 로 배포) ----------
-  //  마스터 = 전사 공통 목록(이름)뿐 — 금액(직급 단가 · 인상단가 · 제안 단가 · 인비례 기준금액)과 프로젝트마다 다른 것(외주업체 단가 · 시스템 · 연봉 인상월 · 공통경비 기준)은 넣지 않음
+  //  마스터 = 전사 공통 목록(이름)뿐 — 금액(직급 단가 · 변경 단가 · 제안 단가 · 인비례 기준금액)과 프로젝트마다 다른 것(외주업체 단가 · 시스템 · 공통경비 기준)은 넣지 않음
+  //  raise_month 는 예전 마스터에 남아 있을 수 있어 지울 목록에 둠
   const PROJECT_ONLY = ["vendor_rates", "external_rates", "systems", "dept_common_basis", "raise_month"];
   function masterOf(settings) {
     const m = clone(settings || {});
@@ -131,7 +131,6 @@
     const y = new Date().getFullYear();
     const st = ensureMmAccounts(clone(settings || defaultSettings()));
     ["vendor_rates", "systems"].forEach(k => { if (!Array.isArray(st[k])) st[k] = []; });
-    if (st.raise_month === undefined) st.raise_month = "";
     return {
       project_id: id || `PRJ-${y}-NEW`, project_name: "신규 프로젝트", client_name: "", pm_name: "", sales_rep: "", description: "",
       date_mode: "month", start_date: `${y}-01`, end_date: `${y}-06`, contract_revenue: 0, target_hurdle_rate: 18.0,
@@ -155,20 +154,20 @@
   // 번호로만 다른 이름들 (Lvl1 … Lvl5 · 1등급 … 5등급) — 높고 낮음을 정하지 않고 같은 금액
   const numbered = list => list.length > 0 && list.every(x => /\d/.test(String(x))) && new Set(list.map(x => String(x).replace(/\d+/g, "#").trim())).size === 1;
   const sampleRate = (kind, names, i) => { const r = SAMPLE_RATE[kind]; return numbered(names) ? r.flat : Math.max(r.min, r.top - i * r.step); };
-  const raised = (v, f) => Math.round((v * (f || 1.035)) / 100000) * 100000;   // 예시 인상단가 (직급 +3.5% · 외주 +2.5%, 10만 원 단위)
+  const raised = (v, f) => Math.round((v * (f || 1.035)) / 100000) * 100000;   // 예시 변경 단가 (직급 +3.5% · 외주 +2.5%, 10만 원 단위)
   const at = (list, i) => list[Math.min(i, list.length - 1)];
 
   function sampleProject(settings) {
     const p = newProject(settings, "PRJ-2026-01");
     const st = p.settings, D = defaultSettings();
     const names = (k, key) => { const l = (st[k] || []).map(x => (key ? x[key] : x)).filter(x => String(x || "").trim()); return l.length ? l : D[k].map(x => (key ? x[key] : x)); };
-    // 직급: 마스터 목록 (금액이 없으면 예시) — 인력 1 = 첫째, 인력 2 = 셋째 직급, 둘 다 3월 연봉 인상
+    // 직급: 마스터 목록 (금액이 없으면 예시) — 인력 1 = 첫째, 인력 2 = 셋째 직급. 둘 다 3월 단가변경(연봉), 첫째 직급은 5월에 한 번 더
     const gn = names("internal_grades", "grade");
     st.internal_grades = gn.map((g, i) => { const y = (st.internal_grades || []).find(x => x.grade === g) || {}; return Object.assign({}, y, { grade: g, rate: num(y.rate) || sampleRate("grade", gn, i) }); });
-    st.raise_month = "03";
     const g1 = st.internal_grades[0], g2 = at(st.internal_grades, 2);
-    [g1, g2].forEach(g => { if (isBlank(g.raise_rate)) g.raise_rate = raised(g.rate); });
-    // 기술등급 · 외주업체 단가 (업체 2곳 × 기술등급 앞 3개). 첫 업체의 둘째 등급은 4월부터 협상 단가
+    [g1, g2].forEach(g => { if (isBlank(g.chg1_rate)) Object.assign(g, { chg1_ym: "2026-03", chg1_rate: raised(g.rate) }); });
+    if (isBlank(g1.chg2_rate)) Object.assign(g1, { chg2_ym: "2026-05", chg2_rate: raised(g1.chg1_rate, 1.02) });
+    // 기술등급 · 외주업체 단가 (업체 2곳 × 기술등급 앞 3개). 첫 업체의 둘째 등급은 4월부터 바뀐 단가
     const xn = names("external_grades");
     st.external_grades = xn;
     const vendors = [...new Set((st.vendor_rates || []).map(v => v.vendor).filter(Boolean))].slice(0, 2);
@@ -180,7 +179,7 @@
     }));
     st.vendor_rates = vr;
     const v2 = vr.find(x => x.vendor === vendors[0] && x.grade === at(xn, 1));
-    if (v2 && isBlank(v2.raise_rate)) Object.assign(v2, { raise_ym: "2026-04", raise_rate: raised(v2.rate, 1.025) });
+    if (v2 && isBlank(v2.chg1_rate)) Object.assign(v2, { chg1_ym: "2026-04", chg1_rate: raised(v2.rate, 1.025) });
     // 제안 직무 × 등급 → 제안 단가 (비어 있으면 예시)
     const ln = names("proposal_levels"), rn = names("proposal_roles", "role");
     st.proposal_levels = ln;
@@ -225,6 +224,45 @@
     return p;
   }
 
+  // 변경월 일괄 등록의 입력(MM 또는 YYYY-MM) → YYYY-MM
+  //  MM 만 넣으면 기간(months) 안에서 그 달이 처음 오는 때 (2차는 1차 뒤). 기간 안에 없으면 기간 시작 · 1차 뒤로 처음 오는 그 달
+  //  → { ym1, ym2, error } — 빈 칸은 "" (그 차수는 그대로 둠)
+  function changeMonths(months, v1, v2) {
+    const read = (v, after) => {
+      const t = String(v || "").trim();
+      if (!t) return "";
+      const full = /^(\d{4})[-.\/](\d{1,2})$/.exec(t), mmOnly = /^(\d{1,2})$/.exec(t);
+      const mm = full ? full[2].padStart(2, "0") : mmOnly ? mmOnly[1].padStart(2, "0") : "";
+      if (!/^(0[1-9]|1[0-2])$/.test(mm)) return null;
+      if (full) return `${full[1]}-${mm}`;
+      const hit = months.find(m => m.slice(5) === mm && (!after || m > after));
+      if (hit) return hit;
+      const from = after || months[0] || `${new Date().getFullYear()}-01`;
+      const y = Number(from.slice(0, 4));
+      return `${(after ? mm > from.slice(5) : mm >= from.slice(5)) ? y : y + 1}-${mm}`;
+    };
+    const ym1 = read(v1, ""), ym2 = read(v2, ym1 || "");
+    if (ym1 === null || ym2 === null) return { ym1: "", ym2: "", error: "변경월은 03 처럼 달(MM)이나 2026-03 처럼 넣으세요." };
+    if (ym2 && ym1 && ym2 <= ym1) return { ym1, ym2, error: `2차 변경월(${ym2})이 1차(${ym1})보다 뒤여야 합니다.` };
+    return { ym1, ym2, error: "" };
+  }
+
+  // 예전 단가 인상(v1.0.12 까지) → 단가변경 1차
+  //  내부: 연봉 인상월(raise_month, MM — 모든 직급 같음) + 직급 인상단가(raise_rate) → 직급마다 chg1_ym(그 MM 이 처음 오는 YYYY-MM) · chg1_rate
+  //  외주: raise_ym · raise_rate → chg1_ym · chg1_rate
+  function migrateRateSteps(st, months) {
+    const mm = String(st.raise_month || "").replace(/\D/g, "").padStart(2, "0").slice(-2);
+    let ym = "";
+    if (/^(0[1-9]|1[0-2])$/.test(mm) && months.length) {
+      ym = months.find(m => m.slice(5) === mm) || "";
+      if (!ym) { const y = Number(months[0].slice(0, 4)); ym = `${mm >= months[0].slice(5) ? y : y + 1}-${mm}`; }
+    }
+    const move = (r, y, v) => { if (!isBlank(v) && y && isBlank(r.chg1_rate) && !r.chg1_ym) Object.assign(r, { chg1_ym: y, chg1_rate: num(v) }); };
+    (st.internal_grades || []).forEach(g => { if (!g || !("raise_rate" in g)) return; move(g, ym, g.raise_rate); delete g.raise_rate; });
+    (st.vendor_rates || []).forEach(v => { if (!v || !("raise_rate" in v || "raise_ym" in v)) return; move(v, PC.normalizeYm(v.raise_ym, ""), v.raise_rate); delete v.raise_rate; delete v.raise_ym; });
+    delete st.raise_month;
+  }
+
   // 파일에서 읽은 프로젝트의 빠진 부분을 채움 (원본 v4 파일 · 손으로 고친 파일)
   function normalize(p, master) {
     const base = newProject(master);
@@ -234,7 +272,7 @@
     ensureMmAccounts(out.settings);
     if (!Array.isArray(out.settings.areas)) out.settings.areas = defaultSettings().areas;
     ["internal_labor", "external_labor", "general_expenses", "custom_costs", "phases"].forEach(k => { if (!Array.isArray(out[k])) out[k] = []; });
-    // 단가 인상은 기준정보(내부 등급의 인상단가 + 연봉 인상월, 외주업체 단가의 인상월 · 인상단가)뿐
+    // 단가변경은 기준정보(내부 직급 · 외주업체 단가의 1차 · 2차 변경월 · 단가)뿐
     //  예전 사람별 승진(promotions, v4) · 인상(rate_changes, v0.9.1)은 더 쓰지 않음 — 열 때 알리고(legacyNote) 지움
     const list = v => (Array.isArray(v) ? v : []).filter(r => r && (!isBlank(r.rate) || r.grade));
     out.internal_labor.forEach(m => { delete m.promotions; delete m.rate_changes; });
@@ -242,12 +280,12 @@
     // 총 MM: 달별 계획의 합 (예전 파일에는 따로 넣은 값이 있을 수 있음)
     const months = monthRange(String(out.start_date || "2026-01"), String(out.end_date || "2026-06"));
     out.internal_labor.concat(out.external_labor).forEach(r => { r.target_mm = pyRound(months.reduce((a, m) => a + num((r.mm || {})[m]), 0), 2); });
-    out.external_labor.forEach(e => {   // v0.9.1 의 사람별 협상 단가 → 그 업체 · 등급 단가의 인상(비어 있을 때)
+    migrateRateSteps(out.settings, months);
+    out.external_labor.forEach(e => {   // v0.9.1 의 사람별 협상 단가 → 그 업체 · 등급 단가의 1차 변경(비어 있을 때)
       const r0 = list(e.rate_changes)[0], vr = (out.settings.vendor_rates || []).find(v => v.vendor === e.vendor && v.grade === e.grade);
-      if (r0 && vr && isBlank(vr.raise_rate)) Object.assign(vr, { raise_ym: r0.effective_ym || "", raise_rate: num(r0.rate) });
+      if (r0 && vr && isBlank(vr.chg1_rate) && !vr.chg1_ym) Object.assign(vr, { chg1_ym: r0.effective_ym || "", chg1_rate: num(r0.rate) });
       delete e.rate_changes;
     });
-    if (out.settings.raise_month === undefined) out.settings.raise_month = "";
     if (!Array.isArray(out.versions)) out.versions = [];
     ["systems", "proposal_levels", "proposal_roles"].forEach(k => { if (!Array.isArray(out.settings[k])) out.settings[k] = k === "systems" ? [] : clone(defaultSettings()[k]); });
     out.settings.proposal_roles.forEach(r => { if (!r.rates || typeof r.rates !== "object") r.rates = {}; });
@@ -366,14 +404,14 @@
   }
 
   // 파일의 원래 자료(normalize 전)에 더 쓰지 않는 계산이 있었는지 — 열 때 한 번 알림
-  //  ① 예전(v4) 비율 방식 인비례 경비 (이제는 계정별 MM × 기준금액) ② 사람별 승진 · 인상 단가 (이제는 기준정보의 등급 인상만)
+  //  ① 예전(v4) 비율 방식 인비례 경비 (이제는 계정별 MM × 기준금액) ② 사람별 승진 · 인상 단가 (이제는 기준정보의 직급 단가변경만)
   function legacyNote(raw) {
     const st = (raw && raw.settings) || {}, notes = [];
     const ratios = [["내부", st.internal_overhead_ratio], ["외주", st.external_overhead_ratio]].filter(([, r]) => num(r) > 0);
     const hasUnit = (st.expense_accounts || []).some(a => isMmCategory(a.category) && num(a.unit_amount) > 0);
     if (ratios.length && !hasUnit) notes.push(`인비례 경비: 예전 방식(인건비의 ${ratios.map(([k, r]) => `${k} ${(num(r) * 100).toFixed(1)}%`).join(" · ")})은 더 쓰지 않습니다. [기준정보 > 경비 계정]의 인비례 계정에 기준금액(원/MM)을 넣으세요.`);
     const promos = ((raw && raw.internal_labor) || []).flatMap(m => (m.promotions || []).concat(m.rate_changes || []).filter(r => r && (!isBlank(r.rate) || r.grade)).map(r => `${m.name || "?"} ${r.effective_ym || ""} ${isBlank(r.rate) ? r.grade : `${num(r.rate).toLocaleString("ko-KR")}원`}`));
-    if (promos.length) notes.push(`승진 단가(${promos.join(", ")})는 더 쓰지 않아 기준단가로 계산합니다. 단가가 바뀌어야 하면 [기준정보 > 내부 등급 · 단가]의 연봉 인상으로 넣으세요. 저장하면 파일에서도 빠집니다.`);
+    if (promos.length) notes.push(`승진 단가(${promos.join(", ")})는 더 쓰지 않아 기준단가로 계산합니다. 단가가 바뀌어야 하면 [기준정보 > 인건비 단가]의 단가변경(1차 · 2차)으로 넣거나, 승진은 [이 달부터 나누기]로 새 줄을 만드세요. 저장하면 파일에서도 빠집니다.`);
     return notes.join("\n\n");
   }
 
@@ -392,6 +430,6 @@
     return p;
   }
 
-  PC.Model = { ensureStaffIds, isTempEmp, isPlaceholderName, renameTempEmp, empNameConflicts, splitRow, masterGap, PROJECT_ONLY, masterOf, masterChanges, mergeMaster, multiDept, VERSION_NAMES, snapshot, nextVersionName, restoreVersion, CATEGORIES, isMmCategory, defaultSettings, newProject, sampleProject, normalize, fromTemplateRows, emptyEstimate, legacyNote };
+  PC.Model = { changeMonths, ensureStaffIds, isTempEmp, isPlaceholderName, renameTempEmp, empNameConflicts, splitRow, masterGap, PROJECT_ONLY, masterOf, masterChanges, mergeMaster, multiDept, VERSION_NAMES, snapshot, nextVersionName, restoreVersion, CATEGORIES, isMmCategory, defaultSettings, newProject, sampleProject, normalize, fromTemplateRows, emptyEstimate, legacyNote };
   if (typeof module !== "undefined" && module.exports) module.exports = PC.Model;
 })(typeof window !== "undefined" ? window : globalThis);

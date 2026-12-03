@@ -133,7 +133,7 @@
   // 시트: { name, rows: [{ cells:[값 | {v, s}], style, merge: [첫 열, 끝 열](0부터, 그 줄 안에서 합침), ht: 줄 높이 }], cols: [너비 | { w, hidden }],
   //        hidden, freeze(false | 없으면 첫 줄 고정 | { x: 고정할 열 수, y: 고정할 줄 수 }), merges: ["B2:D2" …], gridLines(false 면 눈금선 숨김),
   //        page: { landscape, fitWidth(한 장 너비에 맞춤) }, rowHeight(기본 줄 높이) }
-  //  숫자 칸은 꾸밈이 없으면 금액(#,##0), 글자 칸은 테두리만
+  //  숫자 칸은 꾸밈이 없으면 금액(#,##0), 글자 칸은 테두리만. 칸 { f: "SUM(B2:B5)", v: 미리 계산한 값 } = 수식 칸 ("=" 없이)
   function sheetXml(sh, styles) {
     const merges = (sh.merges || []).slice();
     const rows = (sh.rows || []).map((row, ri) => {
@@ -147,6 +147,10 @@
       const cells = raw.map((c, ci) => {
         const cell = c !== null && typeof c === "object" && "v" in c ? c : { v: c };
         const v = cell.v;
+        if (cell.f) {   // 수식 칸: 수식 + 미리 계산한 값(파일을 열자마자 보이는 값 — 열 때 Excel 이 다시 계산)
+          const num = typeof v === "number" && Number.isFinite(v);
+          return `<c r="${colName(ci)}${ri + 1}" s="${styles.id(cell.s || r.style || "money")}"${num ? "" : ' t="str"'}><f>${xmlEsc(cell.f)}</f>${num ? `<v>${v}</v>` : v === null || v === undefined ? "" : `<v>${xmlEsc(v)}</v>`}</c>`;
+        }
         if (v === null || v === undefined || v === "") return r.style || cell.s ? `<c r="${colName(ci)}${ri + 1}" s="${styles.id(cell.s || r.style)}"/>` : "";
         const isNum = typeof v === "number" && Number.isFinite(v);
         const s = styles.id(cell.s || r.style || (isNum ? "money" : "body"));
@@ -171,6 +175,7 @@
 <worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">${pr}${view}${fmt}${cols}<sheetData>${rows}</sheetData>${merges.length ? `<mergeCells count="${merges.length}">${merges.map(m => `<mergeCell ref="${m}"/>`).join("")}</mergeCells>` : ""}${setup}</worksheet>`;
   }
 
+  const hasFormula = sh => (sh.rows || []).some(row => ((Array.isArray(row) ? row : (row && row.cells) || [])).some(c => c && typeof c === "object" && c.f));
   function build(sheets) {
     const n = sheets.length;
     const files = [
@@ -179,7 +184,7 @@
       { name: "_rels/.rels", data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>` },
       { name: "xl/workbook.xml", data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>${sheets.map((s, i) => `<sheet name="${xmlEsc(String(s.name).slice(0, 31))}" sheetId="${i + 1}"${s.hidden ? ' state="hidden"' : ""} r:id="rId${i + 1}"/>`).join("")}</sheets></workbook>` },
+<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>${sheets.map((s, i) => `<sheet name="${xmlEsc(String(s.name).slice(0, 31))}" sheetId="${i + 1}"${s.hidden ? ' state="hidden"' : ""} r:id="rId${i + 1}"/>`).join("")}</sheets>${sheets.some(hasFormula) ? '<calcPr fullCalcOnLoad="1"/>' : ""}</workbook>` },
       { name: "xl/_rels/workbook.xml.rels", data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${sheets.map((_, i) => `<Relationship Id="rId${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join("")}<Relationship Id="rId${n + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>` },
     ];

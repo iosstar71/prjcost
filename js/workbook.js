@@ -35,12 +35,11 @@
     ].map(([k, v, ht]) => ({ cells: [{ v: k, s: "label" }, v === undefined || v === null ? "" : v], ht }));
 
     const settingsRows = [
-      ["연봉인상", "raise_month", "연봉인상월", String(st.raise_month || "")],
       ...(st.internal_grades || []).map(g => ["내부등급", g.grade || "", "기준단가", num(g.rate)]),
-      ...(st.internal_grades || []).filter(g => g.raise_rate !== undefined && g.raise_rate !== "").map(g => ["내부등급인상", g.grade || "", "인상단가", num(g.raise_rate)]),
+      ...(st.internal_grades || []).flatMap(g => PC.Calc.rateSteps(g).map(([ym, v], i) => ["내부등급단가변경", g.grade || "", `${i + 1}차 ${ym}`, v])),
       ...(st.external_grades || []).map(g => ["외주등급", String(g), "등급목록", ""]),
       ...(st.vendor_rates || []).map(r => ["외주업체단가", r.vendor || "", r.grade || "", num(r.rate)]),
-      ...(st.vendor_rates || []).filter(r => r.raise_rate !== undefined && r.raise_rate !== "").map(r => ["외주업체인상", `${r.vendor || ""} ${r.grade || ""}`, r.raise_ym || "", num(r.raise_rate)]),
+      ...(st.vendor_rates || []).flatMap(r => PC.Calc.rateSteps(r).map(([ym, v], i) => ["외주업체단가변경", `${r.vendor || ""} ${r.grade || ""}`, `${i + 1}차 ${ym}`, v])),
       ...(st.areas || []).map(a => ["영역", String(a), "", ""]),
       ...(st.systems || []).map(a => ["시스템", String(a), "", ""]),
       ...(st.work_sites || []).map(a => ["근무지", String(a), "", ""]),
@@ -102,7 +101,7 @@
 
   // ---------- 통합용 시트 ----------
   //  값은 calc 결과를 옮겨 적기만 함 (합계 · 비율은 calc.js). 열 이름 · 순서를 바꾸면 SCHEMA 를 올리고 DATA_MODEL.md 를 고침
-  const SCHEMA = "1.2";
+  const SCHEMA = "1.3";
   const cell = v => (v === undefined || v === null ? "" : v);
   function integrationSheets(project, calc) {
     const pid = project.project_id || "", st = project.settings || {}, mv = st.master_version || {};
@@ -137,20 +136,22 @@
       ["기준정보이름", mv.name || ""], ["기준정보일자", mv.date || ""], ["부서", (st.departments || []).join(", ")], ["저장일시", nowText()]
     ];
 
-    // 기준정보: 구분 · 이름 · 등급/세부 · 단가 · 인상단가 · 인상월 · 순서 · 비고
+    // 기준정보: 구분 · 이름 · 등급/세부 · 단가 · 1차 변경월 · 1차 단가 · 2차 변경월 · 2차 단가 · 순서 · 비고 (변경은 계산에 쓰는 것만 — Calc.rateSteps)
     const ref = [];
-    const R = (kindName, name, sub, rate, raise, raiseYm, i, note) => ref.push({ cells: [pid, mv.name || "", kindName, cell(name), cell(sub), cell(rate), cell(raise), cell(raiseYm), i + 1, cell(note)] });
-    const raiseM = st.raise_month ? String(st.raise_month) : "";
-    (st.internal_grades || []).forEach((g, i) => R("내부직급", g.grade, "", num(g.rate), g.raise_rate === undefined || g.raise_rate === "" ? "" : num(g.raise_rate), g.raise_rate === undefined || g.raise_rate === "" ? "" : raiseM, i, ""));
-    (st.external_grades || []).forEach((g, i) => R("기술등급", g, "", "", "", "", i, ""));
-    (st.vendor_rates || []).forEach((r, i) => R("외주업체단가", r.vendor, r.grade, num(r.rate), r.raise_rate === undefined || r.raise_rate === "" ? "" : num(r.raise_rate), r.raise_ym || "", i, ""));
+    const R = (kindName, name, sub, rate, i, note, row) => {
+      const steps = row ? PC.Calc.rateSteps(row) : [], at = k => steps[k] || ["", ""];
+      ref.push({ cells: [pid, mv.name || "", kindName, cell(name), cell(sub), cell(rate), at(0)[0], cell(at(0)[1]), at(1)[0], cell(at(1)[1]), i + 1, cell(note)] });
+    };
+    (st.internal_grades || []).forEach((g, i) => R("내부직급", g.grade, "", num(g.rate), i, "", g));
+    (st.external_grades || []).forEach((g, i) => R("기술등급", g, "", "", i, ""));
+    (st.vendor_rates || []).forEach((r, i) => R("외주업체단가", r.vendor, r.grade, num(r.rate), i, "", r));
     let pi = 0;
-    (st.proposal_roles || []).forEach(r => (st.proposal_levels || []).forEach(l => R("제안단가", r.role, l, num((r.rates || {})[l]), "", "", pi++, "")));
-    (st.departments || []).forEach((a, i) => R("부서", a, "", "", "", "", i, ""));
-    (st.areas || []).forEach((a, i) => R("영역", a, "", "", "", "", i, ""));
-    (st.systems || []).forEach((a, i) => R("시스템", a, "", "", "", "", i, ""));
-    (st.work_sites || []).forEach((a, i) => R("근무지", a, "", "", "", "", i, ""));
-    (st.expense_accounts || []).forEach((a, i) => R("경비계정", a.account, catName(a.category), PC.Model.isMmCategory(a.category) ? num(a.unit_amount) : "", "", "", i, a.desc || ""));
+    (st.proposal_roles || []).forEach(r => (st.proposal_levels || []).forEach(l => R("제안단가", r.role, l, num((r.rates || {})[l]), pi++, "")));
+    (st.departments || []).forEach((a, i) => R("부서", a, "", "", i, ""));
+    (st.areas || []).forEach((a, i) => R("영역", a, "", "", i, ""));
+    (st.systems || []).forEach((a, i) => R("시스템", a, "", "", i, ""));
+    (st.work_sites || []).forEach((a, i) => R("근무지", a, "", "", i, ""));
+    (st.expense_accounts || []).forEach((a, i) => R("경비계정", a.account, catName(a.category), PC.Model.isMmCategory(a.category) ? num(a.unit_amount) : "", i, a.desc || ""));
 
     const staff = [];
     [["내부", d.internal_labor], ["외주", d.external_labor]].forEach(([k, list]) => list.forEach(r => months.forEach(m => {
@@ -176,7 +177,7 @@
     return [
       { name: "00_Export_Meta", cols: [20, 70], freeze: false, rows: [head(["key", "value"]), ...meta] },
       { name: "11_Summary", cols: widths(sumCols.length, 14), rows: [head(sumCols.map(c => c[0])), { cells: sumCols.map(c => cell(c[1])) }] },
-      { name: "12_Ref_Master", cols: [16, 20, 14, 18, 14, 14, 14, 10, 8, 30], rows: [head(["프로젝트ID", "기준정보이름", "구분", "이름", "등급/세부", "단가", "인상단가", "인상월", "순서", "비고"]), ...ref] },
+      { name: "12_Ref_Master", cols: [16, 20, 14, 18, 14, 14, 11, 14, 11, 14, 8, 30], rows: [head(["프로젝트ID", "기준정보이름", "구분", "이름", "등급/세부", "단가", "1차변경월", "1차단가", "2차변경월", "2차단가", "순서", "비고"]), ...ref] },
       { name: "13_Staff_Monthly", cols: widths(19, 12), rows: [head(["프로젝트ID", "인력ID", "사번/ID", "연월", "내부/외주", "성명", "역할", "영역", "시스템", "부서", "근무지", "제안직무", "제안등급", "직급", "기술등급", "외주업체", "MM", "단가", "금액"]), ...staff] },
       { name: "14_Cost_Monthly", cols: [16, 10, 14, 24, 10, 14, 16], rows: [head(["프로젝트ID", "연월", "원가구분", "항목", "인력ID", "부서", "금액"]), ...cost] },
       { name: "15_Dept_PnL", cols: widths(13, 14), rows: [head(["프로젝트ID", "부서", "매출", "내부인건비", "외주인건비", "인비례경비", "경비", "공통경비배분", "원가", "이익", "이익률(%)", "MM", "인원"]), ...pnl] }

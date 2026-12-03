@@ -23,22 +23,24 @@
 | estimate | estimate_no · estimate_date · note · applied_to_revenue · labor[{role, level, mm(견적 MM), unit_price(비우면 제안 단가), memo}] · items[{item_name, spec, qty, unit_price, memo}] (SW · HW 등) · discount_rate(%) · round_unit(절사 단위, 1 = 안 함) |
 
 ## settings
-raise_month("03" — 연봉 인상월, 비우면 인상 없음) · internal_grades[{grade, rate, raise_rate(인상단가)}] · external_grades["특급", …] · vendor_rates[{vendor, grade, rate, raise_ym(인상월 YYYY-MM), raise_rate(인상단가)}] · external_rates{"업체|등급": 단가}(예전 형식) ·
+internal_grades[{grade, rate, chg1_ym, chg1_rate, chg2_ym, chg2_rate}] · external_grades["특급", …] · vendor_rates[{vendor, grade, rate, chg1_ym, chg1_rate, chg2_ym, chg2_rate}] · external_rates{"업체|등급": 단가}(예전 형식) ·
 areas["PMO", …](영역) · work_sites["본사", …](근무지) · systems[](시스템, 프로젝트 전용) · proposal_levels["Lvl1", …] · proposal_roles[{role, rates{등급: 원/MM}}](고객 제안 직무 × 등급 단가) · master_version{name, date} · approvers[5](보고서 결재자 이름: 기안(PM) · 검토 · 사업팀장 · 영업팀장 · 본부장) · departments["SI사업부", …](부서 — 2개 이상이면 부서 화면, 이름에 '.' 대신 '·') · dept_common_basis(`cost` 직접 원가 비율 / `mm` / `revenue` / `equal` — 공통경비 나누는 기준) ·
 expense_accounts[{account, category, unit_amount, desc}] — category: `general` 일반경비 · `custom` 기타경비 · `mm_internal` 인비례(내부) · `mm_external` 인비례(외주), unit_amount = 인비례 기준금액(원/MM)
 - 예전 internal_overhead_ratio · external_overhead_ratio(인건비의 %)는 더 쓰지 않음 — 열 때 알리고, 저장할 때 지움
+- **단가변경** (내부 직급 · 외주업체 단가 같은 모양, 최대 2번): chg1_ym · chg1_rate(1차 변경월 YYYY-MM · 단가), chg2_ym · chg2_rate(2차). 1차는 달 · 단가가 모두 있어야 쓰고, 2차는 1차가 있고 1차보다 뒤일 때만 (`Calc.rateSteps`). 변경월만 있고 단가가 비면 변경 없음
+  - 예전(v1.0.12 까지) settings.raise_month(MM, 모든 직급 같음) + internal_grades[].raise_rate → 직급마다 chg1_ym(기간 안에서 그 MM 이 처음 오는 달, 없으면 시작 뒤 처음 오는 그 달) · chg1_rate, vendor_rates[].raise_ym · raise_rate → chg1_ym · chg1_rate. 열 때 바꾸고(`Model.normalize` → migrateRateSteps) 예전 필드는 지움
 
-- 마스터(master_rates.xlsx) = settings 의 목록만 (Model.masterOf): 금액(internal_grades.rate · raise_rate, proposal_roles.rates, expense_accounts.unit_amount)과 프로젝트 전용(vendor_rates · external_rates · systems · dept_common_basis · raise_month)은 뺌. 프로젝트에 반영 = Model.mergeMaster (마스터에만 있는 항목을 더함, 경비 계정의 구분 · 설명은 마스터대로, 금액은 그대로)
+- 마스터(master_rates.xlsx) = settings 의 목록만 (Model.masterOf): 금액(internal_grades 의 단가 · 단가변경, proposal_roles.rates, expense_accounts.unit_amount)과 프로젝트 전용(vendor_rates · external_rates · systems · dept_common_basis, 예전 raise_month)은 뺌. 프로젝트에 반영 = Model.mergeMaster (마스터에만 있는 항목을 더함, 경비 계정의 구분 · 설명은 마스터대로, 금액은 그대로)
 
 ## 계산 (js/calc.js)
-- 내부 인건비 = MM × 그 달 단가 (연봉 인상월이 지나면 등급의 인상단가)
-- 외주 인건비 = MM × 그 달 단가 (인상월이 지나면 인상단가)
-- 연봉 인상월 = 프로젝트 기간 안에서 raise_month(MM)가 처음 오는 달 (1년 이내 기준 — 한 번)
-- 내부 그 달 단가 = 기준단가 → 인상월부터 그 등급의 인상단가(넣은 등급만, 개인 기준단가보다 우선)
+- 내부 인건비 = MM × 그 달 단가, 외주 인건비 = MM × 그 달 단가
+- 내부 그 달 단가 = 매입단가(base_rate, 비우면 직급 단가) → 직급의 1차 변경월부터 1차 단가 → 2차 변경월부터 2차 단가 (매입단가를 넣은 사람도 — `Calc.resolveInternalRate`)
 - 분할계약(phases) = 회차 원가(cost — 별도 원가가 있으면 그 값, calc_cost 는 계산값)와 그 기간의 internal_labor · external_labor · expense(일반 + 인비례 + 기타)
 - 부서별 손익(Calc.deptSummary) = 인건비 · 인비례(계정마다 그 사람 MM × 기준금액)는 인력의 dept, 일반 · 기타경비는 항목의 dept(비거나 목록에 없으면 공통 → dept_common_basis 로 나눔), 매출은 dept_revenue(회차는 phases[i].dept_revenue — Calc.phaseDeptSummary). 인비례 · 공통경비는 달마다 나눠 더함(회차 합 = 전체). 회차에 별도 원가가 있으면 부서 비율대로 맞춤. 부서를 고르지 않은 인력은 '(미지정)' 줄. 끝수는 가장 큰 부서에 → 합계 = 통합
 - 기준정보 순서(Calc.rankOf · orderRows) = 목록에 있는 값은 그 순서, 없는 값은 뒤, 빈 값은 맨 뒤. 투입 현황 · 원가 구성 경비 항목 · [기준정보 순서로] 줄 세우기에 씀
-- 외주 그 달 단가 = 적용단가(비우면 업체 · 등급 단가) → 업체 · 등급의 인상월부터 인상단가
+- 외주 그 달 단가 = 적용단가(비우면 업체 · 등급 단가) → 업체 · 등급의 1차 · 2차 변경월부터 그 단가
+- 단가 변경 표시(`Calc.rateChange`) = 투입한 첫 달의 단가(first)와 그 뒤 바뀐 단가들(steps: 달 · 단가 · 그 단가의 MM) — 인력 표 매입단가 칸 · 사업검토서 `_단가변경`
+- 사번별 보기(`Calc.byEmp`) = 같은 사번/ID 의 줄(승진으로 나눈 줄 · 외주 한 사람의 여러 업무)을 한 사람으로: 직급(업체 · 등급) · 역할 · 기간별 줄, 달별 MM · 금액 합, 한 달 MM 합이 1 을 넘는 달(over) — 읽기 전용 화면
 - 버전 비교(Calc.compareVersions) = 두 계산 결과의 요약(매출 · 인건비 · 경비 · 기타경비 · 총 원가 · 이익 · 이익률 · MM)과 사람별(내부/외주 + 이름) MM · 인건비 차이
 - 예전 자료 변환(Model.normalize): 사람별 승진(promotions, v4) · 인상(rate_changes, v0.9.1)은 지움(열 때 Model.legacyNote 로 알림), 외주 rate_changes 는 그 업체 · 등급 단가의 인상(비어 있을 때), settings.default_promotion_month 지움, target_mm = 달별 MM 합
 - 인비례 경비 = 계정마다 (내부: 인비례 대상 인력 MM 합 / 외주: 외주 인력 MM 합) × 기준금액 — 달마다
@@ -47,7 +49,7 @@ expense_accounts[{account, category, unit_amount, desc}] — category: `general`
 - 이익률 = (매출 − 총 원가) ÷ 매출 × 100. 반올림은 파이썬 round(…, 2) 와 같음 (한가운데는 짝수 쪽)
 - 견적: 인건비 = 견적 MM × (직접 넣은 단가 또는 제안 직무 × 등급 단가), 기타 항목 = 수량 × 단가 → 합계 − 할인(합계 × 할인율) → 절사(절사 단위 아래 버림) = 견적 금액 (부가세는 넣지 않음). 인력 계획에서 가져오기 = Calc.estimateFromPlan (제안 직무 · 등급별 MM 합)
 
-## 통합용 시트 (프로젝트 파일, 형식 버전 1.2 — `Workbook.SCHEMA`)
+## 통합용 시트 (프로젝트 파일, 형식 버전 1.3 — `Workbook.SCHEMA`)
 여러 프로젝트를 모아 보는 프로그램이 쌓아 쓰도록 저장 · [엑셀 내보내기] 때마다 다시 만드는 시트. **읽을 때는 쓰지 않는다**(다시 불러오기는 `State_JSON`).
 값은 calc 결과를 옮겨 적기만 함. 모든 표의 첫 열 = 프로젝트 ID, 한 줄 = 한 건(세로로 긴 표). 열 이름 · 순서를 바꾸면 `SCHEMA` 를 올린다.
 
@@ -55,14 +57,14 @@ expense_accounts[{account, category, unit_amount, desc}] — category: `general`
 |---|---|
 | `00_Export_Meta` | key · value: format(`PMHubCost.Project`) · schema_version · app_version · exported_at · project_id · master_name · master_date · currency(KRW) · mm_unit · first_month · last_month, 시트 설명 |
 | `11_Summary` | 프로젝트ID · 프로젝트명 · 고객사 · 사업유형 · PM · 영업대표 · 시작월 · 종료월 · 개월수 · 계약매출 · 총원가 · 이익 · 이익률(%) · 허들(%) · 허들대비(%p) · 허들충족 · 내부인건비 · OT비용 · 외주인건비 · 재료비 · 일반경비 · 인비례(내부) · 인비례(외주) · 기타경비 · 내부MM · 외주MM · 내부인원 · 외주인원 · 견적금액 · 회차수 · 버전수 · 최근버전 · 최근버전일시 · 기준정보이름 · 기준정보일자 · 부서 · 저장일시 |
-| `12_Ref_Master` | 프로젝트ID · 기준정보이름 · 구분 · 이름 · 등급/세부 · 단가 · 인상단가 · 인상월 · 순서 · 비고. 구분: 내부직급(이름=직급, 단가 · 인상단가 · 인상월=raise_month) · 기술등급 · 외주업체단가(이름=업체, 등급/세부=등급, 인상월=raise_ym) · 제안단가(직무 × 등급) · 부서 · 영역 · 시스템 · 근무지 · 경비계정(등급/세부=분류, 단가=인비례 기준금액, 비고=설명) |
+| `12_Ref_Master` | 프로젝트ID · 기준정보이름 · 구분 · 이름 · 등급/세부 · 단가 · 1차변경월 · 1차단가 · 2차변경월 · 2차단가 · 순서 · 비고 (12열). 변경은 계산에 쓰는 것만 (`Calc.rateSteps` — 변경월만 있고 단가가 빈 것은 뺌). 구분: 내부직급(이름=직급) · 기술등급 · 외주업체단가(이름=업체, 등급/세부=등급) · 제안단가(직무 × 등급) · 부서 · 영역 · 시스템 · 근무지 · 경비계정(등급/세부=분류, 단가=인비례 기준금액, 비고=설명) |
 | `13_Staff_Monthly` | 프로젝트ID · 인력ID · 사번/ID(텍스트) · 연월 · 내부/외주 · 성명 · 역할 · 영역 · 시스템 · 부서 · 근무지 · 제안직무 · 제안등급 · 직급(내부) · 기술등급(내부 tech_grade, 외주 grade) · 외주업체 · MM · 단가(그 달 적용) · 금액. MM · 금액이 모두 0 인 달은 뺌. 프로젝트ID + 인력ID = 인력 한 줄 (같은 이름 · 같은 사람 두 줄도 구분), 사번/ID = 같은 사람 (승진으로 나뉜 줄 · 다른 프로젝트) |
 | `14_Cost_Monthly` | 프로젝트ID · 연월 · 원가구분(내부인건비 · OT비용 · 외주인건비 · 인비례(내부) · 인비례(외주) · 재료비 · 일반경비 · 기타경비) · 항목(성명 · 계정 · 경비 이름) · 인력ID(인건비 줄만) · 부서 · 금액. 0 은 뺌, 모두 더하면 총 원가 |
 | `15_Dept_PnL` | `Calc.deptSummary` 의 행: 프로젝트ID · 부서 · 매출 · 내부인건비 · 외주인건비 · 인비례경비 · 경비 · 공통경비배분 · 원가 · 이익 · 이익률(%) · MM · 인원 |
 
-형식 버전 이력: 1.0 (v1.0.7) → 1.1 (v1.0.8): `13_Staff_Monthly` 둘째 열 · `14_Cost_Monthly` 다섯째 열에 인력ID → 1.2 (v1.0.11): `13_Staff_Monthly` 셋째 열 사번/ID (19열), `03_Internal_Labor` 맨 끝 「사번」 · `04_External_Labor` 맨 끝 「사번/ID」 (v4 열 위치는 그대로), `00_Export_Meta` 의 `emp_id_rule`.
+형식 버전 이력: 1.0 (v1.0.7) → 1.1 (v1.0.8): `13_Staff_Monthly` 둘째 열 · `14_Cost_Monthly` 다섯째 열에 인력ID → 1.2 (v1.0.11): `13_Staff_Monthly` 셋째 열 사번/ID (19열), `03_Internal_Labor` 맨 끝 「사번」 · `04_External_Labor` 맨 끝 「사번/ID」 (v4 열 위치는 그대로), `00_Export_Meta` 의 `emp_id_rule` → 1.3 (v1.0.13): `12_Ref_Master` 의 인상단가 · 인상월(2열)이 1차변경월 · 1차단가 · 2차변경월 · 2차단가(4열)로 — 내부 직급의 변경월이 MM 이 아니라 YYYY-MM.
 - 임시 사번/ID: `<project_id>-I01` · `<project_id>-E01` (프로젝트 ID 가 앞부분과 같고 뒤가 I/E + 두 자리 이상 숫자) — 다른 프로젝트와 겹치지 않음. 통합할 때 프로젝트 사이에 같은 사람으로 묶지 않음
-- 예전 파일(사번 없음)은 열 때 임시 ID 를 채움 (열기만 해서는 '저장 안 됨' 아님), 저장하면 통합 시트가 1.2 로 다시 만들어짐
+- 예전 파일(사번 없음)은 열 때 임시 ID 를 채움 (열기만 해서는 '저장 안 됨' 아님), 저장하면 통합 시트가 지금 형식(1.3)으로 다시 만들어짐
 
 ## 기준정보 이름 (settings.master_version)
 - 프로젝트는 자기 settings(그때 단가)로 계산하고, 파일을 열거나 올려도 폴더 마스터는 바뀌지 않는다

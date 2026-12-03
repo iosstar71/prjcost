@@ -111,7 +111,7 @@
   // 매입단가 칸: 단가가 바뀌는 사람이 있으면 제목을 '최초 / 변경'으로 하고 칸 아래에 변경 단가 · 달 (없으면 지금 모양 그대로)
   const rateChanges = (c, list) => { const out = (c.details[list] || []).map(r => PC.Calc.rateChange(r, c.months)); return out.some(x => x.changed !== null) ? out : null; };
   const rateTitle = (label, chg, title) => `<th title="${esc(title)}">${chg ? `${esc(label)}<small class="th-sub">최초 / 변경</small>` : esc(label)}</th>`;
-  const rateNote = (chg, i) => (chg && chg[i] && chg[i].changed !== null ? `<span class="cell-cost rate-change">→ ${won(chg[i].changed)} (${chg[i].changeYm.slice(2).replace("-", ".")}~)</span>` : "");
+  const rateNote = (chg, i) => (chg && chg[i] ? chg[i].steps.map(x => `<span class="cell-cost rate-change">→ ${won(x.rate)} (${x.ym.slice(2).replace("-", ".")}~)</span>`).join("") : "");
 
   // 사번/ID 칸 (성명 뒤 — 왼쪽 고정 폭을 늘리지 않게). 임시 ID 는 흐리게
   //  ps: 붙여넣기에서 건너뜀 (엑셀 원가상세 순서 영역 · 시스템 · 역할 · 성명 · 직급 … 를 그대로 붙여 넣게) — 이 칸에서 시작하거나 머리글째 붙이면 받음
@@ -129,13 +129,30 @@
     return out.length ? `<div class="emp-notes">${out.join("")}</div>` : "";
   }
 
+  // 사번별 보기 (읽기 전용): 같은 사번/ID 의 줄(승진 · 여러 업무)을 한 사람으로 합쳐 달별 MM · 금액. 한 달 MM 합이 1 을 넘으면 주의 색
+  function empView(list, p, c) {
+    const months = c.months, groups = PC.Calc.byEmp(c.details[list], months, list === "external_labor" ? "external" : "internal");
+    const ym = m => (m ? m.slice(2).replace("-", ".") : "");
+    const parts = g => g.parts.map(x => `<div class="emp-part">${esc(x.grade || "-")}${x.role ? ` · ${esc(x.role)}` : ""}<small>${x.from ? `${ym(x.from)}~${ym(x.to)}` : "투입 없음"} · ${x.total_mm} MM</small></div>`).join("");
+    const body = groups.map(g => `<tr><td class="l${M.isTempEmp(p, g.emp_id) ? " temp-id" : ""}">${esc(g.emp_id)}</td><td class="l">${esc(g.names.join(" · "))}</td><td class="l">${parts(g)}</td>
+      <td class="num"><b>${won(g.total_cost)}</b><span class="cell-cost">${g.total_mm} MM</span></td>
+      ${months.map(m => `<td class="num${g.over.includes(m) ? " over" : ""}"${g.over.includes(m) ? ` title="${esc(m)} MM 합 ${g.mm[m]} — 1 을 넘음 (겹친 줄 확인)"` : ""}>${g.mm[m] || ""}${g.cost[m] ? `<span class="cell-cost">${man(g.cost[m])}만</span>` : ""}</td>`).join("")}</tr>`).join("");
+    const over = groups.filter(g => g.over.length);
+    const merged = groups.filter(g => g.parts.length > 1).length;
+    const note = `<div class="emp-notes"><span>${icon("info")}${groups.length}명 (줄 ${c.details[list].length}개 · 여러 줄을 합친 사람 ${merged}명) — 읽기 전용, 고치려면 [줄별 보기]</span>${over.map(g => `<span class="bad">${icon("info")}${esc(g.emp_id)} ${esc(g.names.join(" · "))}: ${esc(g.over.join(", "))} 에 MM 합이 1 을 넘습니다</span>`).join("")}</div>`;
+    const foot = groups.length ? `<tr class="total"><td colspan="3" class="l">합계 · ${sumBy(groups, g => g.total_mm).toFixed(2)} MM</td><td class="num">${won(sumBy(groups, g => g.total_cost))}</td>${months.map(m => `<td class="num">${man(sumBy(groups, g => g.cost[m]))}만</td>`).join("")}</tr>` : "";
+    return note + `<div class="tbl-wrap"><table class="grid emp-view" data-freeze="2"><thead><tr><th class="l">${list === "external_labor" ? "사번/ID" : "사번"}</th><th class="l">성명</th><th class="l">${list === "external_labor" ? "업체 · 기술등급 · 역할 (기간)" : "직급 · 역할 (기간)"}</th><th>합계(원)</th>${months.map(m => `<th class="m">${esc(ym(m))}</th>`).join("")}</tr></thead><tbody>${body}${foot}</tbody></table></div>`;
+  }
+
   function laborTab(list, p, c, cols, o) {
     const months = c.months, rows = c.details[list];
+    const viewBtn = btn(o.byEmp ? "줄별 보기" : "사번별 보기", "toggleEmpView", [list], "sm", o.byEmp ? "줄마다 고치는 표로 돌아가기" : "같은 사번/ID 의 줄(승진 · 여러 업무)을 한 사람으로 합쳐 보기 (읽기 전용)", "users");
+    if (o.byEmp) return head(o.icon, o.title, "사번별 보기 — 같은 사번/ID 의 줄을 합친 달별 MM · 금액", viewBtn) + empView(list, p, c);
     // 투입 합계(금액 · MM)는 달 칸 왼쪽에
     cols = cols.concat([{ b: "@total", t: "skip", l: "합계", th: `<th>합계(원)</th>`, cell: r => `<td class="num"><b>${won(r.total_cost)}</b><span class="cell-cost">${r.total_mm} MM</span></td>` }]);
-    const all = cols.concat(monthCols(months, "mm", (m, k) => (r, base) => { const st = k > 0 && r.calc[m].rate !== r.calc[months[k - 1]].rate; return `<td${st ? ` class="rate-step" title="${esc(m)}부터 단가 ${won(r.calc[m].rate)}원 (인상)"` : ""}>${mmInp(`${base}.mm.${m}`, r.calc[m].mm || "", `${m} MM`)}${r.calc[m].cost ? `<span class="cell-cost">${man(r.calc[m].cost)}만</span>` : ""}</td>`; }));
+    const all = cols.concat(monthCols(months, "mm", (m, k) => (r, base) => { const st = k > 0 && r.calc[m].rate !== r.calc[months[k - 1]].rate; return `<td${st ? ` class="rate-step" title="${esc(m)}부터 단가 ${won(r.calc[m].rate)}원 (단가변경)"` : ""}>${mmInp(`${base}.mm.${m}`, r.calc[m].mm || "", `${m} MM`)}${r.calc[m].cost ? `<span class="cell-cost">${man(r.calc[m].cost)}만</span>` : ""}</td>`; }));
     const foot = rows.length ? `<tr class="total"><td></td><td colspan="${cols.length - 1}" class="l">합계 · ${sumBy(rows, r => r.total_mm).toFixed(2)} MM${list === "internal_labor" && num(p.ot_cost) ? ` (OT비용 ${won(p.ot_cost)}원 포함)` : ""}</td><td class="num">${won(o.total)}</td>${months.map(m => `<td class="num">${man(sumBy(rows, r => r.calc[m].cost))}만</td>`).join("")}</tr>` : "";
-    return head(o.icon, o.title, GRID_HINT, sortBtn(list) + btn(o.addLabel, "addRow", [list], "primary sm", "", "plus")) + (o.top || "")
+    return head(o.icon, o.title, GRID_HINT, viewBtn + sortBtn(list) + btn(o.addLabel, "addRow", [list], "primary sm", "", "plus")) + (o.top || "")
       + empNotes(list, p) + gridTable({ list, rows, cols: all, newLabel: "이름 입력", newKey: "name", foot, after: o.after, freezeTo: "name",
         rowBtn: (r, i) => btn("", "splitRow", [list, i], "icon-only ghost", "이 달부터 나누기 — 승진 · 직급 변경: 고른 달부터의 MM 을 새 줄로 (사번/ID 는 같음)", "split") });
   }
@@ -156,10 +173,10 @@
       { b: "tech_grade", t: "text", l: "기술등급", th: `<th>기술등급</th>`, cell: (r, base) => `<td>${sel(`${base}.tech_grade`, r.tech_grade || "", [{ v: "", t: "-" }].concat(p.settings.external_grades || []), { label: "기술등급", cls: "s-sm" })}</td>` },
       ...propCols(p),
       { b: "target_mm", t: "mm", l: "총MM", th: `<th>총 MM</th>`, cell: (r, base, i) => mmTarget("internal_labor", r, base, i) },
-      { b: "base_rate", t: "blank-num", l: "매입단가", th: rateTitle("매입단가", chg, "비우면 직급 단가 · 바뀌는 단가는 [기준정보 > 인건비 단가]의 연봉 인상월 · 인상단가"), cell: (r, base, i) => `<td>${inp(`${base}.base_rate`, r.base_rate, { money: true, kind: "blank-num", cls: "w-md", label: "기준단가" })}${rateNote(chg, i)}</td>` },
+      { b: "base_rate", t: "blank-num", l: "매입단가", th: rateTitle("매입단가", chg, "비우면 직급 단가 · 바뀌는 단가는 [기준정보 > 인건비 단가]의 단가변경(1차 · 2차)"), cell: (r, base, i) => `<td>${inp(`${base}.base_rate`, r.base_rate, { money: true, kind: "blank-num", cls: "w-md", label: "기준단가" })}${rateNote(chg, i)}</td>` },
       siteCol(p),
       { b: "overhead_eligible", t: "bool", l: "인비례", th: `<th title="내부 인비례 경비(MM × 기준금액)를 매길 인력">인비례</th>`, cell: (r, base) => `<td class="c">${chk(`${base}.overhead_eligible`, r.overhead_eligible, "인비례")}</td>` }
-    ], { icon: "users", title: "내부 인력 투입 계획", addLabel: "내부 인력", total: c.summary.breakdown.internal_labor,
+    ], { icon: "users", title: "내부 인력 투입 계획", addLabel: "내부 인력", total: c.summary.breakdown.internal_labor, byEmp: !!(ctx.empView || {}).internal_labor,
       top: `<div class="form-grid compact raise-bar">${field("OT비용 (프로젝트 전체, 원)", inp("ot_cost", p.ot_cost || "", { money: true, ph: "0", label: "OT비용" }), { help: "내부 인건비(노무비)에 들어가고 달에는 고르게 나눔" })}</div>` });
   }
 
@@ -178,9 +195,9 @@
       { b: "grade", t: "text", l: "기술등급", th: `<th>기술등급</th>`, cell: (r, base) => `<td>${sel(`${base}.grade`, r.grade || "", grades, { label: "기술등급", cls: "s-sm" })}</td>` },
       ...propCols(p),
       { b: "target_mm", t: "mm", l: "총MM", th: `<th>총 MM</th>`, cell: (r, base, i) => mmTarget("external_labor", r, base, i) },
-      { b: "custom_rate", t: "blank-num", l: "매입단가", th: rateTitle("매입단가", chg, "비워 두면 협력사 · 기술등급 단가표의 단가 (인상월 · 인상단가도 단가표대로)"), cell: (r, base, i) => `<td>${inp(`${base}.custom_rate`, r.custom_rate, { money: true, kind: "blank-num", cls: "w-md", ph: won(r.default_rate), label: "적용단가" })}${r.is_overridden ? `<span class="cell-cost">기준 ${won(r.default_rate)}</span>` : ""}${rateNote(chg, i)}</td>` },
+      { b: "custom_rate", t: "blank-num", l: "매입단가", th: rateTitle("매입단가", chg, "비워 두면 협력사 · 기술등급 단가표의 단가 (단가변경 1차 · 2차도 단가표대로)"), cell: (r, base, i) => `<td>${inp(`${base}.custom_rate`, r.custom_rate, { money: true, kind: "blank-num", cls: "w-md", ph: won(r.default_rate), label: "적용단가" })}${r.is_overridden ? `<span class="cell-cost">기준 ${won(r.default_rate)}</span>` : ""}${rateNote(chg, i)}</td>` },
       siteCol(p)
-    ], { icon: "partner", title: "외주 인력 투입 계획", addLabel: "외주 인력", total: c.summary.breakdown.external_labor });
+    ], { icon: "partner", title: "외주 인력 투입 계획", addLabel: "외주 인력", total: c.summary.breakdown.external_labor, byEmp: !!(ctx.empView || {}).external_labor });
   }
 
   // ---------------- 경비 (일반 · 인비례 · 기타) ----------------
@@ -327,21 +344,30 @@
     const text = (b, label, cls) => ({ b, t: "text", l: label, th: `<th class="l">${esc(label)}</th>`, cell: (r, base) => `<td class="l">${inp(b ? `${base}.${b}` : base, b ? r[b] : r, { cls: cls || "w-lg", label })}</td>` });
     const roCol = (b, label) => ({ b: "@ro", t: "skip", l: label, th: `<th class="l">${esc(label)}</th>`, cell: r => `<td class="l ro">${esc(b ? r[b] : r)}</td>` });   // 마스터에서 정한 이름 (여기서는 못 고침)
     const moneyCol = (b, label) => ({ b, t: "num", l: label, th: `<th>${esc(label)}</th>`, cell: (r, base) => `<td>${inp(`${base}.${b}`, r[b], { money: true, cls: "w-md", label })}</td>` });
-    const blankMoney = (b, label, ph) => ({ b, t: "blank-num", l: label, th: `<th title="비우면 인상 없음">${esc(label)}</th>`, cell: (r, base) => `<td>${inp(`${base}.${b}`, r[b], { money: true, kind: "blank-num", cls: "w-md", ph: ph || "인상 없음", label })}</td>` });
+    const blankMoney = (b, label, ph) => ({ b, t: "blank-num", l: label, th: `<th title="비우면 변경 없음">${esc(label)}</th>`, cell: (r, base) => `<td>${inp(`${base}.${b}`, r[b], { money: true, kind: "blank-num", cls: "w-md", ph: ph || "변경 없음", label })}</td>` });
     const fromMaster = what => `<p class="muted">${esc(what)}의 목록은 [마스터] 쪽에서 더하거나 고칩니다.</p>`;
-    const raiseYm = PC.Calc.raiseMonth(st, c.months);
+    // 단가변경 1차 · 2차 (내부 직급 · 외주업체 단가 같은 모양) — 변경월부터 그 단가. 입력 문제는 표 아래에 (Calc.rateStepIssue)
+    const monthCol = (b, label) => ({ b, t: "month", l: label, th: `<th title="이 달부터 바뀐 단가">${esc(label)}</th>`, cell: (r, base) => `<td>${inp(`${base}.${b}`, r[b], { type: "month", label })}</td>` });
+    const stepCols = () => [monthCol("chg1_ym", "1차 변경월"), blankMoney("chg1_rate", "1차 단가 (원)"), monthCol("chg2_ym", "2차 변경월"), blankMoney("chg2_rate", "2차 단가 (원)")];
+    const stepNotes = (rows, name) => {
+      const bad = rows.map(r => [name(r), PC.Calc.rateStepIssue(r)]).filter(x => x[1]);
+      const wait = rows.filter(r => (r.chg1_ym && PC.isBlank(r.chg1_rate)) || (r.chg2_ym && PC.isBlank(r.chg2_rate))).map(name);
+      const out = bad.map(([n, t]) => `<span class="bad">${icon("info")}${esc(n)}: ${esc(t)}</span>`)
+        .concat(wait.length ? [`<span>${icon("info")}변경월만 있고 단가가 빈 줄 ${wait.length}개 (${esc(wait.slice(0, 6).join(", "))}${wait.length > 6 ? " …" : ""}) — 단가를 넣기 전에는 변경 없음으로 계산</span>`] : []);
+      return out.length ? `<div class="emp-notes">${out.join("")}</div>` : "";
+    };
+    const bulkBtn = list => btn("변경월 일괄 등록", "bulkChangeMonths", [list], "sm", "1차 · 2차 변경월을 모든 줄에 한 번에 넣기 (단가는 줄마다)", "range");
     let body = "";
     // ---- 프로젝트 설정 ----
-    if (sub === "rates") body = narrow(subHead("내부 직급별 월 기준단가 · 연봉 인상", "직급을 고르면 인력의 기준단가가 이 값으로 들어갑니다 · " + GRID_HINT)
-      + `<div class="form-grid compact raise-bar">${field("연봉 인상월 (MM)", inp("settings.raise_month", st.raise_month, { ph: "예: 03", kind: "month2b" }), { help: raiseYm ? `이 프로젝트에서는 ${raiseYm} 부터 인상단가` : "비우거나 기간 안에 그 달이 없으면 인상 없음" })}</div>`
-      + gridTable({ fixed: true, list: "settings.internal_grades", rows: st.internal_grades || [], cols: [roCol("grade", "직급"), moneyCol("rate", "월 기준단가 (원)"), blankMoney("raise_rate", "인상단가 (원)")] })
+    if (sub === "rates") body = narrow(subHead("내부 직급별 월 기준단가 · 단가변경", "직급을 고르면 인력의 기준단가가 이 값으로 들어갑니다 · 단가변경은 1차 · 2차까지 (연봉 · 승진 등) · " + GRID_HINT, bulkBtn("internal_grades"))
+      + gridTable({ fixed: true, list: "settings.internal_grades", rows: st.internal_grades || [], cols: [roCol("grade", "직급"), moneyCol("rate", "월 기준단가 (원)"), ...stepCols()] })
+      + stepNotes(st.internal_grades || [], r => r.grade)
       + fromMaster("직급"));
-    else if (sub === "vendors") body = narrow(subHead("외주업체별 기술등급 단가", "외주 인력의 적용단가를 비워 두면 이 단가 · 협상으로 바뀌면 인상월 · 인상단가 · " + GRID_HINT)
+    else if (sub === "vendors") body = narrow(subHead("외주업체별 기술등급 단가 · 단가변경", "외주 인력의 적용단가를 비워 두면 이 단가 · 단가변경은 1차 · 2차까지 · " + GRID_HINT, bulkBtn("vendor_rates"))
       + gridTable({ order: true, list: "settings.vendor_rates", rows: st.vendor_rates || [], newLabel: "업체 입력", cols: [text("vendor", "업체"),
         { b: "grade", t: "text", l: "기술등급", th: `<th>기술등급</th>`, cell: (r, base) => `<td>${sel(`${base}.grade`, r.grade || "", st.external_grades || [], { label: "기술등급", cls: "s-sm" })}</td>` },
-        moneyCol("rate", "월 단가 (원)"),
-        { b: "raise_ym", t: "month", l: "인상월", th: `<th title="협상으로 단가가 바뀌는 달">인상월</th>`, cell: (r, base) => `<td>${inp(`${base}.raise_ym`, r.raise_ym, { type: "month", label: "인상월" })}</td>` },
-        blankMoney("raise_rate", "인상단가 (원)")] }));
+        moneyCol("rate", "월 단가 (원)"), ...stepCols()] })
+      + stepNotes(st.vendor_rates || [], r => `${r.vendor || ""} ${r.grade || ""}`));
     else if (sub === "proposal_rates") {
       const levels = st.proposal_levels || [];
       body = subHead("고객 제안 단가 (원/MM)", "견적서의 인건비 = 견적 MM × 이 단가 · " + GRID_HINT)

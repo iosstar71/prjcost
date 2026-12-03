@@ -349,3 +349,9 @@ table.grid td > input.temp-id { color: var(--muted); font-style: italic; font-si
 .emp-notes { display: flex; flex-direction: column; gap: 4px; margin: 0 0 8px; font-size: var(--fs-xs); color: var(--muted); }
 .emp-notes span { display: inline-flex; align-items: center; gap: 6px; }
 .emp-notes .bad { color: var(--bad); font-weight: 700; }
+/* 사번별 보기 (읽기 전용 합친 표) */
+table.emp-view td { padding: 4px 8px; vertical-align: top; }
+table.emp-view td.temp-id { color: var(--muted); font-style: italic; }
+table.emp-view .emp-part { white-space: nowrap; }
+table.emp-view .emp-part small { margin-left: 6px; color: var(--muted); font-size: var(--fs-xs); }
+table.emp-view td.over { background: var(--warn-bg); color: var(--warn); font-weight: 700; }

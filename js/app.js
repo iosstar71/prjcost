@@ -6,7 +6,7 @@
   "use strict";
   const PC = root.PC;
   const { Calc, Model: M, Store, UI, Views, Xlsx: X, Workbook: W, clone, won, esc, num, safeId } = PC;
-  const APP_NAME = "PM Hub Cost", VERSION = "v1.0.12";
+  const APP_NAME = "PM Hub Cost", VERSION = "v1.0.13";
   PC.VERSION = VERSION;   // 엑셀 00_Export_Meta 에 적음
 
   const S = {
@@ -53,7 +53,7 @@
     renderKpis();
     renderTabs();
     const tab = shownTabs().find(t => t.id === S.tab) || Views.TABS[0];
-    $("panel").innerHTML = tab.view(S.proj, S.calc, { file: S.file, sub: S.settingsTab, stats: S.stats, cmp: S.cmp, deptPhase: S.deptPhase, master: S.master });
+    $("panel").innerHTML = tab.view(S.proj, S.calc, { file: S.file, sub: S.settingsTab, stats: S.stats, cmp: S.cmp, deptPhase: S.deptPhase, master: S.master, empView: S.empView });
     PC.Grid.freeze($("panel"));
     renderSaveState();
     renderUndo();
@@ -144,7 +144,6 @@
     if (t === "mm") return v === "" ? 0 : PC.pyRound(num(v), 2);   // MM 은 소수 둘째 자리까지
     if (t === "blank-num") return v === "" ? "" : num(v);
     if (t === "pct") return num(v) / 100;
-    if (t === "month2b") return /\d/.test(v) ? String(v).replace(/\D/g, "").padStart(2, "0").slice(-2) : "";   // 비울 수 있는 월(MM)
     if (t === "month2") return String(v || "03").replace(/\D/g, "").padStart(2, "0").slice(-2);
     return el.tagName === "TEXTAREA" ? v : v.trim();
   }
@@ -324,6 +323,26 @@
       render();
     },
     // 이 달부터 나누기: 승진 · 직급 변경 — 고른 달부터의 MM 을 새 줄로 (사번/ID 같음, 인력ID 새로, 새 직급 단가)
+    // 단가변경 1차 · 2차 변경월을 단가표(내부 직급 · 외주업체 단가)의 모든 줄에 한 번에 — 단가는 줄마다 넣음
+    // 인력 표 ↔ 사번별 보기 (사번/ID 로 합친 읽기 전용 표)
+    toggleEmpView(list) { S.empView = Object.assign({}, S.empView, { [list]: !(S.empView || {})[list] }); render(); },
+    async bulkChangeMonths(list) {
+      const internal = list === "internal_grades", rows = S.proj.settings[list] || [], months = S.calc.months;
+      const vendors = internal ? [] : [...new Set(rows.map(r => r.vendor).filter(Boolean))];
+      const f = await UI.form("변경월 일괄 등록", `${internal ? "모든 직급" : "고른 업체의 모든 등급"}에 1차 · 2차 변경월을 넣습니다. 03 처럼 달만 넣으면 프로젝트 기간(${months[0] || ""} ~ ${months[months.length - 1] || ""}) 안에서 그 달이 처음 오는 때로 정합니다 (2차는 1차 뒤). 비운 차수는 그대로 둡니다.`, [
+        ...(internal ? [] : [{ key: "vendor", label: "업체", choices: [{ v: "", t: "모든 업체" }].concat(vendors.map(v => ({ v, t: v }))), value: "" }]),
+        { key: "m1", label: "1차 변경월", value: internal ? "03" : "", ph: "03 또는 2026-03" },
+        { key: "m2", label: "2차 변경월", value: internal ? "05" : "", ph: "05 또는 2026-05" }], "등록");
+      if (!f) return;
+      const x = M.changeMonths(months, f.m1, f.m2);
+      if (x.error) return UI.toast(x.error, "error");
+      if (!x.ym1 && !x.ym2) return UI.toast("넣은 변경월이 없습니다.", "error");
+      const target = rows.filter(r => internal || !f.vendor || r.vendor === f.vendor);
+      pushUndo();
+      target.forEach(r => { if (x.ym1) r.chg1_ym = x.ym1; if (x.ym2) r.chg2_ym = x.ym2; });
+      render();
+      UI.toast(`${target.length}줄에 변경월을 넣었습니다 — ${[x.ym1 && `1차 ${x.ym1}`, x.ym2 && `2차 ${x.ym2}`].filter(Boolean).join(" · ")}. 줄마다 변경 단가를 넣으세요.`, "ok");
+    },
     async splitRow(list, i) {
       const row = S.proj[list][i], months = S.calc.months.filter(m => num((row.mm || {})[m]));
       if (months.length < 2) return UI.toast("MM 이 들어간 달이 2개 이상이어야 나눌 수 있습니다.", "error");
@@ -550,13 +569,24 @@
       UI.download(X.build(W.projectSheets(S.proj, Calc.calculateProjectCost(S.proj, S.master), [])), name);
       UI.toast(`프로젝트 파일을 내려받았습니다 — ${name}${isDirty() ? " (저장하지 않은 고침 포함)" : ""}`, "ok");
     },
+    // 종합보고서: 합계 · 소계 · 이익 · 비율은 Excel 수식 — 내려받기 전에 수식을 계산해 화면 값과 비교 (Report.check), 다르면 묻기
     async exportReport() {
       const calc = Calc.calculateProjectCost(S.proj, S.master);
-      const blob = X.build(PC.Report.sheets(S.proj, calc));
+      const sheets = PC.Report.sheets(S.proj, calc), chk = PC.Report.check(sheets);
+      if (chk.failed.length || chk.problems.length) {
+        const show = v => (typeof v === "number" ? (Math.abs(v) >= 100 ? Math.round(v).toLocaleString("ko-KR") : String(PC.pyRound(v, 4))) : String(v === undefined || v === null ? "-" : v));
+        const mmOnly = chk.failed.length && chk.failed.every(x => x.tol < 0.01 && x.tol > 0.001);
+        const lines = chk.failed.slice(0, 8).map(x => `· ${x.sheet} ${x.ref} — 화면 ${show(x.want)} / 수식 ${show(x.got)}`).concat(chk.problems.slice(0, 3).map(x => `· ${x.sheet} ${x.ref} — 계산 못 함 (${x.reason})`));
+        const more = chk.failed.length + chk.problems.length - lines.length;
+        const c = await UI.choose("합계 수식이 화면과 다릅니다", `수식 ${chk.total}개 중 ${chk.failed.length + chk.problems.length}개가 화면 값과 다릅니다.${mmOnly ? " 모두 MM 칸 — 소수 셋째 자리까지 들어간 MM(예전 파일)의 반올림 차이입니다." : ""}\n${lines.join("\n")}${more > 0 ? `\n· 그 밖에 ${more}개` : ""}`,
+          [{ id: "cancel", label: "취소" }, { id: "ok", label: "그래도 내보내기", cls: "primary" }]);
+        if (c !== "ok") return;
+      }
+      const blob = X.build(sheets);
       const name = `${safeId(S.proj.project_id)}_원가보고서_${PC.stamp()}.xlsx`;
       UI.download(blob, name);
       if (Store.dir) { try { await Store.saveReport(blob, name); } catch (e) { console.warn("[App] report copy", e); } }
-      UI.toast(`보고서를 내려받았습니다 — ${name}${Store.dir ? " (reports 폴더에도 저장)" : ""}`, "ok");
+      UI.toast(`보고서를 내려받았습니다 — ${name}${Store.dir ? " (reports 폴더에도 저장)" : ""} · 합계 수식 ${chk.total}개${chk.failed.length || chk.problems.length ? "" : " 모두 화면과 같음"}`, "ok");
     }
   };
 

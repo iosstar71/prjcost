@@ -7,33 +7,51 @@
   const PC = root.PC || require("./util.js");
   const { num, isBlank, pyRound, normalizeYm, monthRange, nowText } = PC;
 
-  // 연봉 인상월: 프로젝트 기간 안에서 기준정보의 인상월(MM)이 처음 오는 달 (기간이 1년 이내라 한 번). 없으면 ""
-  function raiseMonth(settings, months) {
-    const mm = String((settings && settings.raise_month) || "").padStart(2, "0");
-    return (/^\d\d$/.test(mm) && mm !== "00" && months.find(m => m.slice(5) === mm)) || "";
+  // 단가변경 (최대 2번): 단가표 한 줄(내부 직급 · 외주 업체×등급)의 { chg1_ym, chg1_rate, chg2_ym, chg2_rate }
+  //  → [[달, 단가] …]. 1차는 달 · 단가가 모두 있어야 쓰고, 2차는 1차가 있고 1차보다 뒤일 때만
+  function rateSteps(r) {
+    const out = [];
+    const y1 = r ? normalizeYm(r.chg1_ym, "") : "";
+    if (!y1 || isBlank(r.chg1_rate)) return out;
+    out.push([y1, num(r.chg1_rate)]);
+    const y2 = normalizeYm(r.chg2_ym, "");
+    if (y2 && y2 > y1 && !isBlank(r.chg2_rate)) out.push([y2, num(r.chg2_rate)]);
+    return out;
   }
-  // 등급의 그 달 단가: 인상월부터는 인상단가(넣은 등급만)
-  function gradeRate(g, ym, raiseYm) {
-    if (!g) return undefined;
-    return raiseYm && ym >= raiseYm && !isBlank(g.raise_rate) ? num(g.raise_rate) : num(g.rate);
+  // 단가표 한 줄의 입력 문제 (화면 안내용): "" 이면 문제 없음
+  //  변경월만 있고 단가가 비어 있는 것은 문제가 아님 (일괄 등록 뒤 단가를 넣기 전 — 변경 없음으로 계산)
+  function rateStepIssue(r) {
+    if (!r) return "";
+    const y1 = normalizeYm(r.chg1_ym, ""), y2 = normalizeYm(r.chg2_ym, ""), r1 = !isBlank(r.chg1_rate), r2 = !isBlank(r.chg2_rate);
+    if (r1 && !y1) return "1차 단가만 있고 변경월이 없음 (변경 없음으로 계산)";
+    if (r2 && !y2) return "2차 단가만 있고 변경월이 없음 (2차는 쓰지 않음)";
+    if (r2 && !(y1 && r1)) return "1차 변경 없이 2차만 — 1차부터 넣으세요 (2차는 쓰지 않음)";
+    if (r2 && y2 <= y1) return "2차 변경월이 1차보다 늦어야 함 (2차는 쓰지 않음)";
+    return "";
+  }
+  // 그 달의 단가: 시작 단가 → 변경월이 지난 단가
+  const stepRate = (steps, ym, rate) => steps.reduce((v, [y, x]) => (ym >= y ? x : v), rate);
+  const findGrade = (settings, grade) => (settings.internal_grades || []).find(g => g && String(g.grade || "").trim() === String(grade || "").trim());
+
+  // 내부 인력의 그 달 단가: 매입단가(비우면 직급 단가) → 직급의 변경월부터 그 변경 단가 (매입단가를 넣은 사람도)
+  function resolveInternalRate(member, ym, settings) {
+    const own = findGrade(settings, member.grade);
+    const rate = !isBlank(member.base_rate) ? num(member.base_rate) : num(own && own.rate);
+    return pyRound(stepRate(rateSteps(own), ym, rate), 2);
   }
 
-  // 내부 인력의 그 달 단가: 기준단가(없으면 등급 단가) → 인상월부터 등급의 인상단가(넣은 등급만)
-  function resolveInternalRate(member, ym, settings, raiseYm) {
-    const own = (settings.internal_grades || []).find(g => g && String(g.grade || "").trim() === String(member.grade || "").trim());
-    let rate = !isBlank(member.base_rate) ? num(member.base_rate) : num(gradeRate(own, ym, raiseYm));
-    if (own && raiseYm && ym >= raiseYm && !isBlank(own.raise_rate)) rate = num(own.raise_rate);
-    return pyRound(rate, 2);
-  }
-
-  // 인력 한 줄의 단가 변경: 투입한 첫 달의 단가(최초)와, 그 뒤 처음 달라진 단가 · 달(연봉 인상 · 협상 단가) · 단가별 MM
-  //  → { first, changed(없으면 null), changeYm, mmFirst, mmChanged } — 사업검토서 원가상세 · 인력 표가 같이 씀
+  // 인력 한 줄의 단가 변경: 투입한 첫 달의 단가(최초)와 그 뒤 바뀐 단가들
+  //  → { first, steps: [{ ym, rate, mm }](바뀐 차례대로, 최대 2), changed(마지막 단가, 없으면 null), changeYm(첫 변경월), mmFirst, mmChanged(바뀐 단가들의 MM 합) }
+  //  사업검토서 원가상세 · 인력 표가 같이 씀
   function rateChange(row, months) {
     const used = months.filter(m => num(row.calc[m].mm)), list = used.length ? used : months.slice(0, 1);
-    if (!list.length) return { first: 0, changed: null, changeYm: "", mmFirst: 0, mmChanged: 0 };
-    const first = row.calc[list[0]].rate, chg = list.find(m => row.calc[m].rate !== first);
-    const mmOf = f => pyRound(used.filter(f).reduce((a, m) => a + num(row.calc[m].mm), 0), 2);
-    return { first, changed: chg ? row.calc[chg].rate : null, changeYm: chg || "", mmFirst: mmOf(m => row.calc[m].rate === first), mmChanged: chg ? mmOf(m => row.calc[m].rate !== first) : 0 };
+    if (!list.length) return { first: 0, steps: [], changed: null, changeYm: "", mmFirst: 0, mmChanged: 0 };
+    const first = row.calc[list[0]].rate, steps = [];
+    list.forEach((m, i) => { if (i && row.calc[m].rate !== row.calc[list[i - 1]].rate) steps.push({ ym: m, rate: row.calc[m].rate, mm: 0 }); });
+    const mmSum = f => pyRound(used.filter(f).reduce((a, m) => a + num(row.calc[m].mm), 0), 2);
+    steps.forEach((x, i) => { const end = steps[i + 1] ? steps[i + 1].ym : "9999-99"; x.mm = mmSum(m => m >= x.ym && m < end); });
+    const mmFirst = mmSum(m => !steps.length || m < steps[0].ym);
+    return { first, steps, changed: steps.length ? steps[steps.length - 1].rate : null, changeYm: steps.length ? steps[0].ym : "", mmFirst, mmChanged: steps.length ? pyRound(mmSum(m => m >= steps[0].ym), 2) : 0 };
   }
 
   // ---------- 기준정보 순서 ----------
@@ -126,16 +144,14 @@
     // 인비례 경비 계정: 내부(인비례 대상 인력 MM) · 외주(외주 인력 MM) × 계정별 기준금액(원/MM)
     const mmAccounts = (settings.expense_accounts || []).filter(a => a && (a.category === "mm_internal" || a.category === "mm_external"));
 
-    // 외주 업체|등급 → 단가 (+ 협상으로 바뀌는 달 · 인상단가)
-    const extRate = new Map(), extRaise = new Map();
+    // 외주 업체|등급 → 단가 (+ 단가변경 1차 · 2차)
+    const extRate = new Map(), extSteps = new Map();
     (settings.vendor_rates || []).forEach(r => {
       const v = String(r.vendor || "").trim(), g = String(r.grade || "").trim();
       if (!v || !g) return;
       extRate.set(`${v}|${g}`, num(r.rate));
-      const eff = normalizeYm(r.raise_ym, "");
-      if (eff && !isBlank(r.raise_rate)) extRaise.set(`${v}|${g}`, [eff, num(r.raise_rate)]);
+      extSteps.set(`${v}|${g}`, rateSteps(r));
     });
-    const raiseYm = raiseMonth(settings, months);
     Object.entries(settings.external_rates || {}).forEach(([k, v]) => { if (!extRate.has(k)) extRate.set(k, num(v)); });
 
     // 1. 내부 인건비
@@ -145,7 +161,7 @@
       let rowTotal = 0, totalMm = 0;
       months.forEach(m => {
         const mm = num(mmMap[m]);
-        const rate = resolveInternalRate(mem, m, settings, raiseYm);
+        const rate = resolveInternalRate(mem, m, settings);
         const cost = pyRound(mm * rate, 2);
         calc[m] = { mm, rate, cost };
         internalMonthly[m] = pyRound(internalMonthly[m] + cost, 2);
@@ -167,7 +183,7 @@
       let rowTotal = 0, totalMm = 0;
       months.forEach(m => {
         const mm = num(mmMap[m]);
-        const up = extRaise.get(key), rate = up && m >= up[0] ? up[1] : applied;   // 협상 인상월부터 인상단가
+        const rate = stepRate(extSteps.get(key) || [], m, applied);   // 변경월부터 변경 단가 (적용단가를 넣은 사람도)
         const cost = pyRound(mm * rate, 2);
         calc[m] = { mm, rate, cost };
         externalMonthly[m] = pyRound(externalMonthly[m] + cost, 2);
@@ -307,6 +323,31 @@
     });
     return { labor: [...groups.values()], missing };
   }
+  // 사번/ID 로 합친 인력 계획: 승진(직급이 바뀐 줄) · 여러 업무로 나눈 줄을 한 사람으로
+  //  → [{ emp_id, names, parts: [{ staff_id, grade, role, from, to, total_mm, total_cost }](투입 시작 순), mm{달}, cost{달}, total_mm, total_cost, over: [한 달 MM 합이 1 넘는 달] }]
+  //  kind: "internal"(grade = 직급) | "external"(grade = 업체 기술등급). 순서 = 그 사번이 처음 나온 줄 순서
+  function byEmp(rows, months, kind) {
+    const map = new Map();
+    (rows || []).forEach(r => {
+      const id = String(r.emp_id || "").trim() || `(${r.staff_id || r.name || "?"})`;
+      if (!map.has(id)) map.set(id, { emp_id: id, names: [], parts: [], mm: Object.fromEntries(months.map(m => [m, 0])), cost: Object.fromEntries(months.map(m => [m, 0])), total_mm: 0, total_cost: 0 });
+      const g = map.get(id), used = months.filter(m => num(r.calc[m].mm));
+      const nm = String(r.name || "").trim();
+      if (nm && !g.names.includes(nm)) g.names.push(nm);
+      g.parts.push({ staff_id: r.staff_id || "", grade: kind === "external" ? `${r.vendor || ""} ${r.grade || ""}`.trim() : r.grade || "", role: r.role || "",
+        from: used[0] || "", to: used[used.length - 1] || "", total_mm: num(r.total_mm), total_cost: num(r.total_cost) });
+      months.forEach(m => { g.mm[m] = pyRound(g.mm[m] + num(r.calc[m].mm), 4); g.cost[m] = pyRound(g.cost[m] + num(r.calc[m].cost), 2); });
+      g.total_mm = pyRound(g.total_mm + num(r.total_mm), 2);
+      g.total_cost = pyRound(g.total_cost + num(r.total_cost), 2);
+    });
+    return [...map.values()].map(g => {
+      g.parts.sort((a, b) => (a.from || "9999") < (b.from || "9999") ? -1 : (a.from || "9999") > (b.from || "9999") ? 1 : 0);
+      months.forEach(m => { g.mm[m] = pyRound(g.mm[m], 2); });
+      g.over = months.filter(m => g.mm[m] > 1);
+      return g;
+    });
+  }
+
   function staffStats(calc, o = {}) {   // o.settings 가 있으면 기준정보 순서로
     const months = o.months && o.months.length ? calc.months.filter(m => o.months.includes(m)) : calc.months;
     const scope = o.scope || "all", keyOf = BY[o.by] || BY.area;
@@ -474,6 +515,6 @@
     return { summary, staff };
   }
 
-  PC.Calc = { rateChange, proposalRate, estimateFromPlan, DEPT_BASIS, deptSummary, phaseDeptSummary, orderRows, rankOf, compareVersions, calculateProjectCost, calculateEstimate, resolveInternalRate, raiseMonth, distributeMonthly, staffStats };
+  PC.Calc = { byEmp, rateChange, proposalRate, estimateFromPlan, DEPT_BASIS, deptSummary, phaseDeptSummary, orderRows, rankOf, compareVersions, calculateProjectCost, calculateEstimate, resolveInternalRate, rateSteps, rateStepIssue, distributeMonthly, staffStats };
   if (typeof module !== "undefined" && module.exports) module.exports = PC.Calc;
 })(typeof window !== "undefined" ? window : globalThis);

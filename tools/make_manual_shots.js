@@ -109,6 +109,10 @@ const has = c => { try { execFileSync("which", [c], { stdio: "ignore" }); return
     await page.waitForSelector(".dialog");
     await shot("05_distribute", { el: ".dialog" });
     await closeDialog();
+    // 사번별 보기: 승진으로 나눈 줄(같은 사번)을 한 사람으로
+    await page.evaluate(() => { const S = PC.App.S; const g = S.proj.settings.internal_grades[1]; PC.Model.splitRow(S.proj, "internal_labor", 1, "2026-04", { grade: g.grade, base_rate: g.rate }); PC.App.A.toggleEmpView("internal_labor"); });
+    await shot("04b_emp_view", { el: "#panel" });
+    await page.evaluate(() => { PC.App.A.toggleEmpView("internal_labor"); PC.App.S.proj.internal_labor.splice(2, 1); PC.App.A.showTab("internal"); });
     await tab("external"); await shot("06_external", { el: "#panel" });
     await tab("expense"); await shot("07_expense", { el: "#panel" });
     await tab("stats"); await shot("08_stats", { el: "#panel" });
@@ -122,6 +126,9 @@ const has = c => { try { execFileSync("which", [c], { stdio: "ignore" }); return
     await closeDialog();
     await tab("settings");
     for (const s of ["rates", "vendors", "proposal_rates", "forms", "grades", "masterfile"]) { await sub(s); await shot(`14_set_${s}`, { el: "#panel" }); }
+    await sub("rates"); await page.click('[data-act="bulkChangeMonths"]'); await page.waitForSelector(".dialog");
+    await shot("14_bulk_months", { el: ".dialog" });
+    await closeDialog();
 
     // 4) 사업검토서 출력: 양식 고르기 → 만든 뒤 알림 (검증 결과)
     await tab("info");
