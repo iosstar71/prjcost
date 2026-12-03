@@ -69,7 +69,7 @@ const b64 = f => fs.readFileSync(f).toString("base64");
       return { backups, mm: PC.App.S.proj.internal_labor[0].mm["2026-05"], audit: wb.sheet("99_Audit_Log").rows.length, sheets: wb.sheets.map(s => s.name) };
     });
     check("Ctrl+S saves: previous file copied to backups, the change is there after reopening, save history grows", after.backups.length === 1 && after.mm === 1 && after.audit === 3, JSON.stringify(after));
-    check("Saved file keeps the v4 sheet layout (01…07, 08_Versions added, 99_Audit_Log, State_JSON)", after.sheets.join() === "01_Project_Info,02_Project_Settings,03_Internal_Labor,04_External_Labor,05_Expenses,06_Phases,07_Estimate,08_Versions,99_Audit_Log,State_JSON", after.sheets.join());
+    check("Saved file keeps the v4 sheet layout (01…07, 08_Versions added, 99_Audit_Log, State_JSON)", after.sheets.join() === "01_Project_Info,02_Project_Settings,03_Internal_Labor,04_External_Labor,05_Expenses,06_Phases,07_Estimate,08_Versions,99_Audit_Log,00_Export_Meta,11_Summary,12_Ref_Master,13_Staff_Monthly,14_Cost_Monthly,15_Dept_PnL,State_JSON", after.sheets.join());
 
     // 다른 곳(Excel)에서 먼저 바뀌면 저장 전에 알림
     await page.evaluate(async () => {
@@ -366,6 +366,15 @@ const b64 = f => fs.readFileSync(f).toString("base64");
     const PCn = require("../js/util.js"); require("../js/xlsx.js");
     const rwb = await PCn.Xlsx.read(fs.readFileSync(rpath));
     check("Report button downloads an Excel report (통합보고 · 항목별상세 · 투입현황)", rwb.sheets.map(x => x.name).join() === "01_통합보고,02_항목별상세,03_투입현황" && /^PRJ-2026-01_원가보고서_\d{8}_\d{6}\.xlsx$/.test(await page.evaluate(() => window.__lastDownload)), await page.evaluate(() => window.__lastDownload));
+    // 프로젝트 파일 내보내기: 같은 프로젝트 엑셀(통합용 시트 포함), 다시 열 수 있음
+    const [pdl] = await Promise.all([page.waitForEvent("download"), page.click('[data-act="exportProject"]')]);
+    const ppath = path.join(require("os").tmpdir(), `pmhubcost_project_${Date.now()}.xlsx`);
+    await pdl.saveAs(ppath);
+    const pwb = await PCn.Xlsx.read(fs.readFileSync(ppath));
+    const pmeta = Object.fromEntries(pwb.sheet("00_Export_Meta").rows.slice(1).map(r => [r[0], r[1]]));
+    check("Export button downloads the project file with integration sheets (meta · summary · master snapshot · staff · cost · dept) and State_JSON",
+      ["01_Project_Info", "11_Summary", "12_Ref_Master", "13_Staff_Monthly", "14_Cost_Monthly", "15_Dept_PnL", "State_JSON"].every(n => pwb.sheet(n)) && pmeta.format === "PMHubCost.Project" && /^v\d/.test(pmeta.app_version)
+        && PCn.Xlsx.readJson(pwb.sheet("State_JSON")).project_id === "PRJ-2026-01" && /^PRJ-2026-01_\d{8}_\d{6}\.xlsx$/.test(await page.evaluate(() => window.__lastDownload)), JSON.stringify(pmeta));
     let merged = "";
     try { merged = execFileSync("python3", ["-c", `import openpyxl,sys;wb=openpyxl.load_workbook(sys.argv[1]);ws=wb["01_통합보고"];r=[k for k in range(1,60) if ws.cell(k,2).value=="프로젝트 설명"][0];m=[str(x) for x in ws.merged_cells.ranges if x.min_row==r][0];print(m, ws.row_dimensions[r].height, ws["B1"].font.b, ws.cell(r,2).fill.fgColor.rgb, ws["A1"].parent.column_dimensions["A"].width, len(wb.sheetnames))`, rpath], { encoding: "utf8" }).trim(); } catch (e) { merged = "openpyxl: " + e.message.split("\n")[0]; }
     check("Report: styled like the company form (gray labels, merged description C:J with a fitted row height)", /^C\d+:J\d+ \d+(\.\d+)? True FFEEF2F7 2(\.0)? 3$/.test(merged) && Number(merged.split(" ")[1]) >= 30, merged);

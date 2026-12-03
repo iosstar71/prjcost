@@ -12,6 +12,7 @@ require("../js/xlsx.js");
 require("../js/model.js");
 require("../js/formula.js");
 require("../js/template.js");
+require("../js/workbook.js");
 
 let pass = 0, fail = 0;
 const eq = (name, got, want) => {
@@ -278,6 +279,28 @@ eq("monthRange reversed → start month only", PC.monthRange("2026-05", "2026-02
     [cellAt(cd, 5, 8), cellAt(cd, 5, 13), cellAt(cd, 5, 14), cellAt(cd, 5, 15), cellAt(cd, 5, 16), cellAt(cd, 5, 17), cellAt(cd, 5, 18), cellAt(cd, 5, 7), cellAt(cd, 5, 19), cellAt(cd, 13, 19), cellAt(cd, 16, 19), cvf.check.failed.length, cvf.check.items.length],
     ["김철수", 2, 4, 6, 8500000, 8800000, "26.03", "본사", 52200000, 111400000, "금액", 0, 40]);
   eq("rate change: none when the rate stays (first rate, all MM at it)", (() => { const r = PC.Calc.rateChange({ calc: { a: { mm: 1, rate: 5 }, b: { mm: 2, rate: 5 } } }, ["a", "b"]); return [r.first, r.changed, r.mmFirst, r.mmChanged]; })(), [5, null, 3, 0]);
+  // 통합용 시트: 원가 월별 합 = 총 원가, 인력 월별 MM 합 = 내부 + 외주 MM, 기준정보 · 부서 손익, 다시 읽어도 State_JSON 그대로
+  {
+    const ip = M.sampleProject(M.defaultSettings());
+    ip.ot_cost = 1200000; ip.materials = [{ category: "HW", content: "서버", amount: 5000000 }];
+    ip.settings.departments = ["DX본부", "SI본부"];
+    const ic = PC.Calc.calculateProjectCost(ip, ip.settings);
+    const wb = await X.read(Buffer.from(await X.build(PC.Workbook.projectSheets(ip, ic, [])).arrayBuffer()));
+    const body = n => wb.sheet(n).rows.slice(1);
+    const meta = Object.fromEntries(body("00_Export_Meta").map(r => [r[0], r[1]]));
+    const costSum = PC.pyRound(body("14_Cost_Monthly").reduce((a, r) => a + PC.num(r[5]), 0), 2);
+    const mmSum = PC.pyRound(body("13_Staff_Monthly").reduce((a, r) => a + PC.num(r[14]), 0), 2);
+    const allMm = PC.pyRound(ic.details.internal_labor.concat(ic.details.external_labor).reduce((a, r) => a + PC.num(r.total_mm), 0), 2);
+    const sumHead = wb.sheet("11_Summary").rows[0], sumRow = wb.sheet("11_Summary").rows[1];
+    const ref = body("12_Ref_Master"), pnl = body("15_Dept_PnL");
+    eq("integration sheets: meta, cost by month = total cost, staff MM = all MM, every row has the project ID, master snapshot, dept P&L = total, State_JSON intact",
+      [meta.format, meta.schema_version, meta.project_id, costSum, mmSum, sumRow[sumHead.indexOf("총원가")],
+        ["11_Summary", "12_Ref_Master", "13_Staff_Monthly", "14_Cost_Monthly", "15_Dept_PnL"].every(n => body(n).every(r => r[0] === ip.project_id)),
+        ref.filter(r => r[2] === "외주업체단가").length, ref.filter(r => r[2] === "내부직급").map(r => r[3]).join(), ref.some(r => r[2] === "경비계정" && r[3] === "출장비"),
+        PC.pyRound(pnl.reduce((a, r) => a + PC.num(r[8]), 0), 2), X.readJson(wb.sheet("State_JSON")).project_id, wb.sheets[wb.sheets.length - 1].name === "State_JSON"],
+      ["PMHubCost.Project", "1.0", ip.project_id, ic.summary.total_cost, allMm, ic.summary.total_cost, true,
+        ip.settings.vendor_rates.length, ip.settings.internal_grades.map(g => g.grade).join(), true, ic.summary.total_cost, ip.project_id, true]);
+  }
   console.log(`\nUnit: ${pass} / ${pass + fail} passed`);
   process.exit(fail ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

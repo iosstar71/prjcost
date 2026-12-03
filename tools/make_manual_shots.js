@@ -93,9 +93,9 @@ const has = c => { try { execFileSync("which", [c], { stdio: "ignore" }); return
     await page.evaluate(() => window.scrollTo(0, 0));
 
     // 2) 화면 구성
-    await mark([["#folderChip", "1", "tl"], ["#projectSelect", "2", "tl"], ['[data-act="newProject"]', "3", "tl"], [".file-btn", "4", "tl"], ["#btnUndo", "5", "tl"],
-      ['[data-act="exportReport"]', "6", "tl"], ['[data-act="exportTemplate"]', "7", "tl"], ['header [data-act="saveVersion"]', "8", "tl"], ['header [data-act="save"]', "9", "tl"], ["#btnManual", "10", "tl"],
-      [".kpis", "11", "tl"], ["#tabs", "12", "tl"]]);
+    await mark([["#folderChip", "1", "tl"], ["#projectSelect", "2", "tl"], ['[data-act="newProject"]', "3", "tl"], [".file-btn", "4", "tl"], ['[data-act="exportProject"]', "5", "tl"], ["#btnUndo", "6", "tl"],
+      ['[data-act="exportReport"]', "7", "tl"], ['[data-act="exportTemplate"]', "8", "tl"], ['header [data-act="saveVersion"]', "9", "tl"], ['header [data-act="save"]', "10", "tl"], ["#btnManual", "11", "tl"],
+      [".kpis", "12", "tl"], ["#tabs", "13", "tl"]]);
     await shot("02_layout", { clip: { x: 0, y: 0, width: W, height: 330 } });
     await unmark();
 

@@ -6,7 +6,8 @@
   "use strict";
   const PC = root.PC;
   const { Calc, Model: M, Store, UI, Views, Xlsx: X, Workbook: W, clone, won, esc, num, safeId } = PC;
-  const APP_NAME = "PM Hub Cost", VERSION = "v1.0.6";
+  const APP_NAME = "PM Hub Cost", VERSION = "v1.0.7";
+  PC.VERSION = VERSION;   // 엑셀 00_Export_Meta 에 적음
 
   const S = {
     master: M.defaultSettings(),   // 폴더의 기준정보 (새 프로젝트 기본값)
@@ -511,6 +512,12 @@
       UI.toast(`builtin-templates.js 를 내려받았습니다 (양식 ${names.length}개) — 프로그램 폴더의 js/ 에 있는 같은 파일과 바꾸세요.`, "ok");
     },
     // 보고서: 통합보고 · 항목별 상세 2시트 엑셀 — 내려받고, 폴더가 연결돼 있으면 reports 폴더에도 남김
+    // 프로젝트 파일 내보내기: 지금 화면 내용 그대로의 프로젝트 엑셀(통합용 시트 포함)을 내려받음 — 다른 프로그램에 프로젝트로 추가할 때
+    exportProject() {
+      const name = `${safeId(S.proj.project_id)}_${PC.stamp()}.xlsx`;
+      UI.download(X.build(W.projectSheets(S.proj, Calc.calculateProjectCost(S.proj, S.master), [])), name);
+      UI.toast(`프로젝트 파일을 내려받았습니다 — ${name}${isDirty() ? " (저장하지 않은 고침 포함)" : ""}`, "ok");
+    },
     async exportReport() {
       const calc = Calc.calculateProjectCost(S.proj, S.master);
       const blob = X.build(PC.Report.sheets(S.proj, calc));

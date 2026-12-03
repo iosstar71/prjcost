@@ -1,6 +1,9 @@
 // =============================================================================
 // 엑셀 파일의 시트 구성 — 원본 v4 와 같은 시트 이름 · 열 (원본 프로그램 · 사람이 Excel 로 열어 봐도 같게)
-//  프로젝트: 01_Project_Info … 07_Estimate, 99_Audit_Log, State_JSON(숨김 — 다시 불러올 때 쓰는 원본 자료)
+//  프로젝트: 01_Project_Info … 08_Versions, 99_Audit_Log, State_JSON(숨김 — 다시 불러올 때 쓰는 원본 자료)
+//   + 여러 프로젝트를 쌓아 보는 통합용 시트 (00_Export_Meta, 11_ … 15_) — 행마다 프로젝트 ID, 한 줄 = 한 건(세로로 긴 표)
+//     기준정보(직급 · 업체 · 단가 …)는 해마다 · 프로젝트마다 다를 수 있어 그 프로젝트가 쓴 값을 그대로 담음
+//     읽을 때는 쓰지 않음 (다시 불러오기는 State_JSON) — 형식: docs/DATA_MODEL.md「통합용 시트」
 //  기준정보: Overhead_Config · Internal_Grades · External_Grades · External_Rates · Expense_Accounts, Master_JSON(숨김)
 // =============================================================================
 (function (root) {
@@ -92,7 +95,89 @@
       { name: "07_Estimate", cols: widths(6, 18), freeze: false, rows: estimate },
       { name: "08_Versions", cols: [8, 16, 20, 40, 16, 16, 12], freeze: false, rows: versions },
       { name: "99_Audit_Log", cols: [20, 12, 16, 16, 16, 12], rows: audit },
+      ...integrationSheets(project, calc),
       { name: "State_JSON", hidden: true, rows: X.jsonRows(project) }
+    ];
+  }
+
+  // ---------- 통합용 시트 ----------
+  //  값은 calc 결과를 옮겨 적기만 함 (합계 · 비율은 calc.js). 열 이름 · 순서를 바꾸면 SCHEMA 를 올리고 DATA_MODEL.md 를 고침
+  const SCHEMA = "1.0";
+  const cell = v => (v === undefined || v === null ? "" : v);
+  function integrationSheets(project, calc) {
+    const pid = project.project_id || "", st = project.settings || {}, mv = st.master_version || {};
+    const s = calc.summary, b = s.breakdown, months = calc.months || [], d = calc.details;
+    const dec = v => ({ v: num(v), s: "dec" });
+    const kinds = PC.Calc.staffStats(calc, { by: "kind" }).rows;
+    const kind = k => kinds.find(g => g.key === k) || { total_mm: 0, people: 0 };
+    const dept = PC.Calc.deptSummary(project, calc);
+    const vers = project.versions || [], lastVer = vers[vers.length - 1] || {};
+
+    const meta = [
+      ["format", "PMHubCost.Project"], ["schema_version", SCHEMA], ["app_version", PC.VERSION || ""], ["exported_at", nowText()],
+      ["project_id", pid], ["master_name", mv.name || ""], ["master_date", mv.date || ""], ["currency", "KRW"], ["mm_unit", "MM (1인 1개월)"],
+      ["first_month", months[0] || ""], ["last_month", months[months.length - 1] || ""],
+      ["11_Summary", "프로젝트 1건 = 1줄: 기간 · 매출 · 원가 구성 · 이익률 · MM · 인원"],
+      ["12_Ref_Master", "이 프로젝트가 쓴 기준정보 (직급 · 기술등급 · 업체 단가 · 제안 단가 · 부서 · 영역 · 시스템 · 근무지 · 경비 계정)"],
+      ["13_Staff_Monthly", "인력 × 월: MM · 그 달 단가 · 금액, 인력의 업체 · 등급 · 부서 등"],
+      ["14_Cost_Monthly", "원가 구분 × 항목 × 월 금액 — 모두 더하면 총 원가"],
+      ["15_Dept_PnL", "부서별 매출 · 원가 · 이익 (공통경비 배분 포함)"]
+    ].map(([k, v]) => ({ cells: [{ v: k, s: "label" }, v] }));
+
+    const sumCols = [
+      ["프로젝트ID", pid], ["프로젝트명", project.project_name || ""], ["고객사", project.client_name || ""], ["사업유형", project.project_type || ""],
+      ["PM", project.pm_name || ""], ["영업대표", project.sales_rep || ""], ["시작월", months[0] || ""], ["종료월", months[months.length - 1] || ""], ["개월수", months.length],
+      ["계약매출", s.revenue], ["총원가", s.total_cost], ["이익", s.profit], ["이익률(%)", dec(s.margin_rate)], ["허들(%)", dec(s.hurdle_rate)], ["허들대비(%p)", dec(s.hurdle_gap)], ["허들충족", s.hurdle_met ? "Y" : "N"],
+      ["내부인건비", b.internal_labor], ["OT비용", b.ot_cost || 0], ["외주인건비", b.external_labor], ["재료비", b.material || 0], ["일반경비", b.general_expense],
+      ["인비례(내부)", b.internal_overhead], ["인비례(외주)", b.external_overhead], ["기타경비", b.custom_cost],
+      ["내부MM", dec(kind("내부").total_mm)], ["외주MM", dec(kind("외주").total_mm)], ["내부인원", kind("내부").people], ["외주인원", kind("외주").people],
+      ["견적금액", calc.estimate ? calc.estimate.supply_total : ""], ["회차수", (calc.phases || []).length],
+      ["버전수", vers.length], ["최근버전", lastVer.name || ""], ["최근버전일시", lastVer.saved_at || ""],
+      ["기준정보이름", mv.name || ""], ["기준정보일자", mv.date || ""], ["부서", (st.departments || []).join(", ")], ["저장일시", nowText()]
+    ];
+
+    // 기준정보: 구분 · 이름 · 등급/세부 · 단가 · 인상단가 · 인상월 · 순서 · 비고
+    const ref = [];
+    const R = (kindName, name, sub, rate, raise, raiseYm, i, note) => ref.push({ cells: [pid, mv.name || "", kindName, cell(name), cell(sub), cell(rate), cell(raise), cell(raiseYm), i + 1, cell(note)] });
+    const raiseM = st.raise_month ? String(st.raise_month) : "";
+    (st.internal_grades || []).forEach((g, i) => R("내부직급", g.grade, "", num(g.rate), g.raise_rate === undefined || g.raise_rate === "" ? "" : num(g.raise_rate), g.raise_rate === undefined || g.raise_rate === "" ? "" : raiseM, i, ""));
+    (st.external_grades || []).forEach((g, i) => R("기술등급", g, "", "", "", "", i, ""));
+    (st.vendor_rates || []).forEach((r, i) => R("외주업체단가", r.vendor, r.grade, num(r.rate), r.raise_rate === undefined || r.raise_rate === "" ? "" : num(r.raise_rate), r.raise_ym || "", i, ""));
+    let pi = 0;
+    (st.proposal_roles || []).forEach(r => (st.proposal_levels || []).forEach(l => R("제안단가", r.role, l, num((r.rates || {})[l]), "", "", pi++, "")));
+    (st.departments || []).forEach((a, i) => R("부서", a, "", "", "", "", i, ""));
+    (st.areas || []).forEach((a, i) => R("영역", a, "", "", "", "", i, ""));
+    (st.systems || []).forEach((a, i) => R("시스템", a, "", "", "", "", i, ""));
+    (st.work_sites || []).forEach((a, i) => R("근무지", a, "", "", "", "", i, ""));
+    (st.expense_accounts || []).forEach((a, i) => R("경비계정", a.account, catName(a.category), PC.Model.isMmCategory(a.category) ? num(a.unit_amount) : "", "", "", i, a.desc || ""));
+
+    const staff = [];
+    [["내부", d.internal_labor], ["외주", d.external_labor]].forEach(([k, list]) => list.forEach(r => months.forEach(m => {
+      const c = r.calc[m] || {};
+      if (!num(c.mm) && !num(c.cost)) return;
+      staff.push({ cells: [pid, m, k, r.name || "", r.role || "", r.area || "", r.system || "", r.dept || "", r.site || "", r.prop_role || "", r.prop_level || "",
+        k === "내부" ? r.grade || "" : "", k === "내부" ? r.tech_grade || "" : r.grade || "", k === "외주" ? r.vendor || "" : "", dec(c.mm), num(c.rate), num(c.cost)] });
+    })));
+
+    const cost = [];
+    const C = (group, item, deptName, monthly) => months.forEach(m => { const v = num((monthly || {})[m]); if (v) cost.push({ cells: [pid, m, group, item || "", deptName || "", v] }); });
+    d.internal_labor.forEach(r => C("내부인건비", r.name, r.dept, Object.fromEntries(months.map(m => [m, (r.calc[m] || {}).cost]))));
+    C("OT비용", "OT", "", d.ot_monthly);
+    d.external_labor.forEach(r => C("외주인건비", r.name, r.dept, Object.fromEntries(months.map(m => [m, (r.calc[m] || {}).cost]))));
+    (d.mm_overheads || []).forEach(o => C(o.category === "mm_internal" ? "인비례(내부)" : "인비례(외주)", o.account, "", o.calc_monthly));
+    (d.materials || []).forEach(x => C("재료비", `${x.category || ""} ${x.content || ""}`.trim(), "", x.calc_monthly));
+    d.general_expenses.forEach(e => C("일반경비", e.name, e.dept, e.calc_monthly));
+    d.custom_costs.forEach(e => C("기타경비", e.name, e.dept, e.calc_monthly));
+
+    const pnl = dept.rows.map(g => ({ cells: [pid, g.dept, g.revenue, g.internal_labor, g.external_labor, g.overhead, g.expense, g.common, g.cost, g.profit, dec(g.margin_rate), dec(g.mm), g.people] }));
+
+    return [
+      { name: "00_Export_Meta", cols: [20, 70], freeze: false, rows: [head(["key", "value"]), ...meta] },
+      { name: "11_Summary", cols: widths(sumCols.length, 14), rows: [head(sumCols.map(c => c[0])), { cells: sumCols.map(c => cell(c[1])) }] },
+      { name: "12_Ref_Master", cols: [16, 20, 14, 18, 14, 14, 14, 10, 8, 30], rows: [head(["프로젝트ID", "기준정보이름", "구분", "이름", "등급/세부", "단가", "인상단가", "인상월", "순서", "비고"]), ...ref] },
+      { name: "13_Staff_Monthly", cols: widths(17, 12), rows: [head(["프로젝트ID", "연월", "내부/외주", "성명", "역할", "영역", "시스템", "부서", "근무지", "제안직무", "제안등급", "직급", "기술등급", "외주업체", "MM", "단가", "금액"]), ...staff] },
+      { name: "14_Cost_Monthly", cols: [16, 10, 14, 24, 14, 16], rows: [head(["프로젝트ID", "연월", "원가구분", "항목", "부서", "금액"]), ...cost] },
+      { name: "15_Dept_PnL", cols: widths(13, 14), rows: [head(["프로젝트ID", "부서", "매출", "내부인건비", "외주인건비", "인비례경비", "경비", "공통경비배분", "원가", "이익", "이익률(%)", "MM", "인원"]), ...pnl] }
     ];
   }
 
@@ -136,6 +221,6 @@
     return st;
   }
 
-  PC.Workbook = { projectSheets, masterSheets, settingsFrom, auditRowsOf };
+  PC.Workbook = { SCHEMA, projectSheets, integrationSheets, masterSheets, settingsFrom, auditRowsOf };
   if (typeof module !== "undefined" && module.exports) module.exports = PC.Workbook;
 })(typeof window !== "undefined" ? window : globalThis);
