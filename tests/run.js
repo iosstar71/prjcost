@@ -289,7 +289,7 @@ eq("monthRange reversed → start month only", PC.monthRange("2026-05", "2026-02
     const body = n => wb.sheet(n).rows.slice(1);
     const meta = Object.fromEntries(body("00_Export_Meta").map(r => [r[0], r[1]]));
     const costSum = PC.pyRound(body("14_Cost_Monthly").reduce((a, r) => a + PC.num(r[6]), 0), 2);
-    const mmSum = PC.pyRound(body("13_Staff_Monthly").reduce((a, r) => a + PC.num(r[15]), 0), 2);
+    const mmSum = PC.pyRound(body("13_Staff_Monthly").reduce((a, r) => a + PC.num(r[16]), 0), 2);
     const allMm = PC.pyRound(ic.details.internal_labor.concat(ic.details.external_labor).reduce((a, r) => a + PC.num(r.total_mm), 0), 2);
     const sumHead = wb.sheet("11_Summary").rows[0], sumRow = wb.sheet("11_Summary").rows[1];
     const ref = body("12_Ref_Master"), pnl = body("15_Dept_PnL");
@@ -298,7 +298,7 @@ eq("monthRange reversed → start month only", PC.monthRange("2026-05", "2026-02
         ["11_Summary", "12_Ref_Master", "13_Staff_Monthly", "14_Cost_Monthly", "15_Dept_PnL"].every(n => body(n).every(r => r[0] === ip.project_id)),
         ref.filter(r => r[2] === "외주업체단가").length, ref.filter(r => r[2] === "내부직급").map(r => r[3]).join(), ref.some(r => r[2] === "경비계정" && r[3] === "출장비"),
         PC.pyRound(pnl.reduce((a, r) => a + PC.num(r[8]), 0), 2), X.readJson(wb.sheet("State_JSON")).project_id, wb.sheets[wb.sheets.length - 1].name === "State_JSON"],
-      ["PMHubCost.Project", "1.1", ip.project_id, ic.summary.total_cost, allMm, ic.summary.total_cost, true,
+      ["PMHubCost.Project", "1.2", ip.project_id, ic.summary.total_cost, allMm, ic.summary.total_cost, true,
         ip.settings.vendor_rates.length, ip.settings.internal_grades.map(g => g.grade).join(), true, ic.summary.total_cost, ip.project_id, true]);
   }
   // 인력ID: 없으면 채우고, 겹치면(복제) 새 번호, 있던 번호는 그대로 — 통합 시트의 인력 · 인건비 줄에 같은 ID
@@ -313,9 +313,38 @@ eq("monthRange reversed → start month only", PC.monthRange("2026-05", "2026-02
     const wb = await X.read(Buffer.from(await X.build(PC.Workbook.projectSheets(np, ic, [])).arrayBuffer()));
     const staff = wb.sheet("13_Staff_Monthly").rows.slice(1), cost = wb.sheet("14_Cost_Monthly").rows.slice(1);
     eq("staff IDs on open and in the integration sheets (same name, two rows → two IDs; labor cost rows carry the ID)",
-      [np.internal_labor.map(r => r.staff_id).join(), [...new Set(staff.filter(r => r[4] === np.internal_labor[1].name).map(r => r[1]))].join(),
+      [np.internal_labor.map(r => r.staff_id).join(), [...new Set(staff.filter(r => r[5] === np.internal_labor[1].name).map(r => r[1]))].join(),
         cost.filter(r => /인건비/.test(r[2])).every(r => /^[IE]-\d{3}$/.test(r[4])), cost.filter(r => !/인건비/.test(r[2])).every(r => r[4] === "")],
       ["I-001,I-002,I-003", "I-002,I-003", true, true]);
+  }
+  // 사번/ID: 문자열, 비면 임시 ID(프로젝트ID-I01, 같은 이름은 같은 값, 이름 미정은 따로), 사람이 넣은 값은 그대로, 프로젝트 ID 를 바꾸면 임시 ID 만 따라감
+  {
+    const p = { project_id: "PRJ-A", internal_labor: [{ name: "이민지" }, { name: "이민지" }, { name: "김철수", emp_id: 1234 }, { name: "김철수", emp_id: "001234" }, { name: "신규인력" }, { name: "신규인력" }],
+      external_labor: [{ name: "김민수", vendor: "A" }, { name: "김민수", vendor: "B" }, { name: "박", emp_id: "KOSA-E07" }] };
+    M.ensureStaffIds(p);
+    const emp = () => p.internal_labor.map(r => r.emp_id).concat(p.external_labor.map(r => r.emp_id));
+    const first = emp();
+    p.project_id = "PRJ-B"; M.renameTempEmp(p, "PRJ-A");
+    eq("emp IDs: strings kept (leading zero), temp IDs per name (placeholders apart, vendor matters), real IDs untouched, temp follows project ID rename, same ID with two names flagged",
+      [first, emp(), M.isTempEmp(p, "PRJ-B-I01"), M.isTempEmp(p, "PRJ-A-I01"), M.empNameConflicts(p), M.ensureStaffIds(p)],
+      [["PRJ-A-I01", "PRJ-A-I01", "1234", "001234", "PRJ-A-I02", "PRJ-A-I03", "PRJ-A-E01", "PRJ-A-E02", "KOSA-E07"],
+        ["PRJ-B-I01", "PRJ-B-I01", "1234", "001234", "PRJ-B-I02", "PRJ-B-I03", "PRJ-B-E01", "PRJ-B-E02", "KOSA-E07"], true, false, [], false]);
+    p.external_labor[2].emp_id = "1234";
+    eq("emp ID shared by different names is flagged", M.empNameConflicts(p), [["1234", ["김철수", "박"]]]);
+    // 이 달부터 나누기
+    const sp = M.sampleProject(M.defaultSettings()); M.ensureStaffIds(sp);
+    const before = sp.internal_labor[0];
+    const cp = M.splitRow(sp, "internal_labor", 0, "2026-04", { grade: "책임", base_rate: 7200000 });
+    eq("split from a month: MM moved to a new row with a new staff ID, same emp ID, new grade; totals split",
+      [sp.internal_labor.length, Object.keys(before.mm).join(), Object.keys(cp.mm).join(), before.target_mm, cp.target_mm, cp.staff_id !== before.staff_id, cp.emp_id === before.emp_id, cp.grade, cp.base_rate, sp.internal_labor[1] === cp],
+      [3, "2026-01,2026-02,2026-03", "2026-04,2026-05,2026-06", 3, 3, true, true, "책임", 7200000, true]);
+    const ic = PC.Calc.calculateProjectCost(sp, sp.settings);
+    const wb = await X.read(Buffer.from(await X.build(PC.Workbook.projectSheets(sp, ic, [])).arrayBuffer()));
+    const h13 = wb.sheet("13_Staff_Monthly").rows[0], h03 = wb.sheet("03_Internal_Labor").rows[0], h04 = wb.sheet("04_External_Labor").rows[0];
+    const r13 = wb.sheet("13_Staff_Monthly").rows.slice(1).filter(r => r[1] === cp.staff_id);
+    eq("sheets: 13 has 사번/ID as the 3rd of 19 columns (text), 03 · 04 add it after 합계금액, meta explains temp IDs",
+      [h13.length, h13[2], typeof r13[0][2], r13[0][2] === cp.emp_id, h03.slice(-2).join(), h04.slice(-2).join(), wb.sheet("00_Export_Meta").rows.some(r => r[0] === "emp_id_rule")],
+      [19, "사번/ID", "string", true, "합계금액,사번", "합계금액,사번/ID", true]);
   }
   // 기준정보 이름: 마스터 반영은 프로젝트 것 그대로(없으면 마스터 것), 다르면 알림 · 프로젝트 쪽이 오래됐는지
   {

@@ -145,7 +145,7 @@ const b64 = f => fs.readFileSync(f).toString("base64");
     await page.fill('input[data-new="internal_labor"]', "정신입");
     await page.keyboard.press("Enter");
     await page.waitForFunction(() => PC.App.S.proj.internal_labor.length === 5, null, { timeout: 3000 }).catch(() => {});
-    check("Typing a name in the blank last row adds a person (name column) and moves to the next cell (grade)", (await page.evaluate(() => PC.App.S.proj.internal_labor[4].name)) === "정신입" && (await focused()) === "internal_labor.4.grade", await focused());
+    check("Typing a name in the blank last row adds a person (name column) and moves to the next cell (사번)", (await page.evaluate(() => PC.App.S.proj.internal_labor[4].name)) === "정신입" && (await focused()) === "internal_labor.4.emp_id", await focused());
     await page.evaluate(() => { while (PC.App.S.proj.internal_labor.length > 2) PC.App.S.proj.internal_labor.pop(); PC.App.render(); });
 
     // 총 MM: 달별 MM 을 고치면 합으로 바뀜 / 기간을 골라 배분 (기간 밖은 0) / 기준정보 순서로 줄 세우기
@@ -399,6 +399,24 @@ const b64 = f => fs.readFileSync(f).toString("base64");
     // 탭 줄 고정: 화면을 내려도 머리줄 바로 아래에
     const tabPos = await page.evaluate(async () => { window.scrollTo(0, 600); await new Promise(r => setTimeout(r, 50)); const t = document.getElementById("tabs").getBoundingClientRect(), h = document.querySelector(".topbar").getBoundingClientRect(); window.scrollTo(0, 0); return [Math.round(t.top - h.bottom), document.body.scrollHeight > innerHeight + 600]; });
     check("Tab bar stays just below the header when the page is scrolled", tabPos[0] >= 0 && tabPos[0] <= 12 || !tabPos[1], JSON.stringify(tabPos));
+    // 사번/ID: 성명 뒤 칸(임시 ID 는 흐리게), 진짜 사번을 넣으면 같은 이름 줄에도 넣을지 묻기, [이 달부터 나누기]
+    await page.click('[data-act="showTab"][data-args*="internal"]');
+    const empUi = await page.evaluate(() => { const ths = [...document.querySelectorAll('table[data-list="internal_labor"] thead th')].map(t => t.textContent.trim()); const i = ths.indexOf("성명");
+      const el = document.querySelector('[data-bind="internal_labor.1.emp_id"]'); return [ths[i + 1], el.value, el.classList.contains("temp-id"), !!document.querySelector(".emp-notes")]; });
+    await page.click('[data-act="splitRow"][data-args=\'["internal_labor",1]\']');
+    await page.waitForSelector(".dialog-form");
+    await page.selectOption('.dialog [data-key="from"]', "2026-04"); await page.selectOption('.dialog [data-key="grade"]', "책임");
+    await page.click('.dialog button[data-id="ok"]');
+    await page.waitForFunction(() => PC.App.S.proj.internal_labor.length === 3, null, { timeout: 3000 }).catch(() => {});
+    const split = await page.evaluate(() => { const [, a, b] = PC.App.S.proj.internal_labor; return [a.staff_id, b.staff_id, a.emp_id === b.emp_id, b.grade, Object.keys(b.mm).join()]; });
+    await page.fill('[data-bind="internal_labor.1.emp_id"]', "0012345"); await page.keyboard.press("Tab");
+    await page.waitForSelector(".dialog"); const sameMsg = await page.textContent(".dialog"); await page.click('.dialog button[data-id="ok"]');
+    await page.waitForFunction(() => PC.App.S.proj.internal_labor[2].emp_id === "0012345", null, { timeout: 3000 }).catch(() => {});
+    const empFilled = await page.evaluate(() => PC.App.S.proj.internal_labor.map(r => r.emp_id));
+    check("사번/ID column after 성명 (temp ID dimmed, note shown); split from a month makes a new row (new staff ID, same emp ID, new grade); a real ID offers to fill the same-name rows (text, leading zero kept)",
+      empUi[0] === "사번" && /-I0\d$/.test(empUi[1]) && empUi[2] && empUi[3] && split[0] !== split[1] && split[2] && split[3] === "책임" && split[4] === "2026-04,2026-05,2026-06"
+        && sameMsg.includes("같은 이름") && empFilled[1] === "0012345" && empFilled[2] === "0012345", JSON.stringify({ empUi, split, empFilled }));
+    for (let k = 0; k < 3; k++) await page.keyboard.press("Control+z");
     let merged = "";
     try { merged = execFileSync("python3", ["-c", `import openpyxl,sys;wb=openpyxl.load_workbook(sys.argv[1]);ws=wb["01_통합보고"];r=[k for k in range(1,60) if ws.cell(k,2).value=="프로젝트 설명"][0];m=[str(x) for x in ws.merged_cells.ranges if x.min_row==r][0];print(m, ws.row_dimensions[r].height, ws["B1"].font.b, ws.cell(r,2).fill.fgColor.rgb, ws["A1"].parent.column_dimensions["A"].width, len(wb.sheetnames))`, rpath], { encoding: "utf8" }).trim(); } catch (e) { merged = "openpyxl: " + e.message.split("\n")[0]; }
     check("Report: styled like the company form (gray labels, merged description C:J with a fitted row height)", /^C\d+:J\d+ \d+(\.\d+)? True FFEEF2F7 2(\.0)? 3$/.test(merged) && Number(merged.split(" ")[1]) >= 30, merged);

@@ -343,3 +343,9 @@ table[data-freeze] .fz7 { left: var(--fz7); }
 
 /* ---------- 탭 줄 고정: 머리줄 바로 아래 (머리줄 높이는 app.js 가 --topbar-h 로) — 위 틈은 바탕색으로 덮어 표가 비치지 않게 ---------- */
 .tabs { position: sticky; top: calc(var(--topbar-h, 56px) + 8px); z-index: 20; box-shadow: var(--shadow), 0 -8px 0 var(--bg); }
+
+/* 임시 사번/ID (프로젝트ID-I01) — 진짜 사번을 넣으면 보통 글자 */
+table.grid td > input.temp-id { color: var(--muted); font-style: italic; font-size: var(--fs-xs); }
+.emp-notes { display: flex; flex-direction: column; gap: 4px; margin: 0 0 8px; font-size: var(--fs-xs); color: var(--muted); }
+.emp-notes span { display: inline-flex; align-items: center; gap: 6px; }
+.emp-notes .bad { color: var(--bad); font-weight: 700; }

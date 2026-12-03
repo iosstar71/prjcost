@@ -157,12 +157,14 @@
       if (hm) { colIdx = hm; lines = data.slice(1); }
       if (!lines.length) return;
       this.h.pushUndo();
+      // 머리글 없이 붙일 때 열 순서: 고른 칸부터, 붙여넣기에서 건너뛰는 칸(ps — 사번/ID)은 빼고 (고른 칸이면 그대로)
+      const seq = cols.map((x, i) => i).filter(i => i >= c && (i === c || !cols[i].ps));
       let cells = 0, added = 0, unknown = 0;
       lines.forEach((line, i) => {
         const row = r + i;
         if (row >= this.h.listAt(list).length) { this.h.newRow(list); added++; }
         line.forEach((raw, j) => {
-          const ci = colIdx ? colIdx[j] : c + j;
+          const ci = colIdx ? colIdx[j] : seq[j];
           const col = cols[ci];
           if (ci === undefined || ci < 0 || !col) return;
           if (col.t === "skip") return;   // 읽기만 하는 칸 (마스터에서 정한 이름 등)

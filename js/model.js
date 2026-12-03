@@ -274,18 +274,72 @@
     return out;
   }
 
-  // 인력ID: 인력 줄마다 한 번 정하면 바뀌지 않는 번호 (내부 I-001 · 외주 E-001) — 통합용 시트에서 같은 이름 · 두 줄 투입을 구분
+  // 인력ID(staff_id): 인력 줄마다 한 번 정하면 바뀌지 않는 번호 (내부 I-001 · 외주 E-001) — 프로젝트 안의 한 줄
   //  없거나 앞 줄과 겹치면(복제 · 붙여넣기) 그 목록의 가장 큰 번호 다음. 줄을 지워도 다른 줄의 번호는 그대로
+  // 사번/ID(emp_id): 프로젝트 · 연도가 바뀌어도 같은 사람을 잇는 키 (문자열 — 0 으로 시작하는 사번 그대로)
+  //  비어 있으면 임시 ID '<프로젝트ID>-I01'(내부) · '-E01'(외주): 다른 프로젝트와 겹치지 않고, 같은 이름(외주는 + 업체)은 같은 값
+  //  프로젝트 ID 를 바꾸면 임시 ID 의 앞부분도 따라 바뀜(renameTempEmp — 화면에서 ID 를 고칠 때). 사람이 넣은 사번은 건드리지 않음
   const STAFF_ID = { internal_labor: "I", external_labor: "E" };
+  const PLACEHOLDER = /^(|신규인력|외주인력|tbd.*|미정.*)$/i;   // 이름이 정해지지 않은 줄은 서로 묶지 않음
+  const TEMP_EMP = /^(.+)-([IE])(\d{2,})$/;
+  const pidOf = p => String((p && p.project_id) || "").trim() || "PRJ";
+  const isTempEmp = (p, v) => { const m = TEMP_EMP.exec(String(v || "")); return !!m && m[1] === pidOf(p); };
+  function renameTempEmp(p, oldPid) {
+    const from = `${String(oldPid || "").trim() || "PRJ"}-`, to = `${pidOf(p)}-`;
+    if (from === to) return;
+    Object.entries(STAFF_ID).forEach(([k, pre]) => (p[k] || []).forEach(r => {
+      const v = String((r && r.emp_id) || "");
+      if (v.startsWith(from) && new RegExp(`^${pre}\\d{2,}$`).test(v.slice(from.length))) r.emp_id = to + v.slice(from.length);
+    }));
+  }
+  // 같은 사번/ID 인데 이름이 다른 줄 (입력 실수 가능) — [[사번, 이름들]], 임시 ID 는 제외
+  function empNameConflicts(p) {
+    const by = new Map();
+    (p.internal_labor || []).concat(p.external_labor || []).forEach(r => {
+      const id = String(r.emp_id || "").trim(), name = String(r.name || "").trim();
+      if (!id || isTempEmp(p, id) || !name) return;
+      if (!by.has(id)) by.set(id, new Set());
+      by.get(id).add(name);
+    });
+    return [...by].filter(([, n]) => n.size > 1).map(([id, n]) => [id, [...n]]);
+  }
+  // 이 달부터 나누기 (승진 · 직급 변경): from 달부터의 MM 을 새 줄로 — 사번/ID 는 같고 인력ID 는 새로
+  function splitRow(p, list, i, from, patch) {
+    const row = p[list][i], copy = clone(row);
+    delete copy.staff_id;
+    const before = {}, after = {};
+    Object.entries(row.mm || {}).forEach(([m, v]) => { (m >= from ? after : before)[m] = v; });
+    row.mm = before; copy.mm = after;
+    const tot = o => PC.pyRound(Object.values(o.mm).reduce((a, v) => a + num(v), 0), 2);
+    row.target_mm = tot(row); copy.target_mm = tot(copy);
+    Object.assign(copy, patch || {});
+    p[list].splice(i + 1, 0, copy);
+    ensureStaffIds(p);
+    return copy;
+  }
   function ensureStaffIds(p) {
     let changed = false;
+    const pid = pidOf(p);
     Object.entries(STAFF_ID).forEach(([k, pre]) => {
-      const list = Array.isArray(p[k]) ? p[k] : [], rx = new RegExp(`^${pre}-(\\d+)$`), seen = new Set();
-      let max = list.reduce((a, r) => { const m = rx.exec(String((r && r.staff_id) || "")); return m ? Math.max(a, +m[1]) : a; }, 0);
+      const list = (Array.isArray(p[k]) ? p[k] : []).filter(r => r && typeof r === "object"), rx = new RegExp(`^${pre}-(\\d+)$`), seen = new Set();
+      let max = list.reduce((a, r) => { const m = rx.exec(String(r.staff_id || "")); return m ? Math.max(a, +m[1]) : a; }, 0);
       list.forEach(r => {
-        if (!r || typeof r !== "object") return;
         if (!rx.test(String(r.staff_id || "")) || seen.has(r.staff_id)) { r.staff_id = `${pre}-${String(++max).padStart(3, "0")}`; changed = true; }
         seen.add(r.staff_id);
+      });
+      // 사번/ID
+      const tempNo = r => { const m = TEMP_EMP.exec(String(r.emp_id || "")); return m && m[2] === pre && m[1] === pid ? +m[3] : 0; };
+      list.forEach(r => {
+        if (r.emp_id === undefined || r.emp_id === null) { r.emp_id = ""; changed = true; }
+        else if (typeof r.emp_id !== "string") { r.emp_id = String(r.emp_id); changed = true; }
+      });
+      let emax = list.reduce((a, r) => Math.max(a, tempNo(r)), 0);
+      const who = r => `${String(r.name || "").trim()}|${pre === "E" ? String(r.vendor || "").trim() : ""}`;
+      list.forEach(r => {
+        if (String(r.emp_id).trim()) return;
+        const name = String(r.name || "").trim(), mate = PLACEHOLDER.test(name) ? null : list.find(x => x !== r && who(x) === who(r) && isTempEmp(p, x.emp_id));
+        r.emp_id = mate ? mate.emp_id : `${pid}-${pre}${String(++emax).padStart(2, "0")}`;
+        changed = true;
       });
     });
     return changed;
@@ -336,6 +390,6 @@
     return p;
   }
 
-  PC.Model = { ensureStaffIds, masterGap, PROJECT_ONLY, masterOf, masterChanges, mergeMaster, multiDept, VERSION_NAMES, snapshot, nextVersionName, restoreVersion, CATEGORIES, isMmCategory, defaultSettings, newProject, sampleProject, normalize, fromTemplateRows, emptyEstimate, legacyNote };
+  PC.Model = { ensureStaffIds, isTempEmp, renameTempEmp, empNameConflicts, splitRow, masterGap, PROJECT_ONLY, masterOf, masterChanges, mergeMaster, multiDept, VERSION_NAMES, snapshot, nextVersionName, restoreVersion, CATEGORIES, isMmCategory, defaultSettings, newProject, sampleProject, normalize, fromTemplateRows, emptyEstimate, legacyNote };
   if (typeof module !== "undefined" && module.exports) module.exports = PC.Model;
 })(typeof window !== "undefined" ? window : globalThis);

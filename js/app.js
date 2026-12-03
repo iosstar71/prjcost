@@ -6,7 +6,7 @@
   "use strict";
   const PC = root.PC;
   const { Calc, Model: M, Store, UI, Views, Xlsx: X, Workbook: W, clone, won, esc, num, safeId } = PC;
-  const APP_NAME = "PM Hub Cost", VERSION = "v1.0.10";
+  const APP_NAME = "PM Hub Cost", VERSION = "v1.0.11";
   PC.VERSION = VERSION;   // 엑셀 00_Export_Meta 에 적음
 
   const S = {
@@ -47,7 +47,7 @@
     renderTimes.push(now);
     const storm = renderTimes.length > 40;
     if (storm && !render.warned) { render.warned = true; console.error("[App] render storm — focus restore paused"); UI.toast("화면이 너무 자주 다시 그려져 커서 되돌리기를 잠시 멈췄습니다. 칸을 다시 눌러 주세요.", "error"); setTimeout(() => { render.warned = false; }, 3000); }
-    M.ensureStaffIds(S.proj);   // 새 줄 · 복제 · 붙여넣기 줄에 인력ID
+    M.ensureStaffIds(S.proj);   // 새 줄 · 복제 · 붙여넣기 줄에 인력ID, 빈 사번/ID 에 임시 ID
     S.calc = Calc.calculateProjectCost(S.proj, S.master);
     const focus = storm ? null : focusBind ? { bind: focusBind } : captureFocus();
     renderKpis();
@@ -160,6 +160,14 @@
     if ((m = /^internal_labor\.(\d+)\.grade$/.exec(path))) {   // 등급을 바꾸면 기준단가도 그 등급 단가로
       const g = (p.settings.internal_grades || []).find(x => x.grade === value);
       if (g) p.internal_labor[+m[1]].base_rate = num(g.rate);
+    } else if ((m = /^(internal_labor|external_labor)\.(\d+)\.emp_id$/.exec(path)) && String(value).trim() && !M.isTempEmp(p, value)) {
+      // 사번을 넣으면: 같은 이름(외주는 + 업체)인데 사번이 임시인 줄에도 넣을지 묻기 (승진 · 역할로 나뉜 줄)
+      const list = p[m[1]], row = list[+m[2]], same = x => x !== row && String(x.name || "").trim() === String(row.name || "").trim() && (m[1] === "internal_labor" || x.vendor === row.vendor) && M.isTempEmp(p, x.emp_id);
+      const others = list.filter(same);
+      if (others.length) setTimeout(async () => {
+        if (!(await UI.confirm("같은 이름에도 넣기", `${row.name} 의 다른 줄 ${others.length}개도 사번/ID 가 임시입니다. 같은 값(${value})을 넣을까요?`, "넣기"))) return;
+        pushUndo(); list.filter(same).forEach(x => { x.emp_id = String(value); }); render();
+      }, 0);
     } else if ((m = /^(internal_labor|external_labor)\.(\d+)\.mm\./.exec(path))) {   // 달별 MM 을 고치면 총 MM 은 그 합
       syncTotal(p[m[1]][+m[2]]);
     } else if ((m = /^(general_expenses|custom_costs)\.(\d+)\.dist_mode$/.exec(path)) && value === "manual") {   // 월별 직접 입력으로: 지금 달별 금액에서 시작
@@ -217,6 +225,7 @@
     pushUndo();
     setPath(S.proj, el.dataset.bind, v);
     renameRefs(el.dataset.bind, cur, v);
+    if (el.dataset.bind === "project_id") M.renameTempEmp(S.proj, cur);   // 임시 사번/ID 의 앞부분도 새 ID 로
     afterBind(el.dataset.bind, v);
     // Tab · 클릭으로 다음 칸에 갈 때: 포커스가 옮겨진 뒤에 다시 그려야 그 칸을 잃지 않음
     clearTimeout(onInput.t);
@@ -312,6 +321,24 @@
       pushUndo();
       listAt(list).push(ROW[list](S.proj));
       render();
+    },
+    // 이 달부터 나누기: 승진 · 직급 변경 — 고른 달부터의 MM 을 새 줄로 (사번/ID 같음, 인력ID 새로, 새 직급 단가)
+    async splitRow(list, i) {
+      const row = S.proj[list][i], months = S.calc.months.filter(m => num((row.mm || {})[m]));
+      if (months.length < 2) return UI.toast("MM 이 들어간 달이 2개 이상이어야 나눌 수 있습니다.", "error");
+      const internal = list === "internal_labor";
+      const grades = internal ? (S.proj.settings.internal_grades || []).map(g => g.grade) : S.proj.settings.external_grades || [];
+      const f = await UI.form("이 달부터 나누기", `${row.name || ""} — 고른 달부터의 MM 을 새 줄로 옮깁니다. 사번/ID 는 같고 인력ID 는 새로 받습니다.`, [
+        { key: "from", label: "새 줄이 시작하는 달", choices: months.slice(1).map(m => ({ v: m, t: m })), value: months[Math.floor(months.length / 2)] },
+        { key: "grade", label: internal ? "새 직급" : "새 기술등급", choices: grades.map(g => ({ v: g, t: g })), value: row.grade || grades[0] },
+        { key: "role", label: "역할 (바뀌면)", value: row.role || "" }], "나누기");
+      if (!f) return;
+      pushUndo();
+      const patch = { grade: f.grade, role: f.role };
+      if (internal) { const g = (S.proj.settings.internal_grades || []).find(x => x.grade === f.grade); if (g && f.grade !== row.grade) patch.base_rate = num(g.rate); }
+      const copy = M.splitRow(S.proj, list, i, f.from, patch);
+      render();
+      UI.toast(`${f.from} 부터 새 줄로 나눴습니다 — ${copy.staff_id} (${copy.grade}), 사번/ID ${copy.emp_id}. Ctrl+Z 로 되돌릴 수 있습니다.`, "ok");
     },
     removeRow(list, i) { pushUndo(); listAt(list).splice(i, 1); render(); },
     undo, redo,

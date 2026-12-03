@@ -46,10 +46,10 @@
   //  cols: [{ b: 행 안의 자료 경로, t: 붙여넣을 때 값 읽는 법, l: 머리글 이름, th, cell(row, base, i), fill: 오른쪽 채우기 대상 }]
   //  칸 하나 = 열 하나 (첫 칸은 지우기) → grid.js 는 칸 위치로 열을 찾음
   function gridTable(o) {
-    const meta = o.cols.map(x => ({ b: x.b, t: x.t, l: x.l, fill: !!x.fill }));
+    const meta = o.cols.map(x => ({ b: x.b, t: x.t, l: x.l, fill: !!x.fill, ps: !!x.ps }));
     const mv = i => (o.order ? `<span class="mv">${btn("", "moveRow", [o.list, i, -1], "icon-only ghost", "위로", "up")}${btn("", "moveRow", [o.list, i, 1], "icon-only ghost", "아래로", "down")}</span>` : "");
     const ins = i => btn("", "insertRow", [o.list, i], "icon-only ghost ins", "이 줄 아래에 새 줄 넣기", "plus");
-    const body = o.rows.map((r, i) => `<tr data-row="${i}"><td class="c nowrap">${o.fixed ? "" : mv(i) + ins(i) + del(o.list, i)}</td>${o.cols.map(x => x.cell(r, `${o.list}.${i}`, i)).join("")}${o.tail ? o.tail(r) : ""}</tr>${o.after ? o.after(r, i, o.cols.length + 1 + (o.tail ? 1 : 0)) : ""}`).join("");
+    const body = o.rows.map((r, i) => `<tr data-row="${i}"><td class="c nowrap">${o.fixed ? "" : mv(i) + ins(i) + (o.rowBtn ? o.rowBtn(r, i) : "") + del(o.list, i)}</td>${o.cols.map(x => x.cell(r, `${o.list}.${i}`, i)).join("")}${o.tail ? o.tail(r) : ""}</tr>${o.after ? o.after(r, i, o.cols.length + 1 + (o.tail ? 1 : 0)) : ""}`).join("");
     const newRow = `<tr class="new-row"><td></td><td class="l"><input type="text" data-new="${o.list}"${o.newKey ? ` data-new-key="${o.newKey}"` : ""} placeholder="＋ ${esc(o.newLabel)}" aria-label="${esc(o.newLabel)}"></td>${o.cols.length - 1 + (o.tail ? 1 : 0) > 0 ? `<td class="l hint-cell" colspan="${o.cols.length - 1 + (o.tail ? 1 : 0)}">값을 넣으면 한 줄이 추가됩니다 · 엑셀에서 복사한 영역을 붙여 넣어도 됩니다</td>` : ""}</tr>`;
     // 왼쪽 고정: o.freezeTo 열(성명 · 항목)까지 — 맨 앞 버튼 칸 포함 칸 수 (가로로 달을 넘겨도 보임, Grid.freeze)
     const fz = o.freezeTo ? o.cols.findIndex(x => x.b === o.freezeTo) + 2 : 0;
@@ -113,6 +113,22 @@
   const rateTitle = (label, chg, title) => `<th title="${esc(title)}">${chg ? `${esc(label)}<small class="th-sub">최초 / 변경</small>` : esc(label)}</th>`;
   const rateNote = (chg, i) => (chg && chg[i] && chg[i].changed !== null ? `<span class="cell-cost rate-change">→ ${won(chg[i].changed)} (${chg[i].changeYm.slice(2).replace("-", ".")}~)</span>` : "");
 
+  // 사번/ID 칸 (성명 뒤 — 왼쪽 고정 폭을 늘리지 않게). 임시 ID 는 흐리게
+  //  ps: 붙여넣기에서 건너뜀 (엑셀 원가상세 순서 영역 · 시스템 · 역할 · 성명 · 직급 … 를 그대로 붙여 넣게) — 이 칸에서 시작하거나 머리글째 붙이면 받음
+  const empCol = (p, label, title) => ({ b: "emp_id", t: "text", l: label, ps: true, th: `<th class="l" title="${esc(title)}">${esc(label)}</th>`,
+    cell: (r, base) => `<td class="l">${inp(`${base}.emp_id`, r.emp_id, { cls: `w-md${M.isTempEmp(p, r.emp_id) ? " temp-id" : ""}`, label, ph: "사번" })}</td>` });
+
+  // 사번/ID 안내: 임시 ID 인 사람 수(내부만) · 같은 사번인데 이름이 다른 줄
+  function empNotes(list, p) {
+    const out = [];
+    if (list === "internal_labor") {
+      const temp = (p.internal_labor || []).filter(r => M.isTempEmp(p, r.emp_id)).length;
+      if (temp) out.push(`<span>${icon("info")}사번이 임시 ID 인 줄 ${temp}개 — 사번을 넣으면 다른 프로젝트 · 연도의 같은 사람과 이어집니다</span>`);
+    }
+    M.empNameConflicts(p).forEach(([id, names]) => out.push(`<span class="bad">${icon("info")}사번/ID ${esc(id)} 에 이름이 여러 개입니다: ${esc(names.join(" · "))}</span>`));
+    return out.length ? `<div class="emp-notes">${out.join("")}</div>` : "";
+  }
+
   function laborTab(list, p, c, cols, o) {
     const months = c.months, rows = c.details[list];
     // 투입 합계(금액 · MM)는 달 칸 왼쪽에
@@ -120,7 +136,8 @@
     const all = cols.concat(monthCols(months, "mm", (m, k) => (r, base) => { const st = k > 0 && r.calc[m].rate !== r.calc[months[k - 1]].rate; return `<td${st ? ` class="rate-step" title="${esc(m)}부터 단가 ${won(r.calc[m].rate)}원 (인상)"` : ""}>${mmInp(`${base}.mm.${m}`, r.calc[m].mm || "", `${m} MM`)}${r.calc[m].cost ? `<span class="cell-cost">${man(r.calc[m].cost)}만</span>` : ""}</td>`; }));
     const foot = rows.length ? `<tr class="total"><td></td><td colspan="${cols.length - 1}" class="l">합계 · ${sumBy(rows, r => r.total_mm).toFixed(2)} MM${list === "internal_labor" && num(p.ot_cost) ? ` (OT비용 ${won(p.ot_cost)}원 포함)` : ""}</td><td class="num">${won(o.total)}</td>${months.map(m => `<td class="num">${man(sumBy(rows, r => r.calc[m].cost))}만</td>`).join("")}</tr>` : "";
     return head(o.icon, o.title, GRID_HINT, sortBtn(list) + btn(o.addLabel, "addRow", [list], "primary sm", "", "plus")) + (o.top || "")
-      + gridTable({ list, rows, cols: all, newLabel: "이름 입력", newKey: "name", foot, after: o.after, freezeTo: "name" });
+      + empNotes(list, p) + gridTable({ list, rows, cols: all, newLabel: "이름 입력", newKey: "name", foot, after: o.after, freezeTo: "name",
+        rowBtn: (r, i) => btn("", "splitRow", [list, i], "icon-only ghost", "이 달부터 나누기 — 승진 · 직급 변경: 고른 달부터의 MM 을 새 줄로 (사번/ID 는 같음)", "split") });
   }
   // 총 MM: 직접 넣고 [고르게]로 전체 기간에 나누거나 [기간 배분]으로 고른 기간에만. 달별 MM 을 고치면 총 MM 은 그 합으로 바뀜
   const mmTarget = (list, r, base, i) => `<td class="c nowrap">${mmInp(`${base}.target_mm`, r.target_mm !== undefined ? r.target_mm : r.total_mm, "총 MM")}<button class="btn sm icon-only" data-act="distribute" data-args="${args(list, i)}" title="총 MM 을 전체 기간에 고르게 나눔" aria-label="고르게 배분">${icon("distribute")}</button><button class="btn sm icon-only" data-act="distributeRange" data-args="${args(list, i)}" title="기간을 골라 그 기간에만 나눔" aria-label="기간 배분">${icon("range")}</button></td>`;
@@ -134,6 +151,7 @@
       { b: "role", t: "text", l: "역할", th: `<th class="l">역할</th>`, cell: (r, base) => `<td class="l">${inp(`${base}.role`, r.role, { cls: "w-sm", ph: "PM/개발", label: "역할" })}</td>` },
       ...deptColumn(p),
       { b: "name", t: "text", l: "성명", th: `<th class="l">성명</th>`, cell: (r, base) => `<td class="l">${inp(`${base}.name`, r.name, { cls: "w-sm", label: "성명" })}</td>` },
+      empCol(p, "사번", "사번 — 비우면 임시 ID(프로젝트ID-I01). 프로젝트 · 연도가 바뀌어도 같은 사람을 잇는 키"),
       { b: "grade", t: "text", l: "직급", th: `<th>직급</th>`, cell: (r, base) => `<td>${sel(`${base}.grade`, r.grade || "", grades, { label: "직급", cls: "s-sm" })}</td>` },
       { b: "tech_grade", t: "text", l: "기술등급", th: `<th>기술등급</th>`, cell: (r, base) => `<td>${sel(`${base}.tech_grade`, r.tech_grade || "", [{ v: "", t: "-" }].concat(p.settings.external_grades || []), { label: "기술등급", cls: "s-sm" })}</td>` },
       ...propCols(p),
@@ -156,6 +174,7 @@
       ...deptColumn(p),
       { b: "vendor", t: "text", l: "협력사", th: `<th>협력사</th>`, cell: (r, base) => `<td>${sel(`${base}.vendor`, r.vendor || "", vendors, { label: "외주업체", cls: "s-md" })}</td>` },
       { b: "name", t: "text", l: "성명", th: `<th class="l">성명</th>`, cell: (r, base) => `<td class="l">${inp(`${base}.name`, r.name, { cls: "w-sm", label: "성명" })}</td>` },
+      empCol(p, "사번/ID", "외부 ID (선택) — 비우면 임시 ID(프로젝트ID-E01)"),
       { b: "grade", t: "text", l: "기술등급", th: `<th>기술등급</th>`, cell: (r, base) => `<td>${sel(`${base}.grade`, r.grade || "", grades, { label: "기술등급", cls: "s-sm" })}</td>` },
       ...propCols(p),
       { b: "target_mm", t: "mm", l: "총MM", th: `<th>총 MM</th>`, cell: (r, base, i) => mmTarget("external_labor", r, base, i) },
