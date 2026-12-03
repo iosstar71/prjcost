@@ -103,8 +103,17 @@
     });
     NAME_LISTS.forEach(([k]) => { const list = out[k] = Array.isArray(out[k]) ? out[k] : []; (m[k] || []).forEach(x => { if (!list.includes(x)) list.push(x); }); });
     if ((m.approvers || []).some(Boolean)) out.approvers = clone(m.approvers);
-    if (m.master_version) out.master_version = clone(m.master_version);
+    // 기준정보 이름 · 날짜는 프로젝트 것 그대로 — 금액은 그때 단가이므로 (없을 때만 마스터 것)
+    const pv = out.master_version || {};
+    if (!(pv.name || pv.date) && m.master_version) out.master_version = clone(m.master_version);
     return out;
+  }
+  // 프로젝트가 쓴 기준정보와 폴더 마스터가 다른지: 둘 다 이름 · 날짜가 있을 때만 { project, master, older(프로젝트 쪽이 더 오래됨) }
+  const mvText = v => `${v.name || "이름 없음"}${v.date ? ` (${v.date})` : ""}`;
+  function masterGap(settings, master) {
+    const a = (settings && settings.master_version) || {}, b = (master && master.master_version) || {};
+    if (!(a.name || a.date) || !(b.name || b.date) || (a.name === b.name && a.date === b.date)) return null;
+    return { project: mvText(a), master: mvText(b), older: !!(a.date && b.date && a.date < b.date) };
   }
 
   // 인비례 계정이 없는 기준정보(예전 v4 파일 등)에 기본 인비례 계정(기준금액 0)을 넣음 — 화면에서 바로 채울 수 있게
@@ -261,7 +270,25 @@
     out.phases.forEach(ph => { if (!ph.dept_revenue || typeof ph.dept_revenue !== "object") ph.dept_revenue = {}; });   // 회차 × 부서 매출
     out.estimate = Object.assign(emptyEstimate(), out.estimate || {});
     if (!Array.isArray(out.estimate.items)) out.estimate.items = [];
+    ensureStaffIds(out);
     return out;
+  }
+
+  // 인력ID: 인력 줄마다 한 번 정하면 바뀌지 않는 번호 (내부 I-001 · 외주 E-001) — 통합용 시트에서 같은 이름 · 두 줄 투입을 구분
+  //  없거나 앞 줄과 겹치면(복제 · 붙여넣기) 그 목록의 가장 큰 번호 다음. 줄을 지워도 다른 줄의 번호는 그대로
+  const STAFF_ID = { internal_labor: "I", external_labor: "E" };
+  function ensureStaffIds(p) {
+    let changed = false;
+    Object.entries(STAFF_ID).forEach(([k, pre]) => {
+      const list = Array.isArray(p[k]) ? p[k] : [], rx = new RegExp(`^${pre}-(\\d+)$`), seen = new Set();
+      let max = list.reduce((a, r) => { const m = rx.exec(String((r && r.staff_id) || "")); return m ? Math.max(a, +m[1]) : a; }, 0);
+      list.forEach(r => {
+        if (!r || typeof r !== "object") return;
+        if (!rx.test(String(r.staff_id || "")) || seen.has(r.staff_id)) { r.staff_id = `${pre}-${String(++max).padStart(3, "0")}`; changed = true; }
+        seen.add(r.staff_id);
+      });
+    });
+    return changed;
   }
 
   // 부서가 2개 이상일 때만 부서 칸 · 탭을 보여 줌 (하나 이하면 지금과 같은 화면)
@@ -309,6 +336,6 @@
     return p;
   }
 
-  PC.Model = { PROJECT_ONLY, masterOf, masterChanges, mergeMaster, multiDept, VERSION_NAMES, snapshot, nextVersionName, restoreVersion, CATEGORIES, isMmCategory, defaultSettings, newProject, sampleProject, normalize, fromTemplateRows, emptyEstimate, legacyNote };
+  PC.Model = { ensureStaffIds, masterGap, PROJECT_ONLY, masterOf, masterChanges, mergeMaster, multiDept, VERSION_NAMES, snapshot, nextVersionName, restoreVersion, CATEGORIES, isMmCategory, defaultSettings, newProject, sampleProject, normalize, fromTemplateRows, emptyEstimate, legacyNote };
   if (typeof module !== "undefined" && module.exports) module.exports = PC.Model;
 })(typeof window !== "undefined" ? window : globalThis);

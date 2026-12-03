@@ -288,8 +288,8 @@ eq("monthRange reversed → start month only", PC.monthRange("2026-05", "2026-02
     const wb = await X.read(Buffer.from(await X.build(PC.Workbook.projectSheets(ip, ic, [])).arrayBuffer()));
     const body = n => wb.sheet(n).rows.slice(1);
     const meta = Object.fromEntries(body("00_Export_Meta").map(r => [r[0], r[1]]));
-    const costSum = PC.pyRound(body("14_Cost_Monthly").reduce((a, r) => a + PC.num(r[5]), 0), 2);
-    const mmSum = PC.pyRound(body("13_Staff_Monthly").reduce((a, r) => a + PC.num(r[14]), 0), 2);
+    const costSum = PC.pyRound(body("14_Cost_Monthly").reduce((a, r) => a + PC.num(r[6]), 0), 2);
+    const mmSum = PC.pyRound(body("13_Staff_Monthly").reduce((a, r) => a + PC.num(r[15]), 0), 2);
     const allMm = PC.pyRound(ic.details.internal_labor.concat(ic.details.external_labor).reduce((a, r) => a + PC.num(r.total_mm), 0), 2);
     const sumHead = wb.sheet("11_Summary").rows[0], sumRow = wb.sheet("11_Summary").rows[1];
     const ref = body("12_Ref_Master"), pnl = body("15_Dept_PnL");
@@ -298,8 +298,33 @@ eq("monthRange reversed → start month only", PC.monthRange("2026-05", "2026-02
         ["11_Summary", "12_Ref_Master", "13_Staff_Monthly", "14_Cost_Monthly", "15_Dept_PnL"].every(n => body(n).every(r => r[0] === ip.project_id)),
         ref.filter(r => r[2] === "외주업체단가").length, ref.filter(r => r[2] === "내부직급").map(r => r[3]).join(), ref.some(r => r[2] === "경비계정" && r[3] === "출장비"),
         PC.pyRound(pnl.reduce((a, r) => a + PC.num(r[8]), 0), 2), X.readJson(wb.sheet("State_JSON")).project_id, wb.sheets[wb.sheets.length - 1].name === "State_JSON"],
-      ["PMHubCost.Project", "1.0", ip.project_id, ic.summary.total_cost, allMm, ic.summary.total_cost, true,
+      ["PMHubCost.Project", "1.1", ip.project_id, ic.summary.total_cost, allMm, ic.summary.total_cost, true,
         ip.settings.vendor_rates.length, ip.settings.internal_grades.map(g => g.grade).join(), true, ic.summary.total_cost, ip.project_id, true]);
+  }
+  // 인력ID: 없으면 채우고, 겹치면(복제) 새 번호, 있던 번호는 그대로 — 통합 시트의 인력 · 인건비 줄에 같은 ID
+  {
+    const sp = { internal_labor: [{ staff_id: "I-004" }, {}, { staff_id: "I-004" }, { staff_id: "X" }], external_labor: [{}, {}] };
+    eq("staff IDs: kept, filled, duplicates renumbered, per kind", [M.ensureStaffIds(sp), sp.internal_labor.map(r => r.staff_id), sp.external_labor.map(r => r.staff_id), M.ensureStaffIds(sp)],
+      [true, ["I-004", "I-005", "I-006", "I-007"], ["E-001", "E-002"], false]);
+    const ip = M.sampleProject(M.defaultSettings());
+    ip.internal_labor.push(JSON.parse(JSON.stringify(ip.internal_labor[1])));   // 같은 사람 두 줄 (복제)
+    const np = M.normalize(JSON.parse(JSON.stringify(ip)));
+    const ic = PC.Calc.calculateProjectCost(np, np.settings);
+    const wb = await X.read(Buffer.from(await X.build(PC.Workbook.projectSheets(np, ic, [])).arrayBuffer()));
+    const staff = wb.sheet("13_Staff_Monthly").rows.slice(1), cost = wb.sheet("14_Cost_Monthly").rows.slice(1);
+    eq("staff IDs on open and in the integration sheets (same name, two rows → two IDs; labor cost rows carry the ID)",
+      [np.internal_labor.map(r => r.staff_id).join(), [...new Set(staff.filter(r => r[4] === np.internal_labor[1].name).map(r => r[1]))].join(),
+        cost.filter(r => /인건비/.test(r[2])).every(r => /^[IE]-\d{3}$/.test(r[4])), cost.filter(r => !/인건비/.test(r[2])).every(r => r[4] === "")],
+      ["I-001,I-002,I-003", "I-002,I-003", true, true]);
+  }
+  // 기준정보 이름: 마스터 반영은 프로젝트 것 그대로(없으면 마스터 것), 다르면 알림 · 프로젝트 쪽이 오래됐는지
+  {
+    const a = M.defaultSettings(), b = M.masterOf(M.defaultSettings());
+    a.master_version = { name: "2024 전사 기준정보", date: "2024-01-02" }; b.master_version = { name: "2026 전사 기준정보", date: "2026-01-02" };
+    const blank = M.defaultSettings();
+    eq("master version: merge keeps the project's, fills when blank; gap shown and older detected",
+      [M.mergeMaster(a, b).master_version.name, M.mergeMaster(blank, b).master_version.name, M.masterGap(a, b), M.masterGap(b, a).older, M.masterGap(a, a), M.masterGap(blank, b)],
+      ["2024 전사 기준정보", "2026 전사 기준정보", { project: "2024 전사 기준정보 (2024-01-02)", master: "2026 전사 기준정보 (2026-01-02)", older: true }, false, null, null]);
   }
   console.log(`\nUnit: ${pass} / ${pass + fail} passed`);
   process.exit(fail ? 1 : 0);

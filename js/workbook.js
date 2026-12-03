@@ -102,7 +102,7 @@
 
   // ---------- 통합용 시트 ----------
   //  값은 calc 결과를 옮겨 적기만 함 (합계 · 비율은 calc.js). 열 이름 · 순서를 바꾸면 SCHEMA 를 올리고 DATA_MODEL.md 를 고침
-  const SCHEMA = "1.0";
+  const SCHEMA = "1.1";
   const cell = v => (v === undefined || v === null ? "" : v);
   function integrationSheets(project, calc) {
     const pid = project.project_id || "", st = project.settings || {}, mv = st.master_version || {};
@@ -119,8 +119,8 @@
       ["first_month", months[0] || ""], ["last_month", months[months.length - 1] || ""],
       ["11_Summary", "프로젝트 1건 = 1줄: 기간 · 매출 · 원가 구성 · 이익률 · MM · 인원"],
       ["12_Ref_Master", "이 프로젝트가 쓴 기준정보 (직급 · 기술등급 · 업체 단가 · 제안 단가 · 부서 · 영역 · 시스템 · 근무지 · 경비 계정)"],
-      ["13_Staff_Monthly", "인력 × 월: MM · 그 달 단가 · 금액, 인력의 업체 · 등급 · 부서 등"],
-      ["14_Cost_Monthly", "원가 구분 × 항목 × 월 금액 — 모두 더하면 총 원가"],
+      ["13_Staff_Monthly", "인력 × 월: MM · 그 달 단가 · 금액, 인력의 업체 · 등급 · 부서 등 (프로젝트ID + 인력ID = 인력 한 줄)"],
+      ["14_Cost_Monthly", "원가 구분 × 항목 × 월 금액 — 모두 더하면 총 원가 (인건비 줄은 인력ID)"],
       ["15_Dept_PnL", "부서별 매출 · 원가 · 이익 (공통경비 배분 포함)"]
     ].map(([k, v]) => ({ cells: [{ v: k, s: "label" }, v] }));
 
@@ -155,15 +155,16 @@
     [["내부", d.internal_labor], ["외주", d.external_labor]].forEach(([k, list]) => list.forEach(r => months.forEach(m => {
       const c = r.calc[m] || {};
       if (!num(c.mm) && !num(c.cost)) return;
-      staff.push({ cells: [pid, m, k, r.name || "", r.role || "", r.area || "", r.system || "", r.dept || "", r.site || "", r.prop_role || "", r.prop_level || "",
+      staff.push({ cells: [pid, r.staff_id || "", m, k, r.name || "", r.role || "", r.area || "", r.system || "", r.dept || "", r.site || "", r.prop_role || "", r.prop_level || "",
         k === "내부" ? r.grade || "" : "", k === "내부" ? r.tech_grade || "" : r.grade || "", k === "외주" ? r.vendor || "" : "", dec(c.mm), num(c.rate), num(c.cost)] });
     })));
 
     const cost = [];
-    const C = (group, item, deptName, monthly) => months.forEach(m => { const v = num((monthly || {})[m]); if (v) cost.push({ cells: [pid, m, group, item || "", deptName || "", v] }); });
-    d.internal_labor.forEach(r => C("내부인건비", r.name, r.dept, Object.fromEntries(months.map(m => [m, (r.calc[m] || {}).cost]))));
+    const C = (group, item, deptName, monthly, sid) => months.forEach(m => { const v = num((monthly || {})[m]); if (v) cost.push({ cells: [pid, m, group, item || "", sid || "", deptName || "", v] }); });
+    const costOf = r => Object.fromEntries(months.map(m => [m, (r.calc[m] || {}).cost]));
+    d.internal_labor.forEach(r => C("내부인건비", r.name, r.dept, costOf(r), r.staff_id));
     C("OT비용", "OT", "", d.ot_monthly);
-    d.external_labor.forEach(r => C("외주인건비", r.name, r.dept, Object.fromEntries(months.map(m => [m, (r.calc[m] || {}).cost]))));
+    d.external_labor.forEach(r => C("외주인건비", r.name, r.dept, costOf(r), r.staff_id));
     (d.mm_overheads || []).forEach(o => C(o.category === "mm_internal" ? "인비례(내부)" : "인비례(외주)", o.account, "", o.calc_monthly));
     (d.materials || []).forEach(x => C("재료비", `${x.category || ""} ${x.content || ""}`.trim(), "", x.calc_monthly));
     d.general_expenses.forEach(e => C("일반경비", e.name, e.dept, e.calc_monthly));
@@ -175,8 +176,8 @@
       { name: "00_Export_Meta", cols: [20, 70], freeze: false, rows: [head(["key", "value"]), ...meta] },
       { name: "11_Summary", cols: widths(sumCols.length, 14), rows: [head(sumCols.map(c => c[0])), { cells: sumCols.map(c => cell(c[1])) }] },
       { name: "12_Ref_Master", cols: [16, 20, 14, 18, 14, 14, 14, 10, 8, 30], rows: [head(["프로젝트ID", "기준정보이름", "구분", "이름", "등급/세부", "단가", "인상단가", "인상월", "순서", "비고"]), ...ref] },
-      { name: "13_Staff_Monthly", cols: widths(17, 12), rows: [head(["프로젝트ID", "연월", "내부/외주", "성명", "역할", "영역", "시스템", "부서", "근무지", "제안직무", "제안등급", "직급", "기술등급", "외주업체", "MM", "단가", "금액"]), ...staff] },
-      { name: "14_Cost_Monthly", cols: [16, 10, 14, 24, 14, 16], rows: [head(["프로젝트ID", "연월", "원가구분", "항목", "부서", "금액"]), ...cost] },
+      { name: "13_Staff_Monthly", cols: widths(18, 12), rows: [head(["프로젝트ID", "인력ID", "연월", "내부/외주", "성명", "역할", "영역", "시스템", "부서", "근무지", "제안직무", "제안등급", "직급", "기술등급", "외주업체", "MM", "단가", "금액"]), ...staff] },
+      { name: "14_Cost_Monthly", cols: [16, 10, 14, 24, 10, 14, 16], rows: [head(["프로젝트ID", "연월", "원가구분", "항목", "인력ID", "부서", "금액"]), ...cost] },
       { name: "15_Dept_PnL", cols: widths(13, 14), rows: [head(["프로젝트ID", "부서", "매출", "내부인건비", "외주인건비", "인비례경비", "경비", "공통경비배분", "원가", "이익", "이익률(%)", "MM", "인원"]), ...pnl] }
     ];
   }

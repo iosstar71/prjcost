@@ -6,7 +6,7 @@
   "use strict";
   const PC = root.PC;
   const { Calc, Model: M, Store, UI, Views, Xlsx: X, Workbook: W, clone, won, esc, num, safeId } = PC;
-  const APP_NAME = "PM Hub Cost", VERSION = "v1.0.7";
+  const APP_NAME = "PM Hub Cost", VERSION = "v1.0.8";
   PC.VERSION = VERSION;   // 엑셀 00_Export_Meta 에 적음
 
   const S = {
@@ -47,6 +47,7 @@
     renderTimes.push(now);
     const storm = renderTimes.length > 40;
     if (storm && !render.warned) { render.warned = true; console.error("[App] render storm — focus restore paused"); UI.toast("화면이 너무 자주 다시 그려져 커서 되돌리기를 잠시 멈췄습니다. 칸을 다시 눌러 주세요.", "error"); setTimeout(() => { render.warned = false; }, 3000); }
+    M.ensureStaffIds(S.proj);   // 새 줄 · 복제 · 붙여넣기 줄에 인력ID
     S.calc = Calc.calculateProjectCost(S.proj, S.master);
     const focus = storm ? null : focusBind ? { bind: focusBind } : captureFocus();
     renderKpis();
@@ -383,11 +384,13 @@
       pushUndo();
       S.proj.settings = M.mergeMaster(S.proj.settings, S.master);
       render();
-      UI.toast("마스터를 반영했습니다. Ctrl+Z 로 되돌릴 수 있습니다.", "ok");
+      UI.toast("마스터를 반영했습니다 (기준정보 이름 · 날짜는 이 프로젝트 것 그대로). Ctrl+Z 로 되돌릴 수 있습니다.", "ok");
     },
     // 이 프로젝트의 기준정보(프로젝트 전용 제외)를 폴더의 마스터로 — 이름 · 날짜를 붙여 (이전 마스터는 backups 에)
     async saveDefaults() {
       if (!(await needFolder())) return;
+      const gap = M.masterGap(S.proj.settings, S.master);
+      if (gap && gap.older && !(await UI.confirm("더 오래된 기준정보입니다", `이 프로젝트의 기준정보 「${gap.project}」 는 폴더 마스터 「${gap.master}」 보다 오래됐습니다.\n계속하면 폴더 마스터의 목록을 이 프로젝트의 예전 목록으로 덮어씁니다 (지금 마스터는 backups 폴더에 남음).`, "그래도 덮어쓰기", true))) return;
       const today = new Date().toISOString().slice(0, 10);
       const f = await UI.form("마스터로 저장", "이 프로젝트의 마스터 목록(직급 · 기술등급 · 제안 직무/등급 · 영역 · 경비 계정 · 부서 · 결재자)을 폴더의 마스터(master_rates.xlsx)로 저장합니다. 금액 · 외주업체 · 시스템은 넣지 않습니다. 이전 마스터는 backups 폴더에 남습니다.",
         [{ key: "name", label: "마스터 이름 (배포 구분용)", value: ((S.master || {}).master_version || {}).name || `${today.slice(0, 7)} 전사 기준정보` }], "저장");
@@ -532,18 +535,22 @@
   function setProject(p, file, mtime) {
     S.proj = p; S.file = file; S.mtime = mtime;
     S.past = []; S.future = [];
+    M.ensureStaffIds(p);   // 예전 파일 · 샘플: 열 때 채운 번호는 '고침'으로 치지 않음
     markSaved();
     render();
     renderList();
   }
+  // 열 때 한 줄 알림: 프로젝트는 자기 기준정보(그때 단가)로 계산하고 폴더 마스터는 그대로
+  const masterGapText = g => `이 프로젝트는 「${g.project}」 기준정보로 만들어졌습니다 (폴더 마스터: ${g.master}) — 프로젝트의 기준정보로 계산하며, 마스터는 바뀌지 않습니다.`;
   async function openFile(file) {
     try {
       const r = await Store.loadProject(file, S.master);
       setProject(r.project, file, r.mtime);
       const note = S.noted.has(file) ? "" : M.legacyNote(r.raw);
       S.noted.add(file);
+      const gap = M.masterGap(r.project.settings, S.master);
       if (note) UI.choose("계산 방식이 바뀐 자료가 있습니다", note, [{ id: "ok", label: "확인", cls: "primary" }]);
-      else UI.toast(`${r.project.project_id} 을(를) 열었습니다.`);
+      else UI.toast(`${r.project.project_id} 을(를) 열었습니다.${gap ? ` ${masterGapText(gap)}` : ""}`);
     } catch (e) { UI.toast(e.message, "error"); await refreshList(); }
   }
   async function refreshList() {
@@ -614,7 +621,8 @@
       setProject(p, null, null);
       S.saved = "";   // 아직 폴더에 없음 → 저장 안 됨
       renderSaveState();
-      UI.toast(`${fileObj.name} 을(를) 열었습니다. [저장]하면 projects 폴더에 새 파일로 기록합니다.`);
+      const gap = M.masterGap(p.settings, S.master);
+      UI.toast(`${fileObj.name} 을(를) 열었습니다. [저장]하면 projects 폴더에 새 파일로 기록합니다.${gap ? ` ${masterGapText(gap)}` : ""}`);
     } catch (e) { UI.toast(`열지 못했습니다: ${e.message}`, "error"); }
   }
 

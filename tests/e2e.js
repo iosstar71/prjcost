@@ -275,9 +275,19 @@ const b64 = f => fs.readFileSync(f).toString("base64");
     await page.click('[data-act="applyMaster"]'); await page.click('.dialog button[data-id="ok"]');
     const applied = await page.evaluate(() => ({ rate: PC.App.S.proj.settings.internal_grades[0].rate, added: PC.App.S.proj.settings.internal_grades.some(g => g.grade === "전문위원"), vendors: PC.App.S.proj.settings.vendor_rates.length, areas: PC.App.S.proj.settings.areas.join(), ver: PC.App.S.proj.settings.master_version.name, masterRate: PC.App.S.master.internal_grades[0].rate }));
     check("Master holds lists only (no amounts): saved with a name, uploaded file shows changes first, applied to the project adding names while keeping its amounts, vendor rates and extras",
-      savedMaster[0] === "2026-11 전사 기준정보" && savedMaster[1] && upMsg.includes("영역 추가: 컨설팅") && upMsg.includes("직급 추가: 전문위원") && upMsg.includes("본사 2027 목록") && rateBefore === 8500000 && applied.rate === 8500000 && applied.added && applied.masterRate === undefined && applied.vendors === 6 && applied.areas.includes("PMO") && applied.areas.includes("컨설팅") && applied.ver === "본사 2027 목록",
+      savedMaster[0] === "2026-11 전사 기준정보" && savedMaster[1] && upMsg.includes("영역 추가: 컨설팅") && upMsg.includes("직급 추가: 전문위원") && upMsg.includes("본사 2027 목록") && rateBefore === 8500000 && applied.rate === 8500000 && applied.added && applied.masterRate === undefined && applied.vendors === 6 && applied.areas.includes("PMO") && applied.areas.includes("컨설팅") && applied.ver === "2026-11 전사 기준정보",
       JSON.stringify({ savedMaster, upMsg: upMsg.slice(0, 200), rateBefore, applied }));
     for (let k = 0; k < 2; k++) await page.keyboard.press("Control+z");
+    // 예전 기준정보로 만든 프로젝트에서 [마스터로 저장]: 한 번 더 묻고, 취소하면 폴더 마스터 그대로
+    const mvBefore = await page.evaluate(() => { const v = PC.App.S.proj.settings.master_version; PC.App.S.proj.settings.master_version = { name: "2024 전사 기준정보", date: "2024-01-02" }; PC.App.render(); return v; });
+    await page.click('[data-act="saveDefaults"]');
+    await page.waitForSelector(".dialog");
+    const oldMsg = await page.textContent(".dialog");
+    await page.click('.dialog button[data-id="cancel"]');
+    const keptMaster = await page.evaluate(() => PC.App.S.master.master_version.name);
+    check("Saving an older project's lists as the master asks again (older than the folder master); cancel keeps the master",
+      oldMsg.includes("더 오래된 기준정보") && oldMsg.includes("2024 전사 기준정보") && keptMaster === "본사 2027 목록", JSON.stringify({ oldMsg: oldMsg.slice(0, 160), keptMaster }));
+    await page.evaluate(v => { PC.App.S.proj.settings.master_version = v; PC.App.render(); }, mvBefore);
     await page.click('[data-act="showTab"][data-args*="internal"]');
 
     // MM 은 소수 둘째 자리까지

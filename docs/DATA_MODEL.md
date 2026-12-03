@@ -11,8 +11,8 @@
 | start_date · end_date | 기간 (예전 자료의 start_ym · end_ym 도 읽음) |
 | contract_revenue · target_hurdle_rate | 계약 매출(원) · 목표 이익률(%) |
 | settings | 이 프로젝트 전용 기준정보 (아래) — 비어 있으면 폴더의 기준정보 |
-| internal_labor[] | name · role(직접 입력) · area(영역, 마스터) · system(시스템) · dept(부서) · prop_role · prop_level(고객 제안 직무 · 등급 — 견적용 부가정보) · site(근무지, 마스터 목록) · tech_grade(기술등급 — 외주와 같은 목록) · grade(직급) · base_rate(비우면 등급 단가) · overhead_eligible · target_mm(총 MM — 달별 MM 을 고치면 그 합) · mm{YYYY-MM: MM} |
-| external_labor[] | name · role · area · system · dept · prop_role · prop_level · site · vendor · grade · custom_rate(적용단가, 비우면 업체 · 등급 단가) · base_rate(단가표에 없을 때) · target_mm · mm{} |
+| internal_labor[] | staff_id(인력ID `I-001` — 한 번 정하면 그대로, 없거나 겹치면 `Model.ensureStaffIds` 가 다음 번호) · name · role(직접 입력) · area(영역, 마스터) · system(시스템) · dept(부서) · prop_role · prop_level(고객 제안 직무 · 등급 — 견적용 부가정보) · site(근무지, 마스터 목록) · tech_grade(기술등급 — 외주와 같은 목록) · grade(직급) · base_rate(비우면 등급 단가) · overhead_eligible · target_mm(총 MM — 달별 MM 을 고치면 그 합) · mm{YYYY-MM: MM} |
+| external_labor[] | staff_id(인력ID `E-001`) · name · role · area · system · dept · prop_role · prop_level · site · vendor · grade · custom_rate(적용단가, 비우면 업체 · 등급 단가) · base_rate(단가표에 없을 때) · target_mm · mm{} |
 | dept_revenue | 부서별 매출 {부서 이름: 원} — 부서 2개 이상일 때 [부서별] 탭에서 입력 |
 | project_type | 보고서 양식용 프로젝트 Type |
 | ot_cost | OT비용 (프로젝트 전체, 원) — 내부 인건비에 포함, 달에는 고르게 |
@@ -47,7 +47,7 @@ expense_accounts[{account, category, unit_amount, desc}] — category: `general`
 - 이익률 = (매출 − 총 원가) ÷ 매출 × 100. 반올림은 파이썬 round(…, 2) 와 같음 (한가운데는 짝수 쪽)
 - 견적: 인건비 = 견적 MM × (직접 넣은 단가 또는 제안 직무 × 등급 단가), 기타 항목 = 수량 × 단가 → 합계 − 할인(합계 × 할인율) → 절사(절사 단위 아래 버림) = 견적 금액 (부가세는 넣지 않음). 인력 계획에서 가져오기 = Calc.estimateFromPlan (제안 직무 · 등급별 MM 합)
 
-## 통합용 시트 (프로젝트 파일, 형식 버전 1.0 — `Workbook.SCHEMA`)
+## 통합용 시트 (프로젝트 파일, 형식 버전 1.1 — `Workbook.SCHEMA`)
 여러 프로젝트를 모아 보는 프로그램이 쌓아 쓰도록 저장 · [엑셀 내보내기] 때마다 다시 만드는 시트. **읽을 때는 쓰지 않는다**(다시 불러오기는 `State_JSON`).
 값은 calc 결과를 옮겨 적기만 함. 모든 표의 첫 열 = 프로젝트 ID, 한 줄 = 한 건(세로로 긴 표). 열 이름 · 순서를 바꾸면 `SCHEMA` 를 올린다.
 
@@ -56,6 +56,14 @@ expense_accounts[{account, category, unit_amount, desc}] — category: `general`
 | `00_Export_Meta` | key · value: format(`PMHubCost.Project`) · schema_version · app_version · exported_at · project_id · master_name · master_date · currency(KRW) · mm_unit · first_month · last_month, 시트 설명 |
 | `11_Summary` | 프로젝트ID · 프로젝트명 · 고객사 · 사업유형 · PM · 영업대표 · 시작월 · 종료월 · 개월수 · 계약매출 · 총원가 · 이익 · 이익률(%) · 허들(%) · 허들대비(%p) · 허들충족 · 내부인건비 · OT비용 · 외주인건비 · 재료비 · 일반경비 · 인비례(내부) · 인비례(외주) · 기타경비 · 내부MM · 외주MM · 내부인원 · 외주인원 · 견적금액 · 회차수 · 버전수 · 최근버전 · 최근버전일시 · 기준정보이름 · 기준정보일자 · 부서 · 저장일시 |
 | `12_Ref_Master` | 프로젝트ID · 기준정보이름 · 구분 · 이름 · 등급/세부 · 단가 · 인상단가 · 인상월 · 순서 · 비고. 구분: 내부직급(이름=직급, 단가 · 인상단가 · 인상월=raise_month) · 기술등급 · 외주업체단가(이름=업체, 등급/세부=등급, 인상월=raise_ym) · 제안단가(직무 × 등급) · 부서 · 영역 · 시스템 · 근무지 · 경비계정(등급/세부=분류, 단가=인비례 기준금액, 비고=설명) |
-| `13_Staff_Monthly` | 프로젝트ID · 연월 · 내부/외주 · 성명 · 역할 · 영역 · 시스템 · 부서 · 근무지 · 제안직무 · 제안등급 · 직급(내부) · 기술등급(내부 tech_grade, 외주 grade) · 외주업체 · MM · 단가(그 달 적용) · 금액. MM · 금액이 모두 0 인 달은 뺌 |
-| `14_Cost_Monthly` | 프로젝트ID · 연월 · 원가구분(내부인건비 · OT비용 · 외주인건비 · 인비례(내부) · 인비례(외주) · 재료비 · 일반경비 · 기타경비) · 항목(성명 · 계정 · 경비 이름) · 부서 · 금액. 0 은 뺌, 모두 더하면 총 원가 |
+| `13_Staff_Monthly` | 프로젝트ID · 인력ID · 연월 · 내부/외주 · 성명 · 역할 · 영역 · 시스템 · 부서 · 근무지 · 제안직무 · 제안등급 · 직급(내부) · 기술등급(내부 tech_grade, 외주 grade) · 외주업체 · MM · 단가(그 달 적용) · 금액. MM · 금액이 모두 0 인 달은 뺌. 프로젝트ID + 인력ID = 인력 한 줄 (같은 이름 · 같은 사람 두 줄도 구분) |
+| `14_Cost_Monthly` | 프로젝트ID · 연월 · 원가구분(내부인건비 · OT비용 · 외주인건비 · 인비례(내부) · 인비례(외주) · 재료비 · 일반경비 · 기타경비) · 항목(성명 · 계정 · 경비 이름) · 인력ID(인건비 줄만) · 부서 · 금액. 0 은 뺌, 모두 더하면 총 원가 |
 | `15_Dept_PnL` | `Calc.deptSummary` 의 행: 프로젝트ID · 부서 · 매출 · 내부인건비 · 외주인건비 · 인비례경비 · 경비 · 공통경비배분 · 원가 · 이익 · 이익률(%) · MM · 인원 |
+
+형식 버전 이력: 1.0 (v1.0.7) → 1.1 (v1.0.8): `13_Staff_Monthly` 둘째 열 · `14_Cost_Monthly` 다섯째 열에 인력ID.
+
+## 기준정보 이름 (settings.master_version)
+- 프로젝트는 자기 settings(그때 단가)로 계산하고, 파일을 열거나 올려도 폴더 마스터는 바뀌지 않는다
+- 열 때 프로젝트의 기준정보 이름 · 날짜가 폴더 마스터와 다르면 한 줄 알림 (`Model.masterGap`)
+- [마스터를 이 프로젝트에 반영]은 이름 · 날짜를 바꾸지 않음 (프로젝트에 없을 때만 마스터 것)
+- [이 목록을 마스터로 저장]은 프로젝트 쪽 날짜가 마스터보다 이르면 한 번 더 확인
