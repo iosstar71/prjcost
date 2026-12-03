@@ -161,6 +161,15 @@ const b64 = f => fs.readFileSync(f).toString("base64");
     const dr = await page.evaluate(() => { const r = PC.App.S.proj.internal_labor[1]; return { mm: ["2026-01", "2026-03", "2026-04", "2026-05", "2026-06"].map(m => r.mm[m] || 0), total: r.target_mm }; });
     check("Total MM follows the monthly plan; distributing over a chosen period fills only those months", tm1[0] === 5 && tm1[1] === "5" && dr.mm.join() === "0,0.8,0.8,0.8,0" && dr.total === 2.4, JSON.stringify({ tm1, dr }));
     for (let k = 0; k < 3; k++) await page.keyboard.press("Control+z");
+    // 이름이 정해지지 않은 줄(신규인력 2줄)에 사번을 넣어도 다른 줄에 넣을지 묻지 않음
+    await page.evaluate(() => { PC.App.A.addRow("internal_labor"); PC.App.A.addRow("internal_labor"); });
+    const nNew = await page.evaluate(() => PC.App.S.proj.internal_labor.length);
+    await page.fill(`[data-bind="internal_labor.${nNew - 1}.emp_id"]`, "777"); await page.keyboard.press("Tab");
+    await page.waitForTimeout(300);
+    const askedNew = await page.evaluate(() => !!document.querySelector(".dialog"));
+    const otherNew = await page.evaluate(n => PC.App.S.proj.internal_labor[n - 2].emp_id, nNew);
+    check("Placeholder-name rows (신규인력) are not offered the same emp ID", !askedNew && otherNew !== "777", JSON.stringify({ askedNew, otherNew }));
+    for (let k = 0; k < 3; k++) await page.keyboard.press("Control+z");
     await page.click('[data-act="sortRows"][data-args*="internal_labor"]');
     const sorted = await page.evaluate(() => PC.App.S.proj.internal_labor.map(r => r.area));
     check("Sort by settings order (areas: PMO → 분석 · 설계 → 개발)", sorted.join() === "PMO,분석 · 설계", sorted.join());

@@ -283,7 +283,8 @@
   const PLACEHOLDER = /^(|신규인력|외주인력|tbd.*|미정.*)$/i;   // 이름이 정해지지 않은 줄은 서로 묶지 않음
   const TEMP_EMP = /^(.+)-([IE])(\d{2,})$/;
   const pidOf = p => String((p && p.project_id) || "").trim() || "PRJ";
-  const isTempEmp = (p, v) => { const m = TEMP_EMP.exec(String(v || "")); return !!m && m[1] === pidOf(p); };
+  const isTempEmp = (p, v) => { const m = TEMP_EMP.exec(String(v || "").trim()); return !!m && m[1] === pidOf(p); };
+  const isPlaceholderName = name => PLACEHOLDER.test(String(name || "").trim());   // 이름이 정해지지 않은 줄 (비어 있음 · 신규인력 · TBD · 미정)
   function renameTempEmp(p, oldPid) {
     const from = `${String(oldPid || "").trim() || "PRJ"}-`, to = `${pidOf(p)}-`;
     if (from === to) return;
@@ -332,6 +333,7 @@
       list.forEach(r => {
         if (r.emp_id === undefined || r.emp_id === null) { r.emp_id = ""; changed = true; }
         else if (typeof r.emp_id !== "string") { r.emp_id = String(r.emp_id); changed = true; }
+        if (r.emp_id !== r.emp_id.trim()) { r.emp_id = r.emp_id.trim(); changed = true; }   // 붙여넣기로 섞인 앞뒤 공백
       });
       let emax = list.reduce((a, r) => Math.max(a, tempNo(r)), 0);
       const who = r => `${String(r.name || "").trim()}|${pre === "E" ? String(r.vendor || "").trim() : ""}`;
@@ -390,6 +392,6 @@
     return p;
   }
 
-  PC.Model = { ensureStaffIds, isTempEmp, renameTempEmp, empNameConflicts, splitRow, masterGap, PROJECT_ONLY, masterOf, masterChanges, mergeMaster, multiDept, VERSION_NAMES, snapshot, nextVersionName, restoreVersion, CATEGORIES, isMmCategory, defaultSettings, newProject, sampleProject, normalize, fromTemplateRows, emptyEstimate, legacyNote };
+  PC.Model = { ensureStaffIds, isTempEmp, isPlaceholderName, renameTempEmp, empNameConflicts, splitRow, masterGap, PROJECT_ONLY, masterOf, masterChanges, mergeMaster, multiDept, VERSION_NAMES, snapshot, nextVersionName, restoreVersion, CATEGORIES, isMmCategory, defaultSettings, newProject, sampleProject, normalize, fromTemplateRows, emptyEstimate, legacyNote };
   if (typeof module !== "undefined" && module.exports) module.exports = PC.Model;
 })(typeof window !== "undefined" ? window : globalThis);

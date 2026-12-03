@@ -6,7 +6,7 @@
   "use strict";
   const PC = root.PC;
   const { Calc, Model: M, Store, UI, Views, Xlsx: X, Workbook: W, clone, won, esc, num, safeId } = PC;
-  const APP_NAME = "PM Hub Cost", VERSION = "v1.0.11";
+  const APP_NAME = "PM Hub Cost", VERSION = "v1.0.12";
   PC.VERSION = VERSION;   // 엑셀 00_Export_Meta 에 적음
 
   const S = {
@@ -162,7 +162,8 @@
       if (g) p.internal_labor[+m[1]].base_rate = num(g.rate);
     } else if ((m = /^(internal_labor|external_labor)\.(\d+)\.emp_id$/.exec(path)) && String(value).trim() && !M.isTempEmp(p, value)) {
       // 사번을 넣으면: 같은 이름(외주는 + 업체)인데 사번이 임시인 줄에도 넣을지 묻기 (승진 · 역할로 나뉜 줄)
-      const list = p[m[1]], row = list[+m[2]], same = x => x !== row && String(x.name || "").trim() === String(row.name || "").trim() && (m[1] === "internal_labor" || x.vendor === row.vendor) && M.isTempEmp(p, x.emp_id);
+      //  이름이 정해지지 않은 줄(비어 있음 · 신규인력 · TBD)은 같은 사람으로 보지 않음 (Model.ensureStaffIds 와 같은 규칙)
+      const list = p[m[1]], row = list[+m[2]], same = x => x !== row && !M.isPlaceholderName(row.name) && String(x.name || "").trim() === String(row.name || "").trim() && (m[1] === "internal_labor" || x.vendor === row.vendor) && M.isTempEmp(p, x.emp_id);
       const others = list.filter(same);
       if (others.length) setTimeout(async () => {
         if (!(await UI.confirm("같은 이름에도 넣기", `${row.name} 의 다른 줄 ${others.length}개도 사번/ID 가 임시입니다. 같은 값(${value})을 넣을까요?`, "넣기"))) return;

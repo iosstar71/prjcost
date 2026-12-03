@@ -329,6 +329,9 @@ eq("monthRange reversed → start month only", PC.monthRange("2026-05", "2026-02
       [first, emp(), M.isTempEmp(p, "PRJ-B-I01"), M.isTempEmp(p, "PRJ-A-I01"), M.empNameConflicts(p), M.ensureStaffIds(p)],
       [["PRJ-A-I01", "PRJ-A-I01", "1234", "001234", "PRJ-A-I02", "PRJ-A-I03", "PRJ-A-E01", "PRJ-A-E02", "KOSA-E07"],
         ["PRJ-B-I01", "PRJ-B-I01", "1234", "001234", "PRJ-B-I02", "PRJ-B-I03", "PRJ-B-E01", "PRJ-B-E02", "KOSA-E07"], true, false, [], false]);
+    eq("temp ID check ignores surrounding spaces; placeholder names", [M.isTempEmp(p, " PRJ-B-I01 "), M.isPlaceholderName(""), M.isPlaceholderName(" 신규인력 "), M.isPlaceholderName("TBD-2"), M.isPlaceholderName("이민지")], [true, true, true, true, false]);
+    p.internal_labor[0].emp_id = "  PRJ-B-I01 "; M.ensureStaffIds(p);
+    eq("emp ID spaces trimmed on ensure", p.internal_labor[0].emp_id, "PRJ-B-I01");
     p.external_labor[2].emp_id = "1234";
     eq("emp ID shared by different names is flagged", M.empNameConflicts(p), [["1234", ["김철수", "박"]]]);
     // 이 달부터 나누기
