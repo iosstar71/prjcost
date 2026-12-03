@@ -6,7 +6,7 @@
   "use strict";
   const PC = root.PC;
   const { Calc, Model: M, Store, UI, Views, Xlsx: X, Workbook: W, clone, won, esc, num, safeId } = PC;
-  const APP_NAME = "PM Hub Cost", VERSION = "v1.0.8";
+  const APP_NAME = "PM Hub Cost", VERSION = "v1.0.9";
   PC.VERSION = VERSION;   // 엑셀 00_Export_Meta 에 적음
 
   const S = {
@@ -54,6 +54,7 @@
     renderTabs();
     const tab = shownTabs().find(t => t.id === S.tab) || Views.TABS[0];
     $("panel").innerHTML = tab.view(S.proj, S.calc, { file: S.file, sub: S.settingsTab, stats: S.stats, cmp: S.cmp, deptPhase: S.deptPhase, master: S.master });
+    PC.Grid.freeze($("panel"));
     renderSaveState();
     renderUndo();
     restoreFocus(focus);

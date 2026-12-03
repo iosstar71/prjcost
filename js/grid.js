@@ -179,5 +179,32 @@
     _test: { parseTsv, headerMap, parse }
   };
 
+  // 왼쪽 열 고정: table[data-freeze=N] 의 앞 N 칸을 가로 스크롤해도 제자리에 (칸마다 왼쪽 위치는 머리 줄 너비로)
+  //  합친 칸(colspan)이 고정 범위를 넘으면 그 칸은 함께 움직임 (합계 줄 제목 등)
+  Grid.freeze = root => (root || document).querySelectorAll("table[data-freeze]").forEach(t => {
+    const n = +t.dataset.freeze, head = t.tHead && t.tHead.rows[0];
+    if (!head || !n) return;
+    const left = [0];
+    for (let k = 0; k < n && k < head.cells.length; k++) left.push(left[k] + head.cells[k].getBoundingClientRect().width);
+    left.forEach((v, k) => t.style.setProperty(`--fz${k}`, `${v}px`));
+    const wrap = t.closest(".tbl-wrap"), off = !wrap || left[left.length - 1] > wrap.clientWidth * 0.75;   // 좁은 화면: 고정하면 달 칸이 안 보이므로 고정하지 않음
+    [...t.rows].forEach(row => {
+      let col = 0;
+      [...row.cells].forEach(cell => {
+        const span = cell.colSpan || 1, inside = !off && col + span <= n;
+        cell.classList.toggle("fz", inside);
+        cell.classList.toggle("fz-last", inside && col + span === n);
+        for (let k = 0; k < n; k++) cell.classList.toggle(`fz${k}`, inside && col === k);
+        // 고정 범위에서 시작해 넘어가는 칸(합계 줄 제목): 칸은 움직이고 글자만 제자리에
+        if (!off && !inside && col < n && span > 1 && cell.textContent.trim() && !cell.querySelector(".fz-text")) {
+          const t2 = document.createElement("span");
+          t2.className = `fz-text fz${col}`;
+          while (cell.firstChild) t2.appendChild(cell.firstChild);
+          cell.appendChild(t2);
+        }
+        col += span;
+      });
+    });
+  });
   PC.Grid = Grid;
 })(window);

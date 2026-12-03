@@ -385,6 +385,17 @@ const b64 = f => fs.readFileSync(f).toString("base64");
     check("Export button downloads the project file with integration sheets (meta · summary · master snapshot · staff · cost · dept) and State_JSON",
       ["01_Project_Info", "11_Summary", "12_Ref_Master", "13_Staff_Monthly", "14_Cost_Monthly", "15_Dept_PnL", "State_JSON"].every(n => pwb.sheet(n)) && pmeta.format === "PMHubCost.Project" && /^v\d/.test(pmeta.app_version)
         && PCn.Xlsx.readJson(pwb.sheet("State_JSON")).project_id === "PRJ-2026-01" && /^PRJ-2026-01_\d{8}_\d{6}\.xlsx$/.test(await page.evaluate(() => window.__lastDownload)), JSON.stringify(pmeta));
+    // 왼쪽 열 고정: 인력은 성명까지, 경비는 항목까지 — 가로로 넘겨도 제자리
+    const frz = {};
+    for (const [tab, sel] of [["internal", '[data-list="internal_labor"]'], ["expense", '[data-list="general_expenses"]']]) {
+      await page.click(`[data-act="showTab"][data-args*="${tab}"]`);
+      frz[tab] = await page.evaluate(async sel => {
+        const t = document.querySelector(`table${sel}`), last = t.tHead.rows[0].querySelector("th.fz-last"), cell = t.tBodies[0].rows[0].querySelector("td.fz-last");
+        const x0 = cell.getBoundingClientRect().left; t.closest(".tbl-wrap").scrollLeft = 600; await new Promise(r => setTimeout(r, 50));
+        return [last && last.textContent.trim(), Math.round(cell.getBoundingClientRect().left - x0)];
+      }, sel);
+    }
+    check("Labor tables freeze up to 성명 and expense tables up to 계정/항목 when scrolled sideways", frz.internal[0] === "성명" && frz.internal[1] === 0 && frz.expense[0] === "계정 / 항목" && frz.expense[1] === 0, JSON.stringify(frz));
     let merged = "";
     try { merged = execFileSync("python3", ["-c", `import openpyxl,sys;wb=openpyxl.load_workbook(sys.argv[1]);ws=wb["01_통합보고"];r=[k for k in range(1,60) if ws.cell(k,2).value=="프로젝트 설명"][0];m=[str(x) for x in ws.merged_cells.ranges if x.min_row==r][0];print(m, ws.row_dimensions[r].height, ws["B1"].font.b, ws.cell(r,2).fill.fgColor.rgb, ws["A1"].parent.column_dimensions["A"].width, len(wb.sheetnames))`, rpath], { encoding: "utf8" }).trim(); } catch (e) { merged = "openpyxl: " + e.message.split("\n")[0]; }
     check("Report: styled like the company form (gray labels, merged description C:J with a fitted row height)", /^C\d+:J\d+ \d+(\.\d+)? True FFEEF2F7 2(\.0)? 3$/.test(merged) && Number(merged.split(" ")[1]) >= 30, merged);

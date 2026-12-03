@@ -51,7 +51,9 @@
     const ins = i => btn("", "insertRow", [o.list, i], "icon-only ghost ins", "이 줄 아래에 새 줄 넣기", "plus");
     const body = o.rows.map((r, i) => `<tr data-row="${i}"><td class="c nowrap">${o.fixed ? "" : mv(i) + ins(i) + del(o.list, i)}</td>${o.cols.map(x => x.cell(r, `${o.list}.${i}`, i)).join("")}${o.tail ? o.tail(r) : ""}</tr>${o.after ? o.after(r, i, o.cols.length + 1 + (o.tail ? 1 : 0)) : ""}`).join("");
     const newRow = `<tr class="new-row"><td></td><td class="l"><input type="text" data-new="${o.list}"${o.newKey ? ` data-new-key="${o.newKey}"` : ""} placeholder="＋ ${esc(o.newLabel)}" aria-label="${esc(o.newLabel)}"></td>${o.cols.length - 1 + (o.tail ? 1 : 0) > 0 ? `<td class="l hint-cell" colspan="${o.cols.length - 1 + (o.tail ? 1 : 0)}">값을 넣으면 한 줄이 추가됩니다 · 엑셀에서 복사한 영역을 붙여 넣어도 됩니다</td>` : ""}</tr>`;
-    return `<div class="tbl-wrap"><table class="grid" data-list="${o.list}" data-cols="${esc(JSON.stringify(meta))}"><thead><tr><th class="w-del"></th>${o.cols.map(x => x.th).join("")}${o.tailHead || ""}</tr></thead>
+    // 왼쪽 고정: o.freezeTo 열(성명 · 항목)까지 — 맨 앞 버튼 칸 포함 칸 수 (가로로 달을 넘겨도 보임, Grid.freeze)
+    const fz = o.freezeTo ? o.cols.findIndex(x => x.b === o.freezeTo) + 2 : 0;
+    return `<div class="tbl-wrap"><table class="grid"${fz > 1 ? ` data-freeze="${fz}"` : ""} data-list="${o.list}" data-cols="${esc(JSON.stringify(meta))}"><thead><tr><th class="w-del"></th>${o.cols.map(x => x.th).join("")}${o.tailHead || ""}</tr></thead>
       <tbody>${body}${o.fixed ? "" : newRow}${o.foot || ""}</tbody></table></div>`;
   }
   const monthCols = (months, path, cellFn) => months.map((m, k) => ({ b: `${path}.${m}`, t: "mm", l: m, fill: true, th: `<th class="m">${esc(m.slice(2).replace("-", "."))}</th>`, cell: cellFn(m, k) }));
@@ -118,7 +120,7 @@
     const all = cols.concat(monthCols(months, "mm", (m, k) => (r, base) => { const st = k > 0 && r.calc[m].rate !== r.calc[months[k - 1]].rate; return `<td${st ? ` class="rate-step" title="${esc(m)}부터 단가 ${won(r.calc[m].rate)}원 (인상)"` : ""}>${mmInp(`${base}.mm.${m}`, r.calc[m].mm || "", `${m} MM`)}${r.calc[m].cost ? `<span class="cell-cost">${man(r.calc[m].cost)}만</span>` : ""}</td>`; }));
     const foot = rows.length ? `<tr class="total"><td></td><td colspan="${cols.length - 1}" class="l">합계 · ${sumBy(rows, r => r.total_mm).toFixed(2)} MM${list === "internal_labor" && num(p.ot_cost) ? ` (OT비용 ${won(p.ot_cost)}원 포함)` : ""}</td><td class="num">${won(o.total)}</td>${months.map(m => `<td class="num">${man(sumBy(rows, r => r.calc[m].cost))}만</td>`).join("")}</tr>` : "";
     return head(o.icon, o.title, GRID_HINT, sortBtn(list) + btn(o.addLabel, "addRow", [list], "primary sm", "", "plus")) + (o.top || "")
-      + gridTable({ list, rows, cols: all, newLabel: "이름 입력", newKey: "name", foot, after: o.after });
+      + gridTable({ list, rows, cols: all, newLabel: "이름 입력", newKey: "name", foot, after: o.after, freezeTo: "name" });
   }
   // 총 MM: 직접 넣고 [고르게]로 전체 기간에 나누거나 [기간 배분]으로 고른 기간에만. 달별 MM 을 고치면 총 MM 은 그 합으로 바뀜
   const mmTarget = (list, r, base, i) => `<td class="c nowrap">${mmInp(`${base}.target_mm`, r.target_mm !== undefined ? r.target_mm : r.total_mm, "총 MM")}<button class="btn sm icon-only" data-act="distribute" data-args="${args(list, i)}" title="총 MM 을 전체 기간에 고르게 나눔" aria-label="고르게 배분">${icon("distribute")}</button><button class="btn sm icon-only" data-act="distributeRange" data-args="${args(list, i)}" title="기간을 골라 그 기간에만 나눔" aria-label="기간 배분">${icon("range")}</button></td>`;
@@ -178,7 +180,7 @@
         cell: (r, base) => (r.dist_mode === "manual" ? `<td>${inp(`${base}.monthly.${m}`, r.calc_monthly[m] || "", { money: true, cls: "w-sm", ph: "0", label: `${m} 금액` })}</td>` : `<td class="num muted">${won(r.calc_monthly[m])}</td>`) }))
     ];
     const foot = rows.length ? `<tr class="total"><td></td><td colspan="${cols.length - months.length}" class="l">${label} 합계</td>${months.map(m => `<td class="num">${won(sumBy(rows, r => r.calc_monthly[m]))}</td>`).join("")}<td class="num">${won(sumBy(rows, r => r.total_cost))}</td></tr>` : "";
-    return `<datalist id="acc_${list}">${accounts}</datalist>` + gridTable({ list, rows, cols, newLabel: "계정 입력", foot, tailHead: `<th>합계(원)</th>`, tail: r => `<td class="num"><b>${won(r.total_cost)}</b></td>` });
+    return `<datalist id="acc_${list}">${accounts}</datalist>` + gridTable({ list, rows, cols, newLabel: "계정 입력", foot, freezeTo: "name", tailHead: `<th>합계(원)</th>`, tail: r => `<td class="num"><b>${won(r.total_cost)}</b></td>` });
   }
   function expense(p, c) {
     const months = c.months, d = c.details, b = c.summary.breakdown;
@@ -201,7 +203,7 @@
           { b: "amount", t: "num", l: "금액", th: `<th>금액(원)</th>`, cell: (r, base) => `<td>${inp(`${base}.amount`, r.amount, { money: true, cls: "w-lg", label: "금액" })}</td>` }],
           foot: (p.materials || []).length ? `<tr class="total"><td></td><td colspan="2" class="l">재료비 합계</td><td class="num">${won(b.material)}</td></tr>` : "" })}</section>
       <section>${subHead("인비례 경비 (자동)", "계정별로 인력 MM × 기준금액 — 내부는 [인비례]에 체크한 인력, 외주는 전체 외주 인력. 계정 추가 · 삭제는 [기준정보 > 경비 계정]")}
-        <div class="tbl-wrap"><table><thead>${mmHead}</thead><tbody>${mmRows || empty(months.length + 4, "인비례 계정이 없습니다. [기준정보 > 경비 계정]에서 구분을 '인비례'로 추가하세요.")}
+        <div class="tbl-wrap"><table data-freeze="1"><thead>${mmHead}</thead><tbody>${mmRows || empty(months.length + 4, "인비례 계정이 없습니다. [기준정보 > 경비 계정]에서 구분을 '인비례'로 추가하세요.")}
         ${mmRows ? `<tr class="total"><td colspan="3" class="l">인비례 합계</td>${months.map(m => `<td class="num">${won(num(d.internal_overhead_monthly[m]) + num(d.external_overhead_monthly[m]))}</td>`).join("")}<td class="num">${won(b.internal_overhead + b.external_overhead)}</td></tr>` : ""}</tbody></table></div></section>
       <section>${subHead("기타경비", "", sortBtn("custom_costs") + btn("기타경비", "addRow", ["custom_costs"], "sm", "", "plus"))}${expenseGrid("custom_costs", p, c, "기타경비")}</section>
     </div>`;
