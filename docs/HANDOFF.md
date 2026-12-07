@@ -3,11 +3,17 @@
 새 대화에서 이어 갈 때 먼저 읽는다. 규칙은 `CLAUDE.md`, 여기는 사용자가 정한 것 · 다음 할 일.
 
 ## 지금 상태
-- 버전 **1.7.0** — 브랜치 `v5-serverless`
-- 시험 기준: 단위 176 · 엑셀 수식 20 · E2E 78 (모두 통과)
+- 버전 **1.7.1** — 브랜치 `v5-serverless`
+- 시험 기준: 단위 178 · 엑셀 수식 20 · E2E 78 (모두 통과)
 
 ## 다음 할 일
 - (사용자가 정함) — v1.7.0 "사용 기능"을 써 보고 의견
+
+## 제품군 표준 (2026-12 사용자와 정함)
+- 연계 프로그램 규칙 `docs/LINKED_APP_STANDARD.md`, Prism(Gemini 에서 작업) 전달용 `docs/PRISM_STANDARD.md` — 통합 시트 열을 바꾸면 PRISM_STANDARD §6 도 함께
+- Pop 테마는 SimpleL 계열 고유 (Cost · Prism 은 Light · Dark)
+- 고지문은 `legal/THIRD_PARTY_NOTICES.txt` (v1.7.1)
+- 검토 중: 색 변수 이름은 Cost 이름을 표준으로, SimpleL 이 별명으로 맞추는 안 · 테마 값 light · dark · pop (사용자 결정 전)
 
 ## v1.7.0 에서 정한 것 (사용 기능)
 - 기능 6개 · 숨는 것 · 자동 켜기 조건은 `Model.FEATURES` · `featureUse`, 문서는 `docs/DATA_MODEL.md` 의 features 줄

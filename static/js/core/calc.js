@@ -860,7 +860,7 @@
       if (mm) g.people += 1;
     }));
     (calc.details.mm_overheads || []).forEach(o => {   // 인비례: 계정 · 달마다 그 사람 MM × 기준금액
-      const people = o.category === "mm_internal" ? calc.details.internal_labor.filter(r => r.overhead_eligible) : calc.details.external_labor;
+      const people = o.category === "mm_internal" ? calc.details.internal_labor.filter(r => r.overhead_eligible) : calc.details.external_labor.filter(r => r.overhead_eligible !== false);
       months.forEach(m => {
         const parts = people.map(r => [get(keyOf(r.dept)), pyRound(W(m, (r.calc[m] || {}).mm, 2) * num(o.unit_amount), 2)]).filter(x => x[1]);
         settle(parts, W(m, o.calc_monthly[m]), "overhead");

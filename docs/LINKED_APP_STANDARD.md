@@ -3,7 +3,7 @@
 IOSTAR-PM Cost(이하 **Cost**)와 연계하는 프로그램을 새로 만들거나 고칠 때 지키는 규칙입니다.
 Cost 의 구조 · 화면 스타일 · 파일 형식과 같은 틀을 유지해, 사용자는 같은 손놀림으로 쓰고 개발자는 같은 자리에서 찾게 합니다.
 
-- 기준: Cost v1.7.0 (`v5-serverless` 브랜치). 같은 제품군: SimpleL · Workgroup (저장소 `ioagent2`)
+- 기준: Cost v1.7.1 (`v5-serverless` 브랜치). 같은 제품군: SimpleL · Workgroup (저장소 `ioagent2`)
 - 표기: **반드시** = 어기면 안 됨, **권장** = 이유가 있으면 달리 해도 됨
 - 이 문서와 Cost 의 실제 코드가 다르면 **코드가 기준**입니다. 이 문서를 고쳐 맞춥니다
 
@@ -16,7 +16,7 @@ Cost 의 구조 · 화면 스타일 · 파일 형식과 같은 틀을 유지해,
 | **반드시** | 서버 없이 브라우저만으로 동작. `index.html` 을 더블클릭(file://)해도 열려야 함 |
 | **반드시** | 자료는 사용자가 고른 폴더의 엑셀 파일(xlsx) = DB. File System Access API 로 읽고 씀 (`Store`) |
 | **반드시** | 인터넷 없이 동작 (보안 PC). CDN · 외부 글꼴 · 외부 API 호출 금지. 글꼴은 `static/fonts/` 의 Pretendard 부분 글꼴 |
-| **반드시** | 외부 라이브러리 없이 (엑셀 만들기 · 읽기도 자체 `xlsx.js`). 꼭 필요하면 `static/` 에 파일로 넣고 `THIRD_PARTY_NOTICES.txt` 에 적음 |
+| **반드시** | 외부 라이브러리 없이 (엑셀 만들기 · 읽기도 자체 `xlsx.js`). 꼭 필요하면 `static/` 에 파일로 넣고 `legal/THIRD_PARTY_NOTICES.txt` 에 적음 |
 
 ## 2. 폴더 구조
 
@@ -40,6 +40,7 @@ tools/                     app_config.py · make_release.py · make_manual_shots
 tools/tests/               load.js · unit/ · e2e/ · excel/ · fixtures/
 CLAUDE.md                  작업 규칙 + 위치 지도
 RELEASE_NOTES.md           버전 이력
+legal/THIRD_PARTY_NOTICES.txt  제3자 라이선스 고지 (제품군 공통 위치 — SimpleL 과 같음)
 ```
 
 - **반드시** 계산 · 자료(core)와 화면(views)을 나눔. views 는 상태를 바꾸지 않고 HTML 만 돌려줌

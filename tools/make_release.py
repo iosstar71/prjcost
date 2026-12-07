@@ -3,7 +3,7 @@
 
   zip 이름 · 안의 폴더: IOSTAR-PM-Cost_v<버전> (conf/app.ini)
   zip 안: index.html · static(css · js · fonts · img) · manual · data(master · templates, 빈 projects · backups)
-          · README.md · RELEASE_NOTES.md · THIRD_PARTY_NOTICES.txt — 시험 · 도구 · 설정 원본은 넣지 않음
+          · README.md · RELEASE_NOTES.md · legal/THIRD_PARTY_NOTICES.txt — 시험 · 도구 · 설정 원본은 넣지 않음
   --tablet: 파일 하나로 여는 태블릿 시험판(IOSTAR-PM-Cost_v<버전>_Tablet.html)도 만듦
             (CSS · JS · 글꼴을 모두 안에 담음, 샘플 프로젝트로 시작, 매뉴얼 버튼 숨김 — SimpleL 과 같은 옵션 이름)
 """
@@ -19,7 +19,7 @@ import app_config  # noqa: E402
 
 
 def release_files():
-    files = [ROOT / "index.html", ROOT / "README.md", ROOT / "RELEASE_NOTES.md", ROOT / "THIRD_PARTY_NOTICES.txt"]
+    files = [ROOT / "index.html", ROOT / "README.md", ROOT / "RELEASE_NOTES.md", ROOT / "legal" / "THIRD_PARTY_NOTICES.txt"]
     files += sorted(p for p in (ROOT / "static").rglob("*") if p.is_file())
     files += sorted(p for p in (ROOT / "manual").rglob("*") if p.is_file())
     files += [ROOT / "data" / "master" / "master_rates.xlsx", ROOT / "data" / "templates" / "project_upload_template.xlsx"]

@@ -352,7 +352,7 @@ eq("monthRange reversed → start month only", PC.monthRange("2026-05", "2026-02
         ["11_Summary", "12_Ref_Master", "13_Staff_Monthly", "14_Cost_Monthly", "15_Dept_PnL"].every(n => body(n).every(r => r[0] === ip.project_id)),
         ref.filter(r => r[2] === "외주업체단가").length, ref.filter(r => r[2] === "내부직급").map(r => r[3]).join(), ref.some(r => r[2] === "경비계정" && r[3] === "출장비"),
         PC.pyRound(pnl.reduce((a, r) => a + PC.num(r[8]), 0), 2), PC.Workbook.readStateJson(wb).project_id, wb.sheets[wb.sheets.length - 1].name === "State_Master"],
-      ["PMHubCost.Project", "1.5", ip.project_id, ic.summary.total_cost, allMm, ic.summary.total_cost, true,
+      ["PMHubCost.Project", "1.6", ip.project_id, ic.summary.total_cost, allMm, ic.summary.total_cost, true,
         ip.settings.vendor_rates.length, ip.settings.internal_grades.map(g => g.grade).join(), true, ic.summary.total_cost, ip.project_id, true]);
   }
   // 인력ID: 없으면 채우고, 겹치면(복제) 새 번호, 있던 번호는 그대로 — 통합 시트의 인력 · 인건비 줄에 같은 ID
@@ -401,7 +401,30 @@ eq("monthRange reversed → start month only", PC.monthRange("2026-05", "2026-02
     const r13 = wb.sheet("13_Staff_Monthly").rows.slice(1).filter(r => r[1] === cp.staff_id);
     eq("sheets: 13 has 사번/ID as the 3rd of 21 columns (text), 03 · 04 add it after 합계금액, meta explains temp IDs",
       [h13.length, h13[2], typeof r13[0][2], r13[0][2] === cp.emp_id, h03.slice(-2).join(), h04.slice(-2).join(), wb.sheet("00_Export_Meta").rows.some(r => r[0] === "emp_id_rule")],
-      [21, "사번/ID", "string", true, "합계금액,사번", "합계금액,사번/ID", true]);
+      [22, "사번/ID", "string", true, "합계금액,사번", "합계금액,사번/ID", true]);
+  // 인비례대상 (형식 1.6): 13_Staff_Monthly 맨 끝 열 Y/N — 내부는 체크한 사람, 외주는 끄지 않은 사람. 부서별 손익의 외주 인비례도 대상만
+  {
+    const op = SAMPLE();
+    op.external_labor.push(Object.assign(JSON.parse(JSON.stringify(op.external_labor[0])), { staff_id: "", name: "외주개발2" }));   // 외주 두 명: 하나는 인비례에서 뺌
+    M.ensureStaffIds(op);
+    op.internal_labor.forEach((r, i) => { r.overhead_eligible = i === 0; });
+    op.external_labor.forEach((r, i) => { r.overhead_eligible = i === 1 ? false : undefined; });
+    const oc = PC.Calc.calculateProjectCost(op, op.settings);
+    const owb = await X.read(Buffer.from(await X.build(PC.Workbook.projectSheets(op, oc, [])).arrayBuffer()));
+    const sh = owb.sheet("13_Staff_Monthly").rows, h = sh[0], col = h.indexOf("인비례대상"), byId = {};
+    sh.slice(1).forEach(r => { byId[r[1]] = r[col]; });
+    eq("integration 1.6: last column 인비례대상 = Y/N per staff row (internal: checked, external: not turned off)",
+      [col === h.length - 1, op.internal_labor.map(r => byId[r.staff_id]), op.external_labor.map(r => byId[r.staff_id])],
+      [true, op.internal_labor.map((_, i) => (i === 0 ? "Y" : "N")), op.external_labor.map((_, i) => (i === 1 ? "N" : "Y"))]);
+    op.settings.expense_accounts.filter(a => a.category === "mm_external").forEach(a => { a.unit_amount = 100000; });
+    op.settings.departments = ["SI", "AI"];
+    op.internal_labor.forEach(r => { r.dept = "SI"; });
+    op.external_labor.forEach((r, i) => { r.dept = i === 1 ? "AI" : "SI"; });
+    const oc2 = PC.Calc.calculateProjectCost(op, op.settings), od = PC.Calc.deptSummary(op, oc2), ob = oc2.summary.breakdown;
+    const ai = od.rows.find(g => g.dept === "AI") || {};
+    eq("dept P&L: an external person not in MM overhead gets no external overhead share (total still = project overhead)",
+      [ob.external_overhead > 0, PC.num(ai.overhead), od.total.overhead], [true, 0, PC.pyRound(ob.internal_overhead + ob.external_overhead, 2)]);
+  }
   }
   // 기준정보 이름: 마스터 반영은 프로젝트 것 그대로(없으면 마스터 것), 다르면 알림 · 프로젝트 쪽이 오래됐는지
   {

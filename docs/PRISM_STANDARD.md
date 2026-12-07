@@ -7,7 +7,7 @@
 > - 규칙과 사용자의 지시가 다르면 **사용자의 지시**를 따르고, 어긋나는 점을 한 줄로 알리세요.
 > - 이 문서의 내용이 Prism 코드와 다르면 코드를 바로 바꾸지 말고, 다른 점을 사용자에게 알린 뒤 정하게 하세요.
 >
-> 기준: IOSTAR-PM Cost v1.7.0 · SimpleL v1.9.21 (2026-12) / Prism 확인본: v0.9.10
+> 기준: IOSTAR-PM Cost v1.7.1 · SimpleL v1.9.21 (2026-12) / Prism 확인본: v0.9.10
 
 ---
 
@@ -31,7 +31,7 @@
 |---|---|
 | **반드시** | 서버 없이 브라우저만으로 동작. `index.html` 을 더블클릭(file://)해도 열림 |
 | **반드시** | 인터넷 없이 동작 (보안 PC). CDN · 외부 글꼴 · 외부 API 호출 금지 |
-| **반드시** | 외부 라이브러리는 `vendor/<이름>/` 에 파일로 두고 `THIRD_PARTY_NOTICES.txt` 에 라이선스를 적음 (Prism 의 ECharts 가 이 경우). 새 라이브러리는 사용자 허락을 받은 뒤에만 |
+| **반드시** | 외부 라이브러리는 `vendor/<이름>/` 에 파일로 두고 `legal/THIRD_PARTY_NOTICES.txt` 에 라이선스를 적음 (Prism 의 ECharts 가 이 경우). 새 라이브러리는 사용자 허락을 받은 뒤에만 |
 | **반드시** | `index.html` 머리에 아래 보안 정책(CSP)을 그대로 넣음 — **Prism v0.9.10 에는 없음 → 넣어야 함** |
 | **반드시** | 글꼴은 Pretendard 한 가지 (`fonts/` 의 부분 글꼴 woff2 + 라이선스 파일). 숫자는 `font-variant-numeric: tabular-nums` |
 
@@ -64,7 +64,8 @@ docs/                        DATA_MODEL.md · HANDOFF.md · 이 문서
 tools/                       app_config.py · make_release.py · make_manual_shots.js
 tools/tests/                 load.js · unit/ · e2e/ · fixtures/
 CLAUDE.md (또는 AGENTS.md)   작업 규칙 + "무엇 → 어디" 위치 지도
-RELEASE_NOTES.md · THIRD_PARTY_NOTICES.txt · README.txt
+legal/THIRD_PARTY_NOTICES.txt       제3자 라이선스 고지 (제품군 공통 위치)
+RELEASE_NOTES.md · README.txt
 ```
 
 | | 규칙 |
@@ -135,7 +136,7 @@ RELEASE_NOTES.md · THIRD_PARTY_NOTICES.txt · README.txt
 
 Cost 는 프로젝트를 저장할 때마다 아래 **통합용 시트**를 다시 만듭니다. Prism 은 **이 시트만** 읽습니다. 다시 불러오기용 숨김 시트(`State_Master` · 예전 `State_JSON`)와 보이는 v4 시트(`01_Project_Info` …)는 Cost 내부용이라 **읽지 않습니다**.
 
-- 형식 확인: `00_Export_Meta` 의 `format = PMHubCost.Project`, `schema_version` (지금 **1.5**)
+- 형식 확인: `00_Export_Meta` 의 `format = PMHubCost.Project`, `schema_version` (지금 **1.6**)
 - 모든 표의 첫 열 = 프로젝트ID, 한 줄 = 한 건 (세로로 긴 표)
 
 | | 읽는 규칙 |
@@ -148,7 +149,7 @@ Cost 는 프로젝트를 저장할 때마다 아래 **통합용 시트**를 다�
 | **반드시** | `14_Cost_Monthly` 의 금액을 모두 더하면 그 프로젝트의 총원가 (= `11_Summary` 총원가). 다르면 경고 |
 | **반드시** | 월은 `YYYY-MM` 문자열, 금액은 원 단위 숫자, MM 은 소수 2자리 |
 
-### 시트와 열 (Cost v1.7.0, 형식 1.5)
+### 시트와 열 (Cost v1.7.1, 형식 1.6)
 
 **`00_Export_Meta`** (key · value)
 `format` · `schema_version` · `app_version` · `exported_at` · `project_id` · `master_name` · `master_date` · `currency` · `fx_enabled` · `scenarios_count` · `mm_unit` · `first_month` · `last_month` · `emp_id_rule` + 시트 설명 줄
@@ -161,8 +162,8 @@ Cost 는 프로젝트를 저장할 때마다 아래 **통합용 시트**를 다�
 (구분: 내부직급 · 기술등급 · 외주업체단가(이름=업체, 등급/세부=등급) · 제안단가 · 부서 · 영역 · 시스템 · 근무지 · 경비계정)
 
 **`13_Staff_Monthly`** — 인력 × 월
-프로젝트ID · 인력ID · 사번/ID · 연월 · 내부/외주 · 성명 · 역할 · 영역 · 시스템 · 부서 · 근무지 · 제안직무 · 제안등급 · 직급 · 기술등급 · 외주업체 · MM · 단가 · 금액 · 통화 · 수기월액
-(MM · 금액이 모두 0 인 달은 없음)
+프로젝트ID · 인력ID · 사번/ID · 연월 · 내부/외주 · 성명 · 역할 · 영역 · 시스템 · 부서 · 근무지 · 제안직무 · 제안등급 · 직급 · 기술등급 · 외주업체 · MM · 단가 · 금액 · 통화 · 수기월액 · **인비례대상**
+(MM · 금액이 모두 0 인 달은 없음. 인비례대상 = `Y`/`N`, 형식 1.6 부터 — 내부는 [인비례]에 체크한 사람, 외주는 체크를 끄지 않은 사람. 인력 한 줄의 값이라 그 사람의 모든 달에 같음)
 
 **`14_Cost_Monthly`** — 원가 구분 × 항목 × 월
 프로젝트ID · 연월 · 원가구분 · 항목 · 인력ID · 부서 · 금액
@@ -172,6 +173,11 @@ Cost 는 프로젝트를 저장할 때마다 아래 **통합용 시트**를 다�
 프로젝트ID · 부서 · 매출 · 내부인건비 · 외주인건비 · 인비례경비 · 경비 · 공통경비배분 · 원가 · 이익 · 이익률(%) · MM · 인원
 
 - 부서 · 근무지 칸은 Cost 의 "사용 기능"을 끈 프로젝트에서 비어 있을 수 있음 → 빈 값은 "(미지정)" 으로 묶음
+- **인비례 대상 (인비례 제외 계산)**
+  - `인비례대상` 열이 **있으면** 그 값으로: 인비례 경비 = 대상(`Y`) 인력의 MM × 기준금액. `14_Cost_Monthly` 의 인비례(내부) · 인비례(외주) 금액과 같아야 함
+  - 열이 **없으면**(형식 1.5 이하 — Cost v1.7.0 이하로 저장한 파일) 인비례 제외 계산을 하지 않고 알림 한 줄: "인비례 대상 정보가 없는 파일 n개 — Cost v1.7.1 이상에서 열어 저장하면 정확해집니다". 모든 인력을 대상으로 가정하지 않음 (내부 인력은 기본이 대상 아님)
+  - `State_Master` 에서 `overhead_eligible` 을 대신 읽지 않음 (예외 없음). `14_Cost_Monthly` 금액에서 거꾸로 추정하지도 않음 — 같은 달 여러 명이면 누가 빠졌는지 알 수 없음
+  - 통합 시트는 Cost 에서 저장할 때마다 다시 만들어지므로, 예전 파일도 한 번 열어 저장하면 열이 생김
 - 형식이 바뀌면 Cost 쪽에서 `schema_version` 을 올리고 이 표를 고칩니다. **Prism 이 Cost 파일 형식을 정하지 않습니다** — 필요한 열이 있으면 사용자에게 요청
 
 ---
