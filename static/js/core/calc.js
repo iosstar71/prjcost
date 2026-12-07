@@ -79,6 +79,19 @@
     return sortByRanks(rows, [r => acc(r.name)]);
   }
 
+  // 달별 금액을 원 단위로: 누적액을 반올림해 달마다 나누고 원 미만은 마지막 달에 (합계는 그대로)
+  function wonCarry(map, months) {
+    const out = {};
+    let cum = 0, prev = 0;
+    months.forEach((m, i) => {
+      cum = pyRound(cum + num(map[m]), 2);
+      const r = i === months.length - 1 ? cum : Math.round(cum);
+      out[m] = pyRound(r - prev, 2);
+      prev = r;
+    });
+    return out;
+  }
+
   // 경비를 달마다 나눔: 총액 균등 · 투입월 균등 · 투입공수 비례 · 매달 같은 금액 · 직접 입력 · 매출/직접원가 비율 자동
   function distributeMonthly(item, months, autoTotal, totalMmByMonth) {
     const out = {};
@@ -97,8 +110,7 @@
       });
     };
     if (mode === "pct_revenue" || mode === "pct_cost") {
-      const per = pyRound(num(autoTotal) / months.length, 2);
-      months.forEach(m => { out[m] = per; });
+      spreadEqual(pyRound(num(autoTotal), 2), months);
     } else if (mode === "equal_total") {
       spreadEqual(pyRound(num(item.total_input), 2), months);
     } else if (mode === "equal_active") {
@@ -399,7 +411,8 @@
     const mmOverheads = mmAccounts.map(({ a: acc, idx: accIdx }) => {
       const internal = acc.category === "mm_internal", base = internal ? eligibleMm : externalMm, unit = num(acc.unit_amount);
       const ovKey = `${acc.category}:${String(acc.account || "")}`, ovMap = mmOvStore[ovKey] || {};
-      const origMap = Object.fromEntries(months.map(m => [m, !isBlank(ovMap[m]) ? pyRound(num(ovMap[m]), 2) : pyRound(base[m] * unit, 2)]));
+      const rawMap = Object.fromEntries(months.map(m => [m, !isBlank(ovMap[m]) ? pyRound(num(ovMap[m]), 2) : pyRound(base[m] * unit, 2)]));
+      const origMap = !acc.currency || acc.currency === "KRW" ? wonCarry(rawMap, months) : rawMap;
       const fxF = fxOn ? fxRateBetween(project, acc.currency, baseCur, acc.fx_rate) : 1;
       const mMap = fxOn && fxF !== 1 ? Object.fromEntries(months.map(m => [m, pyRound(origMap[m] * fxF, 2)])) : origMap;
       const target = internal ? intOvh : extOvh;

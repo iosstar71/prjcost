@@ -543,7 +543,7 @@
   }
 
 
-  // ---------- 인력별 기준단가 스냅샷 (v1.2.0: 3단계 최초·1차·2차 + 기준정보 동기화) ----------
+  // ---------- 인력별 기준단가 스냅샷 (3단계 최초·1차·2차 + 기준정보 동기화) ----------
   function normalizeSnap(s) {
     if (!s || typeof s !== "object") return null;
     const y1 = PC.normalizeYm ? PC.normalizeYm(s.chg1_ym, "") : String(s.chg1_ym || "").trim();

@@ -166,7 +166,7 @@
         ${bridgeChip("경비", dExpAll, false)}
         <span class="sim-br-arr">→</span>
         <span class="sim-br-pill end">시뮬이익 <b>${baseAmt(bSum.profit, p)}</b> (${bSum.revenue > 0 ? `${bSum.margin_rate.toFixed(1)}%` : "-"})</span>
-        ${bSum.revenue > 0 && bSum.hurdle_rate > 0 ? (bSum.hurdle_met ? `<span class="sim-br-gap ok">허들 달성 (+${bSum.hurdle_gap.toFixed(1)}%p)</span>` : `<span class="sim-br-gap bad">허들까지 -${baseAmt(needCut, p)} 필요</span>`) : ""}
+        ${bSum.revenue > 0 && bSum.hurdle_rate > 0 ? (bSum.hurdle_met ? `<span class="sim-br-gap ok">허들 달성 (+${bSum.hurdle_gap.toFixed(1)}%p)</span>` : `<span class="sim-br-gap bad">허들 미달 — 원가 ${baseAmt(needCut, p)} 더 줄여야 함</span>`) : ""}
       </div>
     </div>`;
 

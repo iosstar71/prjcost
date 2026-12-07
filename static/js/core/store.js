@@ -169,9 +169,9 @@
     // 기본 양식 자동 동기화: 앱 버전이 바뀌었거나 force=true면 최신 내장 양식으로 자동 업데이트, 같은 버전이면 없는 파일만 보충
     async ensureTemplates(force = false) {
       const dir = await this._sub("templates"), all = PC.BUILTIN_TEMPLATES || {};
-      const ver = (PC.CONFIG && PC.CONFIG.VERSION) || PC.VERSION || "v1.3.5";
+      const ver = PC.CONFIG.VERSION;
       let savedVer = "";
-      try { const vf = await this._file(dir, ".template_version"); if (vf) savedVer = (await vf.text()).trim(); } catch (e) {}
+      try { const vf = await this._file(dir, ".template_version"); if (vf) savedVer = (await vf.text()).trim(); } catch (e) { console.warn("[Store] template version read", e); }
       const needUpdate = force || savedVer !== ver;
       let updated = 0;
       for (const [name, b64] of Object.entries(all)) {
@@ -182,7 +182,7 @@
         updated++;
       }
       if (needUpdate) {
-        try { await this._write(dir, ".template_version", new Blob([ver], { type: "text/plain" })); } catch (e) {}
+        try { await this._write(dir, ".template_version", new Blob([ver], { type: "text/plain" })); } catch (e) { console.warn("[Store] template version write", e); }
       }
       return { updated, version: ver };
     },

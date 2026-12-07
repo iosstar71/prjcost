@@ -1,5 +1,5 @@
 // =============================================================================
-// 엑셀 출력 오케스트레이션 — 작업용 6시트 · 보고용 회사양식 · 종합보고서 · 프로젝트 내보내기 (js/app-export.js)
+// 엑셀 출력 오케스트레이션 — 보고용 회사양식 · 종합보고서 · 프로젝트 내보내기
 // =============================================================================
 (function (root) {
   "use strict";
@@ -8,22 +8,6 @@
   const simSuffixName = (name, S) => (S && S.sandbox && S.sandbox.active)
     ? String(name).replace(/(\.xlsx)$/i, "_시뮬레이션$1")
     : name;
-
-  async function exportWorkingReview(ctx) {
-    PC.UI.toast("작업용 사업검토서 기능은 현재 비활성화되어 있습니다.", "warn");
-    return;
-    const { Calc, Store, UI, Xlsx: X, Workbook: W, safeId } = PC;
-    const { S } = ctx;
-    try {
-      const calc = Calc.calculateProjectCost(S.proj, S.master);
-      const sheets = W.workingReviewSheets(S.proj, calc);
-      const blob = X.build(sheets);
-      const name = simSuffixName(`${safeId(S.proj.project_id)}_작업용사업검토서_${PC.stamp()}.xlsx`, S);
-      UI.download(blob, name);
-      if (Store.dir) { try { await Store.saveReport(blob, name); } catch (e) { console.warn("[App] working review copy", e); } }
-      UI.toast(`${name} 을(를) 만들었습니다${Store.dir ? " (reports 폴더에도 저장)" : ""} — 시트 편집 후 [엑셀 열기]로 재업로드할 수 있습니다.`, "ok");
-    } catch (e) { console.error(e); UI.toast(`작업용 사업검토서를 만들지 못했습니다: ${e.message}`, "error"); }
-  }
 
   async function exportTemplate(ctx) {
     const { Calc, Store, UI } = PC;
@@ -44,7 +28,6 @@
       names, defaultTpl, hasRateChange, storeLabel: Store.dir ? Store.label : ""
     });
     if (!choice) return;
-    if (choice.mode === "working") return exportWorkingReview(ctx);
     if (choice.mode === "report") return exportReport(ctx);
 
     const tplName = choice.tpl;
@@ -121,5 +104,5 @@
     UI.toast(`보고서를 내려받았습니다 — ${name}${Store.dir ? " (reports 폴더에도 저장)" : ""} · 합계 수식 ${chk.total}개${chk.failed.length || chk.problems.length ? "" : " 모두 화면과 같음"}`, "ok");
   }
 
-  PC.AppExport = { exportWorkingReview, exportTemplate, buildBuiltinTemplates, exportProject, exportReport };
+  PC.AppExport = { exportTemplate, buildBuiltinTemplates, exportProject, exportReport };
 })(typeof window !== "undefined" ? window : globalThis);

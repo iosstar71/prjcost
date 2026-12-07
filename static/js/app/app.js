@@ -7,7 +7,7 @@
   const PC = root.PC;
   const { Calc, Model: M, Store, UI, Views, Xlsx: X, Workbook: W, clone, won, esc, num, safeId } = PC;
   const CFG = PC.CONFIG || {};
-  const APP_NAME = CFG.APP_NAME || "IOSTAR-PM Cost", VERSION = CFG.VERSION || "v1.3.1";
+  const APP_NAME = CFG.APP_NAME || "IOSTAR-PM Cost", VERSION = CFG.VERSION;
   const FAV_COLOR = CFG.FAV_COLOR || "";
   const FAV_MONO = CFG.FAV_MONO || "";
   PC.VERSION = VERSION;   // 엑셀 00_Export_Meta 에 적음
@@ -1429,7 +1429,6 @@
       } catch (e) { UI.toast(e.message, "error"); }
     },
     save: () => save(false),
-    exportWorkingReview() { return PC.AppExport.exportWorkingReview(modCtx()); },
     exportTemplate() { return PC.AppExport.exportTemplate(modCtx()); },
     buildBuiltinTemplates() { return PC.AppExport.buildBuiltinTemplates(modCtx()); },
     exportProject() { if (!guardSandbox()) return; return PC.AppExport.exportProject(modCtx()); },

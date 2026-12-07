@@ -1,6 +1,6 @@
 // =============================================================================
-// 시뮬레이션 · 마진 진단 엔진 (js/calc.js 에서 분리 — Prism 스타일 모듈화)
-//  js/calc.js 가 먼저 로드되어 PC.Calc 코어 함수가 준비된 뒤 실행됨
+// 시뮬레이션 · 마진 진단 엔진 (calc.js 에서 분리)
+//  calc.js 가 먼저 로드되어 PC.Calc 코어 함수가 준비된 뒤 실행됨
 // =============================================================================
 (function (root) {
   "use strict";
@@ -126,7 +126,7 @@
     return { hurdle_met: s.hurdle_met, hurdle_gap: s.hurdle_gap, required_cost_cut: requiredCostCut, required_rev_add: requiredRevAdd, items };
   }
 
-  // ---------- What-If 시뮬레이션 · 공식 예산 확정 (v1.0.15 Cockpit 엔진) ----------
+  // ---------- What-If 시뮬레이션 · 공식 예산 확정 ----------
   //  sim: {
   //    revenue_delta_pct, revenue_delta_won,
   //    use_estimate_discounts, est_stage("initial"|"pr"|"purchase"), est_discount1, est_discount2,
@@ -378,7 +378,7 @@
       s.virtual_expenses.forEach(ve => p.general_expenses.push(PC.clone(ve)));
     }
 
-    // 4) 충돌 없는 단방향 시뮬레이션 파이프라인 (v1.3.1: 1.AI 절감 → 2.내/외부 비율 → 3.외주업체·단가 → 4.경비·재료비 → 5.제안공수·매출)
+    // 4) 충돌 없는 단방향 시뮬레이션 파이프라인 (1.AI 절감 → 2.내/외부 비율 → 3.외주업체·단가 → 4.경비·재료비 → 5.제안공수·매출)
     const st = s.studio || {};
     const funnel = { afterAi: {}, afterSwap: {}, clamps: { swap: {}, vrep: {} } };
     const rowMmSum = row => pyRound(months.reduce((a, m) => a + num((row.mm || {})[m]), 0), 2);
@@ -754,7 +754,7 @@
 
 
 
-  // 목표 역산(Goal-Seek) 순수 엔진 — js/app.js에서 분리해 단위 테스트 가능하도록 구성 (v1.3.4)
+  // 목표 역산(Goal-Seek) 순수 엔진 — 화면과 떼어 단위 시험 가능
   function solveSimGoalSeek(baseP, baseCalc, goal, rawTarget, master, simObj) {
     const g = goal || "margin";
     const sim = simObj || { revenue_delta_won: 0, studio: { vendor_replaces: {}, virtual_vendor_edits: {}, swaps: {}, ai_cuts: {}, ai_license_won: 0, est_mm_overrides: {} } };

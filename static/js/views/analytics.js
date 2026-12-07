@@ -302,7 +302,7 @@
   }
 
 
-  // ---------------- 시뮬레이션 스튜디오 (v1.0.28 — 풀와이드 · 표준 컬럼 · Light/Dark · 영역별 원래대로) ----------------
+  // ---------------- 시뮬레이션 스튜디오 (풀와이드 · 표준 컬럼 · Light/Dark · 영역별 원래대로) ----------------
 
   V.phaseDepts = phaseDepts;
   Object.assign(V.views, { stats, dept, versions });
