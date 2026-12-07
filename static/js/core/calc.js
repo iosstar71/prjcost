@@ -1006,19 +1006,37 @@
       return new Set(list.map(x => x.pid)).size;
     };
 
-    const col1Keys = uniq(recs.map(x => x[c1]));
+    // 순서: 기간은 시간 순, 영역 · 직급 · 업체 · 부서 · 시스템은 기준정보 목록 순 (없는 값은 뒤)
+    const st = project.settings || {};
+    const LIST_OF = {
+      area: st.areas, dept: st.departments, system: st.systems, site: st.work_sites,
+      grade: gradeNames(st).concat(st.external_grades || []), vendor: ["내부"].concat(vendorNames(st))
+    };
+    const firstYm = {};
+    recs.forEach(x => OLAP_DIMS.forEach(d => { const k = `${d.id}|${x[d.id]}`; if (!(k in firstYm) || x._ym < firstYm[k]) firstYm[k] = x._ym; }));
+    const ordered = (dim, keys) => {
+      const isTime = (OLAP_DIMS.find(d => d.id === dim) || {}).kind === "time";
+      const rank = LIST_OF[dim] ? rankOf(LIST_OF[dim]) : null;
+      if (!isTime && !rank) return keys;
+      return keys.map((k, i) => [k, i]).sort((a, b) => isTime
+        ? String(firstYm[`${dim}|${a[0]}`]).localeCompare(String(firstYm[`${dim}|${b[0]}`])) || a[1] - b[1]
+        : rank(a[0]) - rank(b[0]) || a[1] - b[1]).map(x => x[0]);
+    };
+    const uniqBy = (dim, list) => ordered(dim, uniq(list.map(x => x[dim])));
+
+    const col1Keys = uniqBy(c1, recs);
     const colSpecs = [], colGroups = [];
     if (c2 === "none") {
       col1Keys.forEach(k1 => { colSpecs.push({ k1, k2: null, key: k1 }); colGroups.push({ k1, span: 1 }); });
     } else {
       col1Keys.forEach(k1 => {
-        const k2s = uniq(recs.filter(x => x[c1] === k1).map(x => x[c2]));
+        const k2s = uniqBy(c2, recs.filter(x => x[c1] === k1));
         k2s.forEach(k2 => colSpecs.push({ k1, k2, key: `${k1}||${k2}` }));
         colGroups.push({ k1, span: k2s.length });
       });
     }
 
-    const row1Keys = uniq(recs.map(x => x[r1]));
+    const row1Keys = uniqBy(r1, recs);
     const grandTotal = agg(recs);
     const grandCells = colSpecs.map(cs => agg(recs.filter(x => x[c1] === cs.k1 && (!cs.k2 || x[c2] === cs.k2))));
 
@@ -1026,7 +1044,7 @@
       const sub = recs.filter(x => x[r1] === k1);
       const total = agg(sub);
       const cells = colSpecs.map(cs => agg(sub.filter(x => x[c1] === cs.k1 && (!cs.k2 || x[c2] === cs.k2))));
-      const children = r2 === "none" ? [] : uniq(sub.map(x => x[r2])).map(k2 => {
+      const children = r2 === "none" ? [] : uniqBy(r2, sub).map(k2 => {
         const ch = sub.filter(x => x[r2] === k2);
         const ct = agg(ch);
         return {

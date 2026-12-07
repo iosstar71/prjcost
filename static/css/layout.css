@@ -33,7 +33,7 @@
 .notice b { color: var(--text); }
 
 .kpis { display: grid; grid-template-columns: minmax(240px, 1.4fr) repeat(4, minmax(175px, 1fr)); gap: 10px; }
-@media (max-width: 1180px) { .kpis { grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); } }
+@media (max-width: 1366px) { .kpis { grid-template-columns: minmax(0, 1.4fr) repeat(4, minmax(0, 1fr)); gap: 8px; } }
 .kpi.kpi-proj { text-align: left; font: inherit; width: 100%; background: color-mix(in srgb, var(--primary) 5%, var(--card)); border-left-width: 3px; cursor: pointer; transition: border-color .15s ease, background .15s ease; }
 .kpi.kpi-proj:hover { border-color: var(--primary); background: color-mix(in srgb, var(--primary) 8%, var(--card)); }
 .kpi-proj-name { font-size: var(--fs-lg); line-height: 1.25; font-weight: 800; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; letter-spacing: -0.01em; }
@@ -188,7 +188,7 @@ table.comp tfoot tr + tr td { border-top: 1px solid var(--line); }
 .dialog p { margin: 0 0 18px; color: var(--text-sub); white-space: pre-line; }
 .dialog .actions { display: flex; justify-content: flex-end; gap: 8px; }
 /* SimpleL 표준 Notice 알림 — 화면 가로 중앙, 헤더·탭 바로 아래 (한 번에 1개) */
-.toasts { position: fixed; top: calc(var(--sticky-h, 120px) + 8px); left: 50%; transform: translateX(-50%); z-index: var(--z-toast); width: max-content; max-width: min(64vw, 720px); pointer-events: none; }
+.toasts { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); z-index: var(--z-toast); width: max-content; max-width: min(64vw, 720px); pointer-events: none; }
 .notice-box {
   display: inline-flex; align-items: flex-start; gap: 8px; padding: 8px 10px 8px 14px; pointer-events: auto;
   background: var(--card); color: var(--nt-c, var(--primary)); border: 1px solid var(--line); border-radius: var(--radius);
@@ -261,8 +261,37 @@ table.fill td > input[type="month"] { min-width: 150px; }
 .approvers small { color: var(--muted); font-size: var(--fs-xs); }
 table.keys code { font-size: var(--fs-xs); background: var(--chip); padding: 1px 5px; border-radius: var(--radius-xs); }
 
-/* 머리줄이 한 줄에 들어가지 않는 폭: 새 프로젝트 · 엑셀 열기는 아이콘만 (설명은 title) */
-@media (max-width: 1700px) { .topbar .lbl { display: none; } #btnTheme, #btnWide { padding: 0; width: 32px; justify-content: center; } }
+/* 머리줄을 한 줄로: 폭이 줄면 보조 단추부터 아이콘만 (이름은 aria-label · title).
+   저장 · 사업검토서 · 버전 저장(.lbl-keep)은 1180px 까지 글자를 남김 */
+@media (max-width: 1700px) { .topbar .lbl:not(.lbl-keep) { display: none; } #btnTheme, #btnWide { padding: 0; width: 32px; justify-content: center; } }
+@media (max-width: 1440px) {
+  .topbar { flex-wrap: nowrap; gap: 8px 12px; }
+  .bar-group { flex-wrap: nowrap; min-width: 0; }
+  .brand .ver { display: none; }
+  .folder-chip { max-width: 140px; }
+}
+@media (max-width: 1180px) {
+  .topbar { padding: 8px 12px; }
+  .topbar .lbl, .brand h1 { display: none; }
+  .folder-chip { max-width: 120px; }
+  .save-state { min-width: 0; }
+}
+@media (max-width: 900px) {
+  .proj-ver-badge, .save-state { display: none; }
+  #projectSelect { min-width: 90px; }
+}
+/* 좁거나 낮은 화면: 요약은 한 줄(접기 단추 없이) */
+@media (max-width: 900px), (max-height: 700px) {
+  .kpis-wrap .kpis { display: none; }
+  .kpis-wrap .kpis-strip { display: flex; }
+  .tabs-bar #btnToggleKpi { display: none; }
+}
+/* 휴대폰 폭: 머리 부분을 고정하지 않음 (본문 자리를 남김) */
+@media (max-width: 760px) {
+  .sticky-shell { position: static; }
+  .topbar, .bar-group { flex-wrap: wrap; }
+  .ks-item.ks-proj { flex-wrap: wrap; white-space: normal; min-width: 0; }
+}
 
 /* 제안 직무 · 등급 (인력 표의 부가정보 — 옅은 바탕으로 구분) · 견적 줄 확인 · 기준정보 작은 탭(프로젝트 전용 표시) */
 table.grid td.prop, table.grid th.prop { background: var(--sub); }
@@ -1505,18 +1534,21 @@ table.grid tr.labor-amt-row.row-selected > td {
 }
 
 /* ---------- 인쇄 전용 스타일 (다크모드 인쇄 보호 · 표 잘림 방지) ---------- */
+@page { size: A4 landscape; margin: 10mm; }
 @media print {
-  :root, :root[data-theme="dark"] {
+  :root {
     color-scheme: light;
     --bg: #FFFFFF; --card: #FFFFFF; --sub: #F6F6F8; --chip: #F0F1F4;
     --line: #CBD2DB; --line-strong: #9CA0AB;
     --text: #111318; --text-sub: #363A45; --muted: #525866;
     --primary: #1F5185; --primary-tint: #E6EFF9; --on-primary: #FFFFFF;
-    --ok: #1E6B52; --ok-bg: #E4F2EC; --warn: #94601E; --warn-bg: #F7ECDC; --bad: #B83A3A; --bad-bg: #F9E6E6;
+    --ok: #1E6B52; --ok-bg: #E4F2EC; --warn: #8A5A1C; --warn-bg: #F7ECDC; --bad: #B83A3A; --bad-bg: #F9E6E6;
     --shadow: none; --card-shadow: none;
   }
   body { background: var(--bg); color: var(--text); -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-  .topbar, .tabs, .toasts, .overlay, .sim-sb, .sb-acts, .btn, tr.new-row { display: none; }
+  .topbar, .tabs, .toasts, .overlay, .sim-sb, .sb-acts, .btn, tr.new-row,
+  .kpi-toggle-btn, .fold-chip, .notice, .dp-btn, .no-print { display: none; }
+  .workspace { zoom: var(--print-zoom, 1); }   /* 넓은 표(달이 많을 때)를 한 쪽 너비에 — app.js 의 beforeprint 가 정함 */
   table:has(th.w-del) thead th.w-del, table:has(th.w-del) tbody > tr:not(.labor-amt-row) > td:first-child:not(:only-child) { display: none; }
   .workspace, .sticky-inner { max-width: none; margin: 0; padding: 0; }
   .sticky-head { position: static; box-shadow: none; border-bottom: 1px solid var(--line); }

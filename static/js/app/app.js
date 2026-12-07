@@ -307,6 +307,7 @@
     const nextMeta = THEMES.find(t => t.id !== curMeta.id) || THEMES[1];
     $("btnTheme").innerHTML = `${PC.icon(nextMeta.icon)}<span class="lbl">${nextMeta.label}</span>`;
     $("btnTheme").title = `테마 전환 (현재: ${curMeta.label} → 클릭 시 ${nextMeta.label})`;
+    $("btnTheme").setAttribute("aria-label", `테마 전환: ${nextMeta.label}`);
     const fav = $("appFavicon");
     if (fav) fav.href = cur === "light" ? FAV_MONO : FAV_COLOR;
   };
@@ -318,6 +319,7 @@
     b.setAttribute("aria-pressed", on ? "true" : "false");
     b.innerHTML = `${PC.icon("wide")}<span class="lbl">${on ? "기본 폭" : "넓게 보기"}</span>`;
     b.title = on ? "기본 화면 폭(1560px)으로 돌아가기" : "화면 전체 폭으로 넓게 보기";
+    b.setAttribute("aria-label", on ? "기본 폭" : "넓게 보기");
   };
   function notice(html) { const n = $("noticeBox"); n.hidden = !html; n.innerHTML = html || ""; }
 
@@ -1823,6 +1825,13 @@
     window.addEventListener("error", e => oops(e.message || e.error));
     window.addEventListener("unhandledrejection", e => oops((e.reason && e.reason.message) || e.reason));
     window.addEventListener("beforeunload", e => { if (isDirty()) { e.preventDefault(); e.returnValue = ""; } });
+    // 인쇄: 가장 넓은 표가 A4 가로(여백 10mm) 한 쪽에 들어오도록 줄임
+    window.addEventListener("beforeprint", () => {
+      const PAGE_W = 1040;
+      const widest = Math.max(PAGE_W, ...[...document.querySelectorAll(".workspace table")].map(t => t.scrollWidth));
+      document.documentElement.style.setProperty("--print-zoom", String(Math.round((PAGE_W / widest) * 1000) / 1000));
+    });
+    window.addEventListener("afterprint", () => document.documentElement.style.removeProperty("--print-zoom"));
     if (PC.DatePicker) PC.DatePicker.init();
     render();
     renderFolder();

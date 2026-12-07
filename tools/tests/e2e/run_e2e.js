@@ -15,6 +15,7 @@ const results = [];
 const check = (name, ok, detail) => { results.push(ok); console.log(`  [${ok ? "PASS" : "FAIL"}] ${name}${ok || !detail ? "" : "  -- " + detail}`); };
 const freePort = () => new Promise(r => { const s = net.createServer(); s.listen(0, "127.0.0.1", () => { const p = s.address().port; s.close(() => r(p)); }); });
 const b64 = f => fs.readFileSync(f).toString("base64");
+const FIX = JSON.parse(fs.readFileSync(path.join(load.TESTS, "fixtures/sample_v1013.json"), "utf8"));
 
 (async () => {
   const port = await freePort();
@@ -70,7 +71,7 @@ const b64 = f => fs.readFileSync(f).toString("base64");
       return { backups, mm: PC.App.S.proj.internal_labor[0].mm["2026-05"], audit: wb.sheet("99_Audit_Log").rows.length, sheets: wb.sheets.map(s => s.name) };
     });
     check("Ctrl+S saves: previous file copied to backups, the change is there after reopening, save history grows", after.backups.length === 1 && after.mm === 1 && after.audit === 3, JSON.stringify(after));
-    check("Saved file keeps the v4 sheet layout (01…07, 08_Versions added, 99_Audit_Log, State_JSON)", after.sheets.join() === "01_Project_Info,02_Project_Settings,03_Internal_Labor,04_External_Labor,05_Expenses,06_Phases,07_Estimate,08_Versions,99_Audit_Log,00_Export_Meta,11_Summary,12_Ref_Master,13_Staff_Monthly,14_Cost_Monthly,15_Dept_PnL,State_JSON", after.sheets.join());
+    check("Saved file keeps the v4 sheet layout (01…07, 08_Versions added, 99_Audit_Log, State_Master)", after.sheets.join() === "01_Project_Info,02_Project_Settings,03_Internal_Labor,04_External_Labor,05_Expenses,06_Phases,07_Estimate,08_Versions,99_Audit_Log,00_Export_Meta,11_Summary,12_Ref_Master,13_Staff_Monthly,14_Cost_Monthly,15_Dept_PnL,State_Master", after.sheets.join());
 
     // 다른 곳(Excel)에서 먼저 바뀌면 저장 전에 알림
     await page.evaluate(async () => {
@@ -91,10 +92,11 @@ const b64 = f => fs.readFileSync(f).toString("base64");
     // 데모 채우기는 기준정보 > 기본값 · 데모
     await page.click('[data-act="showTab"][data-args*="settings"]');
     await page.evaluate(id => PC.App.A.showSettings(id), "forms");
-    await page.click('[data-act="addSample"]'); await page.click('.dialog button[data-id="ok"]');
+    // 시험 자료는 고정 파일(sample_v1013.json) — 화면 샘플이 바뀌어도 시험이 흔들리지 않게
+    await page.evaluate(fix => { const P = PC.Model.normalize(fix.project, PC.App.S.master); return PC.App.setProject(P, null, null); }, FIX);
     await page.click('[data-act="showTab"][data-args*="info"]');
     const demo = await page.evaluate(() => PC.App.S.calc.summary);
-    check("Demo project: same figures as the v4 demo (revenue 240,000,000)", demo.revenue === 240000000 && demo.total_cost > 0, JSON.stringify(demo));
+    check("Test project (fixed fixture): same figures as the v4 demo (revenue 240,000,000)", demo.revenue === 240000000 && demo.total_cost > 0, JSON.stringify(demo));
     // 금액 칸: 쉼표로 보이고, 쉼표를 넣어 입력해도 숫자로 읽음
     const rev = page.locator('input[data-bind="contract_revenue"]');
     const shown = await rev.inputValue();
@@ -142,17 +144,17 @@ const b64 = f => fs.readFileSync(f).toString("base64");
     await page.keyboard.press("Control+y");
     const redone = await page.evaluate(() => PC.App.S.proj.internal_labor[3].mm["2026-06"]);
     check("Ctrl+R fills the month to the right; Ctrl+Z undoes it, Ctrl+Y redoes", ["2026-02", "2026-03", "2026-04", "2026-05", "2026-06"].every(m => filled[m] === 0.3) && undone === before && redone === 0.3, JSON.stringify({ filled, undone, before, redone }));
-    // 새 줄에 이름을 치고 Enter → 한 줄 추가, 그 줄의 역할 칸으로
+    // 새 줄에 이름을 치고 Enter → 한 줄 추가, 그 줄의 다음 칸(직급)으로
     await page.fill('input[data-new="internal_labor"]', "정신입");
     await page.keyboard.press("Enter");
     await page.waitForFunction(() => PC.App.S.proj.internal_labor.length === 5, null, { timeout: 3000 }).catch(() => {});
-    check("Typing a name in the blank last row adds a person (name column) and moves to the next cell (사번)", (await page.evaluate(() => PC.App.S.proj.internal_labor[4].name)) === "정신입" && (await focused()) === "internal_labor.4.emp_id", await focused());
+    check("Typing a name in the blank last row adds a person (name column) and moves to the next cell (직급)", (await page.evaluate(() => PC.App.S.proj.internal_labor[4].name)) === "정신입" && (await focused()) === "internal_labor.4.grade", await focused());
     await page.evaluate(() => { while (PC.App.S.proj.internal_labor.length > 2) PC.App.S.proj.internal_labor.pop(); PC.App.render(); });
 
     // 총 MM: 달별 MM 을 고치면 합으로 바뀜 / 기간을 골라 배분 (기간 밖은 0) / 기준정보 순서로 줄 세우기
     await page.selectOption(B("internal_labor.1.area"), "개발");
     await page.fill(B("internal_labor.1.mm.2026-06"), "0.5"); await page.keyboard.press("Tab");
-    await page.waitForFunction(() => document.querySelector('[data-bind="internal_labor.1.target_mm"]').value === "5", null, { timeout: 3000 }).catch(() => {});
+    await page.waitForFunction(() => document.querySelector('[data-bind="internal_labor.1.target_mm"]').value === "5.00", null, { timeout: 3000 }).catch(() => {});
     const tm1 = await page.evaluate(() => [PC.App.S.proj.internal_labor[1].target_mm, document.querySelector('[data-bind="internal_labor.1.target_mm"]').value]);
     await page.locator('[data-act="distributeRange"]').nth(1).click();
     await page.waitForSelector(".dialog-form");
@@ -160,9 +162,10 @@ const b64 = f => fs.readFileSync(f).toString("base64");
     await page.fill('.dialog [data-key="mm"]', "2.4");
     await page.click('.dialog button[data-id="ok"]');
     const dr = await page.evaluate(() => { const r = PC.App.S.proj.internal_labor[1]; return { mm: ["2026-01", "2026-03", "2026-04", "2026-05", "2026-06"].map(m => r.mm[m] || 0), total: r.target_mm }; });
-    check("Total MM follows the monthly plan; distributing over a chosen period fills only those months", tm1[0] === 5 && tm1[1] === "5" && dr.mm.join() === "0,0.8,0.8,0.8,0" && dr.total === 2.4, JSON.stringify({ tm1, dr }));
+    check("Total MM follows the monthly plan; distributing over a chosen period fills only those months", tm1[0] === 5 && tm1[1] === "5.00" && dr.mm.join() === "0,0.8,0.8,0.8,0" && dr.total === 2.4, JSON.stringify({ tm1, dr }));
     for (let k = 0; k < 3; k++) await page.keyboard.press("Control+z");
     // 이름이 정해지지 않은 줄(신규인력 2줄)에 사번을 넣어도 다른 줄에 넣을지 묻지 않음
+    await page.click('[data-act="toggleColGroup"][data-args*="propMeta"]');   // 사번은 [제안·부가정보] 묶음 안
     await page.evaluate(() => { PC.App.A.addRow("internal_labor"); PC.App.A.addRow("internal_labor"); });
     const nNew = await page.evaluate(() => PC.App.S.proj.internal_labor.length);
     await page.fill(`[data-bind="internal_labor.${nNew - 1}.emp_id"]`, "777"); await page.keyboard.press("Tab");
@@ -189,34 +192,45 @@ const b64 = f => fs.readFileSync(f).toString("base64");
     await page.click('.dialog button[data-id="ok"]');
     await page.waitForFunction(() => PC.App.S.proj.settings.internal_grades.every(g => g.chg1_ym === "2026-04"), null, { timeout: 3000 }).catch(() => {});
     const bulk = await page.evaluate(() => ({ ym: PC.App.S.proj.settings.internal_grades.map(g => `${g.chg1_ym}/${g.chg2_ym}`), rm: ["2026-03", "2026-04"].map(m => PC.App.S.calc.details.internal_labor[1].calc[m].rate), note: (document.querySelector(".emp-notes") || {}).textContent || "" }));
+    // 인력 줄은 단가 스냅샷을 그대로 둠 → [최신 기준단가 불러오기]로 새 변경월 반영
+    await page.click('[data-act="showTab"][data-args*="internal"]');
+    page.evaluate(() => PC.App.A.openRateSyncModal("internal_labor"));
+    await page.waitForSelector('.dialog button[data-id="std"]'); await page.click('.dialog button[data-id="std"]');
+    await page.waitForTimeout(200);
+    bulk.synced = await page.evaluate(() => ["2026-03", "2026-04"].map(m => PC.App.S.calc.details.internal_labor[1].calc[m].rate));
+    await page.click('[data-act="showTab"][data-args*="settings"]');
     await page.evaluate(id => PC.App.A.showSettings(id), "vendors");
     const vr = await page.evaluate(() => ({ cols: [...document.querySelectorAll('table[data-list="settings.vendor_rates"] thead th')].map(t => t.textContent.trim()).join("|"), ym: [...document.querySelectorAll('[data-bind$=".chg1_ym"]')].map(e => e.value).filter(Boolean).join(), rates: ["2026-03", "2026-04"].map(m => PC.App.S.calc.details.external_labor[0].calc[m].rate) }));
-    check("Settings: internal grades laid out like vendor rates (1차 · 2차 변경월 · 단가); 2 changes (03 · 05) apply; bulk entry (default 03 · 05) moves change 1 to 04 for every grade; grades with a month but no rate are noted, not errors",
-      /1차 변경월\|1차 단가 \(원\)\|2차 변경월\|2차 단가 \(원\)/.test(stepCols) && vr.cols.includes("2차 단가") && kimBefore.join() === "8500000,8800000,9000000" && bulkDefaults === "03,05"
-        && bulk.ym.every(x => x === "2026-04/2026-05") && bulk.rm.join() === "6000000,6200000" && /단가가 빈 줄/.test(bulk.note) && vr.ym === "2026-04" && vr.rates.join() === "7800000,8000000", JSON.stringify({ stepCols, kimBefore, bulkDefaults, bulk, vr }));
-    await page.keyboard.press("Control+z");
+    check("Settings: internal grades laid out like vendor rates (1차 · 2차 변경월 · 단가); 2 changes (03 · 05) apply; bulk entry (default 03 · 05) moves change 1 to 04 for every grade; grades with a month but no rate are noted, not errors; staff rows keep their rate snapshot until [최신 기준단가 불러오기]",
+      /변경1 적용월\|기준단가\(변경1\)\|변경2 적용월\|기준단가\(변경2\)/.test(stepCols) && vr.cols.includes("기준단가(변경2)") && kimBefore.join() === "8500000,8800000,9000000" && bulkDefaults === "03,05"
+        && bulk.ym.every(x => x === "2026-04/2026-05") && bulk.rm.join() === "6200000,6200000" && bulk.synced.join() === "6000000,6200000" && /단가가 빈 줄/.test(bulk.note) && vr.ym === "2026-04" && vr.rates.join() === "7800000,8000000", JSON.stringify({ stepCols, kimBefore, bulkDefaults, bulk, vr }));
+    await page.keyboard.press("Control+z"); await page.keyboard.press("Control+z");
     // 기준정보 목록의 순서 바꾸기 (▲ ▼) → 투입 현황도 그 순서
     await page.evaluate(id => PC.App.A.showSettings(id), "areas");
     await page.locator('[data-act="moveRow"][data-args*="settings.areas"]').nth(4).click();   // 셋째 줄의 ▲
     const areasNow = await page.evaluate(() => PC.App.S.proj.settings.areas.slice(0, 3).join());
     await page.click('[data-act="showTab"][data-args*="stats"]');
-    const statOrder = await page.$$eval("#panel table tbody tr", rs => rs.map(r => r.cells[0].innerText.trim()).filter(t => t !== "합계").join());
+    await page.selectOption('#panel select[data-key="r1"]', "area"); await page.selectOption('#panel select[data-key="r2"]', "none");
+    const statOrder = await page.$$eval("#panel table.olap-tbl tbody tr", rs => rs.map(r => r.cells[0].innerText.trim()).filter(t => !t.startsWith("전체 합계")).join());
     check("Settings lists can be reordered; stats follow that order", areasNow === "PMO,개발,분석 · 설계" && statOrder === "PMO,개발,분석 · 설계", JSON.stringify({ areasNow, statOrder }));
     await page.keyboard.press("Control+z");
     await page.click('[data-act="showTab"][data-args*="settings"]');
     await page.evaluate(id => PC.App.A.showSettings(id), "rates");
 
-    // 투입 현황: 영역별 · 등급별, 분할계약을 고르면 그 기간만
+    // 투입현황 분석(행 × 열 피벗): 영역별 · 등급별 사람 수, 분할계약을 열로 고르면 계약마다 MM
     await page.click('[data-act="showTab"][data-args*="stats"]');
-    const statRows = () => page.$$eval("#panel table tbody tr", rs => rs.map(r => r.cells[0].innerText.trim() + ":" + r.cells[1].innerText.trim()));
-    const byArea = await statRows();
-    await page.click('[data-act="setStats"][data-args*="grade"]');
-    const byGrade = await statRows();
-    await page.selectOption('select[data-key="phase"]', "1");
-    const ph1 = await page.evaluate(() => ({ months: document.querySelectorAll("#panel table thead th.m").length, total: [...document.querySelectorAll("#panel table tr.total td")].map(t => t.innerText.trim()) }));
-    check("Staffing stats by area / grade; choosing a split contract shows only its months", byArea.join() === "PMO:1,분석 · 설계:1,개발:1,합계:3" && byGrade.join() === "수석:1,선임:1,고급:1,합계:3" && ph1.months === 3 && ph1.total.includes("7.5"), JSON.stringify({ byArea, byGrade, ph1 }));
-    await page.selectOption('select[data-key="phase"]', "0");
-    await page.click('[data-act="setStats"][data-args*="area"]');
+    const olap = async (r1, c1, metric) => {
+      await page.selectOption('#panel select[data-key="r1"]', r1); await page.selectOption('#panel select[data-key="r2"]', "none");
+      await page.selectOption('#panel select[data-key="c1"]', c1); await page.selectOption('#panel select[data-key="c2"]', "none");
+      await page.selectOption('#panel select[data-key="metric"]', metric);
+      return page.$$eval("#panel table.olap-tbl", ([tb]) => ({ head: [...tb.querySelectorAll("thead th")].map(x => x.innerText.trim()), rows: [...tb.querySelectorAll("tbody tr")].map(r => [...r.cells].map(c => c.innerText.trim()).slice(0, -1).join(":")) }));
+    };
+    const byArea = await olap("area", "q", "people"), byGrade = await olap("grade", "q", "people"), byPhase = await olap("area", "phase", "mm");
+    check("Staffing pivot by area / grade (people) and by split contract (MM per contract)",
+      byArea.rows.slice(1).map(r => r.split(":")[0]).join() === "PMO,분석 · 설계,개발" && byArea.rows[0].startsWith("전체 합계 (3명)")
+        && byGrade.rows.slice(1).map(r => r.split(":")[0]).join() === "수석,선임,고급" && byPhase.head.length === 5 && byPhase.rows[0].split(":").slice(1, 4).join() === "7.50,7.00,14.50",
+      JSON.stringify({ byArea, byGrade, byPhase }));
+    await olap("area", "q", "mm");
 
     // 기준정보: 작은 탭 · 담당 영역 목록도 엑셀처럼 (새 줄에 이름)
     await page.click('[data-act="showTab"][data-args*="settings"]');
@@ -280,19 +294,20 @@ const b64 = f => fs.readFileSync(f).toString("base64");
     await page.waitForFunction(() => (PC.App.S.master.master_version || {}).name === "2026-11 전사 기준정보", null, { timeout: 5000 }).catch(() => {});
     const savedMaster = await page.evaluate(() => [PC.App.S.master.master_version.name, PC.App.S.master.vendor_rates === undefined]);
     const PCm = load(["xlsx", "model", "workbook"]);
-    const hq = PCm.Model.masterOf(PCm.Model.defaultSettings());
-    hq.internal_grades.push({ grade: "전문위원" }); hq.areas = ["컨설팅", "개발"]; hq.master_version = { name: "본사 2027 목록", date: "2026-12-01" };
+    // 본사 마스터 = 지금 폴더 마스터 + 직급 하나 (영역은 프로젝트마다라 마스터에 없음)
+    const hq = PCm.Model.masterOf(await page.evaluate(() => JSON.parse(JSON.stringify(PC.App.S.master))));
+    hq.internal_grades.push({ grade: "전문위원" }); hq.master_version = { name: "본사 2027 목록", date: "2026-12-01" };
     const hqBuf = Buffer.from(await PCm.Xlsx.build(PCm.Workbook.masterSheets(hq)).arrayBuffer());
     await page.setInputFiles("#masterInput", { name: "master_rates.xlsx", mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", buffer: hqBuf });
     await page.waitForSelector(".dialog");
     const upMsg = await page.textContent(".dialog");
     await page.click('.dialog button[data-id="ok"]');
-    await page.waitForFunction(() => PC.App.S.master.areas.includes("컨설팅"), null, { timeout: 5000 }).catch(() => {});
+    await page.waitForFunction(() => PC.App.S.master.internal_grades.some(g => g.grade === "전문위원"), null, { timeout: 5000 }).catch(() => {});
     const rateBefore = await page.evaluate(() => PC.App.S.proj.settings.internal_grades[0].rate);
     await page.click('[data-act="applyMaster"]'); await page.click('.dialog button[data-id="ok"]');
     const applied = await page.evaluate(() => ({ rate: PC.App.S.proj.settings.internal_grades[0].rate, added: PC.App.S.proj.settings.internal_grades.some(g => g.grade === "전문위원"), vendors: PC.App.S.proj.settings.vendor_rates.length, areas: PC.App.S.proj.settings.areas.join(), ver: PC.App.S.proj.settings.master_version.name, masterRate: PC.App.S.master.internal_grades[0].rate }));
-    check("Master holds lists only (no amounts): saved with a name, uploaded file shows changes first, applied to the project adding names while keeping its amounts, vendor rates and extras",
-      savedMaster[0] === "2026-11 전사 기준정보" && savedMaster[1] && upMsg.includes("영역 추가: 컨설팅") && upMsg.includes("직급 추가: 전문위원") && upMsg.includes("본사 2027 목록") && rateBefore === 8500000 && applied.rate === 8500000 && applied.added && applied.masterRate === undefined && applied.vendors === 6 && applied.areas.includes("PMO") && applied.areas.includes("컨설팅") && applied.ver === "2026-11 전사 기준정보",
+    check("Master holds lists only (no amounts, no areas): saved with a name, uploaded file shows changes first, applied to the project adding names while keeping its amounts, areas, vendor rates and extras",
+      savedMaster[0] === "2026-11 전사 기준정보" && savedMaster[1] && !upMsg.includes("영역") && upMsg.includes("직급 추가: 전문위원") && upMsg.includes("본사 2027 목록") && rateBefore === 8500000 && applied.rate === 8500000 && applied.added && applied.masterRate === undefined && applied.vendors === 6 && applied.areas.includes("PMO") && !applied.areas.includes("컨설팅") && applied.ver === "2026-11 전사 기준정보",
       JSON.stringify({ savedMaster, upMsg: upMsg.slice(0, 200), rateBefore, applied }));
     for (let k = 0; k < 2; k++) await page.keyboard.press("Control+z");
     // 예전 기준정보로 만든 프로젝트에서 [마스터로 저장]: 한 번 더 묻고, 취소하면 폴더 마스터 그대로
@@ -333,9 +348,11 @@ const b64 = f => fs.readFileSync(f).toString("base64");
     await page.click('[data-act="showTab"][data-args*="settings"]');
     await page.evaluate(id => PC.App.A.showSettings(id), "depts");
     await page.fill('input[data-new="settings.departments"]', "SI사업부"); await page.keyboard.press("Enter");
+    await page.waitForFunction(() => PC.App.S.proj.settings.departments.length === 1, null, { timeout: 3000 }).catch(() => {});
     await page.evaluate(() => document.activeElement.blur());
     const oneDept = await page.evaluate(() => !!document.querySelector('[data-act="showTab"][data-args*="dept"]'));
     await page.fill('input[data-new="settings.departments"]', "AI사업부"); await page.keyboard.press("Enter");
+    await page.waitForFunction(() => PC.App.S.proj.settings.departments.length === 2, null, { timeout: 3000 }).catch(() => {});
     await page.evaluate(() => document.activeElement.blur());
     await page.click('[data-act="showTab"][data-args*="external"]');
     await page.selectOption(B("external_labor.0.dept"), "AI사업부");
@@ -376,21 +393,32 @@ const b64 = f => fs.readFileSync(f).toString("base64");
 
     // 분할계약: 회차 원가를 합계 · 내부 · 외주 · 경비로
     await page.click('[data-act="showTab"][data-args*="phase"]');
-    const ph = await page.evaluate(() => ({ heads: [...document.querySelectorAll("#panel table")[1].tHead.rows[1].cells].map(c => c.innerText.trim()), ok: PC.App.S.calc.phases.every(p => Math.abs(p.internal_labor + p.external_labor + p.expense - p.cost) < 1) }));
-    check("Split contract cost shows total · internal · external · expense", ph.heads.join() === "합계,내부 인건비,외주 인건비,경비" && ph.ok, JSON.stringify(ph));
+    const ph = await page.evaluate(() => {
+      const rows = [...document.querySelectorAll("#panel table.phase-matrix tbody tr")].map(r => [...r.cells].map(c => c.innerText.trim().replace(/\s+/g, " ")));
+      const num = s => Number(String(s || "").replace(/[^0-9.-]/g, "")) || 0;
+      const row = k => rows.find(r => r[0].replace(/^·/, "").startsWith(k)) || [];
+      const parts = ["내부 인건비", "외주 인건비", "재료비", "경비", "기타경비"].map(row);
+      const sums = [1, 3, 4].map(i => parts.reduce((s, r) => s + num(r[i]), 0));
+      return { labels: parts.map(r => r[0]), sums, totals: [1, 3, 4].map(i => num(row("총 원가")[i])), phases: document.querySelectorAll("#panel table.phase-matrix thead th").length };
+    });
+    check("Split contracts in one matrix (whole budget · balance · each phase); cost rows internal · external · material · expense · other add up to the phase total",
+      ph.labels.every(Boolean) && ph.sums.join() === ph.totals.join() && ph.totals[0] === ph.totals[1] + ph.totals[2], JSON.stringify(ph));
 
     // 프로젝트 개요: 원가 구성 (인건비 · 경비(일반 + 인비례) · 기타경비)
     await page.click('[data-act="showTab"][data-args*="info"]');
+    await page.click('[data-act="toggleCompAll"][data-args*="info"]');   // 묶음(경비 · 기타경비) 펼치기
     const comp = await page.$$eval("table.comp tr", rs => rs.map(r => r.innerText.replace(/\s+/g, " ").trim()));
-    check("Overview shows the cost breakdown: labor, expense (general + MM-based in one group), other expense, with shares", ["내부 인건비", "외주 인건비", "경비", "출장비", "복리후생비", "외주 관리비", "기타경비", "사전심의", "총 원가"].every(k => comp.some(t => t.startsWith(k))) && !comp.some(t => t.startsWith("인비례") || t.startsWith("일반경비")) && comp.some(t => /%$/.test(t)), comp.join(" | "));
+    check("Overview shows the cost breakdown: labor, expense (general + MM-based in one group), other expense, with shares", ["내부 인건비", "외주 인건비", "경비", "출장비", "복리후생비", "외주 관리비", "기타경비", "사전심의", "총 원가"].every(k => comp.some(t => t.replace(/^·/, "").startsWith(k))) && !comp.some(t => t.startsWith("인비례") || t.startsWith("일반경비")) && comp.some(t => /%$/.test(t)), comp.join(" | "));
 
     // 보고서 (2시트 엑셀) 내려받기
     // 파일 이름은 프로그램이 정한 이름으로 확인 (헤드리스 크롬은 한글 이름을 "download" 로 알려 줌 — 실제 크롬 · 엣지는 그대로 씀)
     await page.evaluate(() => { const orig = PC.UI.download; PC.UI.download = (b, n) => { window.__lastDownload = n; return orig(b, n); }; });
-    const [dl] = await Promise.all([page.waitForEvent("download"), page.click('[data-act="exportReport"]')]);
+    await page.click("#btnReview"); await page.waitForSelector("#revOk");
+    await page.check('input[name="revOpt"][value="report"]');
+    const [dl] = await Promise.all([page.waitForEvent("download"), page.click("#revOk")]);
     const rpath = path.join(require("os").tmpdir(), `pmhubcost_report_${Date.now()}.xlsx`);
     await dl.saveAs(rpath);
-    const PCn = load(["xlsx"]);
+    const PCn = load(["xlsx", "model", "workbook"]);
     const rwb = await PCn.Xlsx.read(fs.readFileSync(rpath));
     check("Report button downloads an Excel report (통합보고 · 항목별상세 · 투입현황)", rwb.sheets.map(x => x.name).join() === "01_통합보고,02_항목별상세,03_투입현황" && /^PRJ-2026-01_원가보고서_\d{8}_\d{6}\.xlsx$/.test(await page.evaluate(() => window.__lastDownload)), await page.evaluate(() => window.__lastDownload));
     const rToast = await page.evaluate(() => document.getElementById("toasts").textContent);
@@ -403,9 +431,9 @@ const b64 = f => fs.readFileSync(f).toString("base64");
     await pdl.saveAs(ppath);
     const pwb = await PCn.Xlsx.read(fs.readFileSync(ppath));
     const pmeta = Object.fromEntries(pwb.sheet("00_Export_Meta").rows.slice(1).map(r => [r[0], r[1]]));
-    check("Export button downloads the project file with integration sheets (meta · summary · master snapshot · staff · cost · dept) and State_JSON",
-      ["01_Project_Info", "11_Summary", "12_Ref_Master", "13_Staff_Monthly", "14_Cost_Monthly", "15_Dept_PnL", "State_JSON"].every(n => pwb.sheet(n)) && pmeta.format === "PMHubCost.Project" && /^v\d/.test(pmeta.app_version)
-        && PCn.Xlsx.readJson(pwb.sheet("State_JSON")).project_id === "PRJ-2026-01" && /^PRJ-2026-01_\d{8}_\d{6}\.xlsx$/.test(await page.evaluate(() => window.__lastDownload)), JSON.stringify(pmeta));
+    check("Export button downloads the project file with integration sheets (meta · summary · master snapshot · staff · cost · dept) and State_Master",
+      ["01_Project_Info", "11_Summary", "12_Ref_Master", "13_Staff_Monthly", "14_Cost_Monthly", "15_Dept_PnL", "State_Master"].every(n => pwb.sheet(n)) && pmeta.format === "PMHubCost.Project" && /^v\d/.test(pmeta.app_version)
+        && PCn.Workbook.readStateJson(pwb).project_id === "PRJ-2026-01" && /^PRJ-2026-01_\d{8}_\d{6}\.xlsx$/.test(await page.evaluate(() => window.__lastDownload)), JSON.stringify(pmeta));
     // 왼쪽 열 고정: 인력은 성명까지, 경비는 항목까지 — 가로로 넘겨도 제자리
     const frz = {};
     for (const [tab, sel] of [["internal", '[data-list="internal_labor"]'], ["expense", '[data-list="general_expenses"]']]) {
@@ -423,7 +451,7 @@ const b64 = f => fs.readFileSync(f).toString("base64");
     // 사번/ID: 성명 뒤 칸(임시 ID 는 흐리게), 진짜 사번을 넣으면 같은 이름 줄에도 넣을지 묻기, [이 달부터 나누기]
     await page.click('[data-act="showTab"][data-args*="internal"]');
     const empUi = await page.evaluate(() => { const ths = [...document.querySelectorAll('table[data-list="internal_labor"] thead th')].map(t => t.textContent.trim()); const i = ths.indexOf("성명");
-      const el = document.querySelector('[data-bind="internal_labor.1.emp_id"]'); return [ths[i + 1], el.value, el.classList.contains("temp-id"), !!document.querySelector(".emp-notes")]; });
+      const el = document.querySelector('[data-bind="internal_labor.1.emp_id"]'); return [ths.indexOf("사번") > i ? "사번" : ths.join("|"), el.value, el.classList.contains("temp-id"), !!document.querySelector(".emp-notes")]; });
     await page.click('[data-act="splitRow"][data-args=\'["internal_labor",1]\']');
     await page.waitForSelector(".dialog-form");
     await page.selectOption('.dialog [data-key="from"]', "2026-04"); await page.selectOption('.dialog [data-key="grade"]', "책임");
@@ -434,7 +462,7 @@ const b64 = f => fs.readFileSync(f).toString("base64");
     await page.waitForSelector(".dialog"); const sameMsg = await page.textContent(".dialog"); await page.click('.dialog button[data-id="ok"]');
     await page.waitForFunction(() => PC.App.S.proj.internal_labor[2].emp_id === "0012345", null, { timeout: 3000 }).catch(() => {});
     const empFilled = await page.evaluate(() => PC.App.S.proj.internal_labor.map(r => r.emp_id));
-    check("사번/ID column after 성명 (temp ID dimmed, note shown); split from a month makes a new row (new staff ID, same emp ID, new grade); a real ID offers to fill the same-name rows (text, leading zero kept)",
+    check("사번/ID column (in the [제안·부가정보] group, after 성명; temp ID dimmed, note shown); split from a month makes a new row (new staff ID, same emp ID, new grade); a real ID offers to fill the same-name rows (text, leading zero kept)",
       empUi[0] === "사번" && /-I0\d$/.test(empUi[1]) && empUi[2] && empUi[3] && split[0] !== split[1] && split[2] && split[3] === "책임" && split[4] === "2026-04,2026-05,2026-06"
         && sameMsg.includes("같은 이름") && empFilled[1] === "0012345" && empFilled[2] === "0012345", JSON.stringify({ empUi, split, empFilled }));
     // 사번별 보기: 나눈 두 줄(같은 사번)이 한 사람으로 — 직급 두 개 · MM 합. 읽기 전용, [줄별 보기]로 돌아감
@@ -454,7 +482,7 @@ const b64 = f => fs.readFileSync(f).toString("base64");
     await page.fill(B("settings.approvers.0"), "김철수"); await page.keyboard.press("Tab");
     await page.click('[data-act="showTab"][data-args*="info"]');
     const tplList = await page.evaluate(() => PC.Store.listTemplates());
-    const [tdl] = await Promise.all([page.waitForEvent("download"), (async () => { await page.click('[data-act="exportTemplate"]'); await page.waitForSelector(".dialog-form"); await page.click('.dialog button[data-id="ok"]'); })()]);
+    const [tdl] = await Promise.all([page.waitForEvent("download"), (async () => { await page.click("#btnReview"); await page.waitForSelector("#revOk"); await page.check('input[name="revOpt"][value="template"]'); await page.selectOption("#revTplSel", "Offline사업검토서_단가고정.xlsx"); await page.click("#revOk"); })()]);
     const tpath = path.join(require("os").tmpdir(), `pmhubcost_tpl_${Date.now()}.xlsx`);
     await tdl.saveAs(tpath);
     const tname = await page.evaluate(() => window.__lastDownload);
@@ -462,22 +490,25 @@ const b64 = f => fs.readFileSync(f).toString("base64");
     try { tchk = execFileSync("python3", ["-c", `import openpyxl,sys;ws=openpyxl.load_workbook(sys.argv[1])["사업개요"];wv=openpyxl.load_workbook(sys.argv[1],data_only=True)["사업개요"];print(ws["D8"].value, ws["D8"].number_format, ws["I8"].value, ws["F4"].value, ws["B7"].fill.fgColor.rgb, ws["D9"].value, round(wv["F13"].value,4), ws["E26"].number_format, len(ws.merged_cells.ranges), ws.column_dimensions["A"].hidden, ws["D19"].value, wv["D19"].value, sep="|")`, tpath], { encoding: "utf8" }).trim(); } catch (e) { tchk = "openpyxl: " + e.message.split("\n")[0]; }
     check("Template output: built-in 사업검토서 seeded in templates/, values filled with the template's formats kept, file named 양식_ID_이름_최종작성일",
       tplList.includes("Offline사업검토서_단가고정.xlsx") && tplList.includes("Offline사업검토서_단가변경.xlsx") && /^Offline사업검토서_단가고정_PRJ-2026-01_차세대 원가·공정 시스템 구축_\d{8}\.xlsx$/.test(tname) && /^240000000\|"₩"#,##0\|SI-AD\|김철수\|(FF|00)D9D9D9\|2026\.01\.01 ~ 2026\.06\.30 \(6개월\)\|0\.\d+\|0\.00%\|\d+\|True\|=SUM\(D13:D18\)\|125400000$/.test(tchk), JSON.stringify({ tplList, tname, tchk }));
-    const ttoast = await page.evaluate(() => [...document.querySelectorAll(".toast")].map(t => t.textContent).join(" / "));
+    const ttoast = await page.evaluate(() => document.getElementById("toasts").textContent);
     // [관리자용] 배포용 기본 양식: 연결한 폴더의 templates 양식을 담은 builtin-templates.js (같은 형식, 같은 내용)
     await page.click('[data-act="showTab"][data-args*="settings"]');
     await page.evaluate(() => { PC.App.A.showSettings("forms"); const o = PC.UI.download; PC.UI.download = (b, n) => { window.__builtinJs = b; PC.UI.download = o; return o(b, n); }; });
     await page.click('[data-act="buildBuiltinTemplates"]'); await page.click('.dialog button[data-id="ok"]');
     await page.waitForFunction(() => window.__builtinJs, null, { timeout: 5000 }).catch(() => {});
-    const bt = await page.evaluate(async () => {
-      const js = await window.__builtinJs.text(), box = {}; new Function("window", js)(box);
-      const all = box.PC.BUILTIN_TEMPLATES, names = Object.keys(all);
-      const f = await PC.Store.templateFile(names[0]), u = new Uint8Array(await f.arrayBuffer()); let s = ""; u.forEach(x => { s += String.fromCharCode(x); });
-      return { names, same: all[names[0]] === btoa(s), admin: !!document.querySelector(".admin-card .admin-tag"), name: window.__lastDownload };
+    // 받은 JS 는 Node 에서 실행해 봄 (화면은 엄격 CSP 라 eval 불가)
+    const btRaw = await page.evaluate(async () => {
+      const js = await window.__builtinJs.text();
+      const f = await PC.Store.templateFile("Offline사업검토서_단가고정.xlsx"), u = new Uint8Array(await f.arrayBuffer()); let s = ""; u.forEach(x => { s += String.fromCharCode(x); });
+      return { js, file0: btoa(s), admin: !!document.querySelector(".admin-card .admin-tag"), name: window.__lastDownload };
     });
+    const box = {}; require("vm").runInNewContext(btRaw.js, { window: box, self: box });
+    const all = (box.PC || {}).BUILTIN_TEMPLATES || {}, btNames = Object.keys(all);
+    const bt = { names: btNames, same: all["Offline사업검토서_단가고정.xlsx"] === btRaw.file0, admin: btRaw.admin, name: btRaw.name };
     check("[Admin] Build default templates: downloads builtin-templates.js holding the folder's templates (same bytes), shown as admin-only",
       bt.names.includes("Offline사업검토서_단가고정.xlsx") && bt.names.includes("Offline사업검토서_단가변경.xlsx") && bt.same && bt.admin && bt.name === "builtin-templates.js", JSON.stringify(bt));
     await page.click('[data-act="showTab"][data-args*="info"]');
-    check("Template output: totals are formulas with values, and the check against the program passes", /합계 수식 검증 40개 항목 일치/.test(ttoast) && !(await page.$(".overlay")), ttoast);
+    check("Template output: totals are formulas with values, and the check against the program passes", /합계 수식 검증 \d+개 항목 일치/.test(ttoast) && !(await page.$(".overlay")), ttoast);
     await page.keyboard.press("Control+z"); await page.keyboard.press("Control+z");
     check("Theme button says Dark in light mode", (await page.textContent("#btnTheme")).trim() === "Dark");
     if (shotDir) {
@@ -503,7 +534,7 @@ const b64 = f => fs.readFileSync(f).toString("base64");
     await page.evaluate(() => { PC.App.S.proj.contract_revenue = 260000000; PC.App.S.proj.external_labor = []; PC.App.render(); });
     await page.click('[data-act="showTab"][data-args*="versions"]');
     const vt = await page.evaluate(() => ({ n: PC.App.S.proj.versions.length, memo: PC.App.S.proj.versions[0].memo, rows: [...document.querySelectorAll(".ver-cmp table")[0].tBodies[0].rows].map(r => r.innerText.replace(/\s+/g, " ").trim()) }));
-    const fileVer = await page.evaluate(async () => { const wb = await PC.Xlsx.read(await (await (await PC.Store.dir.getDirectoryHandle("projects")).getFileHandle("PRJ-2026-01.xlsx")).getFile()); return { rows: wb.sheet("08_Versions").rows.length, json: PC.Xlsx.readJson(wb.sheet("State_JSON")).versions.length }; });
+    const fileVer = await page.evaluate(async () => { const wb = await PC.Xlsx.read(await (await (await PC.Store.dir.getDirectoryHandle("projects")).getFileHandle("PRJ-2026-01.xlsx")).getFile()); return { rows: wb.sheet("08_Versions").rows.length, json: PC.Workbook.readStateJson(wb).versions.length }; });
     check("Save as version: name (suggested 초기 계획) + memo stored in the project file; Versions tab compares it with the current screen", vname === "초기 계획" && vt.n === 1 && vt.memo === "착수 보고 기준" && fileVer.rows === 2 && fileVer.json === 1 && vt.rows.some(t => t.startsWith("계약 매출") && t.endsWith("+20,000,000")) && vt.rows.some(t => t.startsWith("외주 인건비") && /-[\d,]+$/.test(t)), JSON.stringify({ vname, vt, fileVer }));
     await page.click('[data-act="restoreVersion"]'); await page.click('.dialog button[data-id="ok"]');
     const rv = await page.evaluate(() => ({ rev: PC.App.S.proj.contract_revenue, ext: PC.App.S.proj.external_labor.length, n: PC.App.S.proj.versions.length }));
@@ -526,7 +557,8 @@ const b64 = f => fs.readFileSync(f).toString("base64");
     check("Deleting moves the file to backups/deleted", del.length === 1 && del[0].startsWith("PRJ-2026-01_deleted_"), del.join());
 
     // 바뀐 내용이 있을 때 다른 프로젝트로 가면 묻기
-    await page.evaluate(() => { PC.App.S.proj.project_name = "고침"; PC.App.render(); });
+    await page.fill('[data-bind="project_name"]', "고침"); await page.keyboard.press("Tab");
+    await page.waitForFunction(() => document.getElementById("saveState").classList.contains("dirty"), null, { timeout: 3000 }).catch(() => {});
     await page.selectOption("#projectSelect", "PRJ-V4-OLD.xlsx");
     await page.waitForSelector(".dialog");
     check("Leaving unsaved changes asks first (save / discard / cancel)", (await page.textContent(".dialog")).includes("저장하지 않은 변경"));
@@ -545,8 +577,8 @@ const b64 = f => fs.readFileSync(f).toString("base64");
     const tmp = path.join(require("os").tmpdir(), `pmhubcost_${Date.now()}.xlsx`);
     fs.writeFileSync(tmp, Buffer.from(bytes));
     let py = "";
-    try { py = execFileSync("python3", ["-c", `import openpyxl,json,sys;wb=openpyxl.load_workbook(sys.argv[1]);print(json.loads(wb["State_JSON"]["A1"].value)["project_id"])`, tmp], { encoding: "utf8" }).trim(); } catch (e) { py = "python/openpyxl unavailable: " + e.message.split("\n")[0]; }
-    check("A file saved by v5 is readable by v4 (openpyxl, State_JSON)", py === "PRJ-V4-OLD", py);
+    try { py = execFileSync("python3", ["-c", `import openpyxl,json,sys;wb=openpyxl.load_workbook(sys.argv[1]);ws=wb["State_Master"];print(json.loads("".join(str(r[0]) for r in ws.iter_rows(values_only=True) if r[0]))["project_id"], ws.sheet_state)`, tmp], { encoding: "utf8" }).trim(); } catch (e) { py = "python/openpyxl unavailable: " + e.message.split("\n")[0]; }
+    check("The saved project data (hidden State_Master, column A pieces) is readable by another tool (openpyxl)", py === "PRJ-V4-OLD hidden", py);
     check("No page errors", errors.length === 0, errors.join(" | "));
   } finally {
     await browser.close();

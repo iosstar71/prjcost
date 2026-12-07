@@ -7,7 +7,7 @@
   --bg: #EFEFF1; --card: #FFFFFF; --sub: #F6F6F8; --line: #DCDDE2; --line-strong: #9CA0AB;
   --text: #111318; --text-sub: #363A45; --muted: #646975;
   --primary: #1F5185; --primary-hover: #173E68; --primary-tint: #E6EFF9; --on-primary: #FFFFFF; --active-badge-bg: rgba(255, 255, 255, 0.22); --heat-rgb: 31, 81, 133;
-  --ok: #1E6B52; --ok-bg: #E4F2EC; --warn: #94601E; --warn-bg: #F7ECDC; --bad: #B83A3A; --bad-bg: #F9E6E6;
+  --ok: #1E6B52; --ok-bg: #E4F2EC; --warn: #8A5A1C; --warn-bg: #F7ECDC; --bad: #B83A3A; --bad-bg: #F9E6E6;
   --chip: #EAEBED; --focus: rgba(31, 81, 133, 0.34);
   --base-col: #F3F4F6; --base-col-head: #E8EAEE; --sim-col: #EFF4FA; --sim-col-head: #DCE7F5;
   --c1: #1F5185; --c2: #4E79A7; --c3: #94601E; --c5: #8E95A2;   /* 원가 구성 막대 */
@@ -26,12 +26,13 @@
   --btn-primary-bg: linear-gradient(180deg, #255D96 0%, #1B4878 100%); --btn-primary-border: #173E68;
   --btn-primary-hover: linear-gradient(180deg, #1F5185 0%, #153960 100%);
   --btn-primary-shadow: 0 1px 3px rgba(23, 62, 104, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.18);
-  --inp-border: #9CA0AB; --nav-bg: #FFFFFF; --tab-hover-bg: #F4F5F7; --tab-active-bg: color-mix(in srgb, var(--primary) 6%, transparent);
+  --inp-border: #858A95; --nav-bg: #FFFFFF; --tab-hover-bg: #F4F5F7; --tab-active-bg: color-mix(in srgb, var(--primary) 6%, transparent);
   --info-bg: #F3F4F6;
   --fs-scale: 1; --fs-2xs: calc(10px * var(--fs-scale)); --fs-xs: calc(11px * var(--fs-scale)); --fs-sm: calc(12px * var(--fs-scale)); --fs-base: calc(13px * var(--fs-scale)); --fs: var(--fs-base); --fs-md: var(--fs-base); --fs-lg: calc(16px * var(--fs-scale)); --fs-xl: calc(18px * var(--fs-scale));
   color-scheme: light;
 }
 
+@media screen {
 [data-theme="dark"] {
   /* Dark — 4단 명도 계층(#0E1116 → #161A22 → #1F2530 → #252C38) · 2단 표/버튼 선 · 차분한 선명 블루(#5899D6) */
   --bg: #0E1116; --card: #161A22; --sub: #1F2530; --line: #2F3644; --line-strong: #475266;
@@ -54,7 +55,7 @@
   --btn-primary-bg: linear-gradient(180deg, #64A5E0 0%, #4E8EC9 100%); --btn-primary-border: #4481BA;
   --btn-primary-hover: linear-gradient(180deg, #74B1E8 0%, #5899D6 100%);
   --btn-primary-shadow: 0 1px 3px rgba(0, 0, 0, 0.40), inset 0 1px 0 rgba(255, 255, 255, 0.22);
-  --inp-border: #475266; --nav-bg: #161A22; --tab-hover-bg: #1F2530; --tab-active-bg: color-mix(in srgb, var(--primary) 12%, transparent);
+  --inp-border: #66738A; --nav-bg: #161A22; --tab-hover-bg: #1F2530; --tab-active-bg: color-mix(in srgb, var(--primary) 12%, transparent);
   --info-bg: #1C2330;
   color-scheme: dark;
 }
@@ -62,4 +63,5 @@
 :root[data-theme="dark"] .btn.ghost-danger:hover { background: var(--bad-bg); }
 :root[data-theme="dark"] .kpi-val { color: var(--text); }
 :root[data-theme="dark"] table.est-3col th.col-sim, :root[data-theme="dark"] table.est-3col td.col-sim { background: var(--sim-col); }
+}  /* 인쇄는 늘 Light 색 — 다크 토큰은 화면에서만 */
 }
