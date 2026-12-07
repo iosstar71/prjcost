@@ -228,5 +228,67 @@
       });
     });
   });
+  // 열 너비: 머리글 칸 오른쪽 경계를 끌어 넓히거나 좁힘, 두 번 누르면 기본(내용에 맞춤)으로
+  //  너비는 이 브라우저에만 기억 (화면 설정 — 프로젝트 파일에는 넣지 않음). 표 열쇠 = 탭 + 표 이름, 열 열쇠 = 머리글 글자
+  const RZ_KEY = "prjcost.colWidths";
+  const rzLoad = () => { try { return JSON.parse(localStorage.getItem(RZ_KEY) || "{}") || {}; } catch (e) { return {}; } };
+  const rzSave = all => { try { localStorage.setItem(RZ_KEY, JSON.stringify(all)); } catch (e) {} };
+  const rzTableKey = (t, scope, i) => `${scope}:${t.dataset.list || [...t.classList].filter(c => c !== "grid" && c !== "rz").join(".") || "t"}:${i}`;
+  const rzColKey = (th, seen) => {
+    const base = (th.textContent || "").replace(/\s+/g, " ").trim().slice(0, 40) || "#";
+    seen[base] = (seen[base] || 0) + 1;
+    return seen[base] > 1 ? `${base}#${seen[base]}` : base;
+  };
+  Grid.resizable = (root, scope, onDone) => {
+    const all = rzLoad();
+    let applied = false;
+    (root || document).querySelectorAll("table").forEach((t, i) => {
+      if (!t.tHead) return;
+      const tk = rzTableKey(t, scope || "", i), saved = all[tk] || {}, seen = {};
+      t.classList.add("rz");
+      [...t.tHead.querySelectorAll("th")].forEach(th => {
+        if ((th.colSpan || 1) > 1 || th.querySelector(".col-rz")) return;
+        const ck = rzColKey(th, seen);
+        if (saved[ck]) { th.style.width = `${saved[ck]}px`; th.style.minWidth = `${saved[ck]}px`; th.classList.add("rz-set"); applied = true; }
+        const h = document.createElement("span");
+        h.className = "col-rz";
+        h.title = "끌어서 열 너비 조절 · 두 번 누르면 기본 너비";
+        h.setAttribute("aria-hidden", "true");
+        h.addEventListener("click", e => e.stopPropagation());
+        h.addEventListener("dblclick", e => {
+          e.preventDefault(); e.stopPropagation();
+          const cur = rzLoad();
+          if (cur[tk]) { delete cur[tk][ck]; if (!Object.keys(cur[tk]).length) delete cur[tk]; rzSave(cur); }
+          th.style.width = ""; th.style.minWidth = ""; th.classList.remove("rz-set");
+          if (onDone) onDone();
+        });
+        h.addEventListener("pointerdown", e => {
+          if (e.button !== 0) return;
+          e.preventDefault(); e.stopPropagation();
+          const x0 = e.clientX, w0 = th.getBoundingClientRect().width;
+          h.setPointerCapture(e.pointerId);
+          document.body.classList.add("col-resizing");
+          const move = ev => { const w = Math.max(32, Math.round(w0 + ev.clientX - x0)); th.style.width = `${w}px`; th.style.minWidth = `${w}px`; };
+          const up = () => {
+            h.removeEventListener("pointermove", move); h.removeEventListener("pointerup", up); h.removeEventListener("pointercancel", up);
+            document.body.classList.remove("col-resizing");
+            const w = Math.round(th.getBoundingClientRect().width);
+            if (Math.abs(w - w0) < 2) return;
+            const cur = rzLoad();
+            (cur[tk] || (cur[tk] = {}))[ck] = w;
+            rzSave(cur);
+            th.classList.add("rz-set");
+            if (onDone) onDone();
+          };
+          h.addEventListener("pointermove", move); h.addEventListener("pointerup", up); h.addEventListener("pointercancel", up);
+        });
+        if (getComputedStyle(th).position === "static") th.classList.add("rz-rel");
+        th.appendChild(h);
+      });
+    });
+    if (applied && onDone) onDone();   // 기억한 너비를 넣었으면 고정 열 위치를 다시 잼
+  };
+  Grid.resetWidths = () => { try { localStorage.removeItem(RZ_KEY); } catch (e) {} };
+
   PC.Grid = Grid;
 })(window);

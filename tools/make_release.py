@@ -60,10 +60,11 @@ TABLET_BOOT = """
 def _inline_css(css_path):
     css = css_path.read_text(encoding="utf-8")
 
-    def font(m):
+    def inline(m):
         f = (css_path.parent / m.group(1)).resolve()
-        return f'url("data:font/woff2;base64,{base64.b64encode(f.read_bytes()).decode()}")'
-    return re.sub(r'url\("([^"]+\.woff2)"\)', font, css)
+        mime = "font/woff2" if f.suffix == ".woff2" else "image/png"
+        return f'url("data:{mime};base64,{base64.b64encode(f.read_bytes()).decode()}")'
+    return re.sub(r'url\("([^"]+\.(?:woff2|png))"\)', inline, css)
 
 
 def make_tablet(out_dir, top):

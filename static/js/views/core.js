@@ -349,7 +349,7 @@
 
     const phHeadCols = visIdx.map(i => {
       const ph = phases[i];
-      return `<th class="phase-col-th"><div class="phase-th-top"><b>${i + 1}회차</b><button type="button" class="btn ghost-danger icon-only phase-del-btn" data-act="removePhase" data-args="${args(i)}" title="${i + 1}회차 삭제" aria-label="${i + 1}회차 삭제">${icon("trash")}</button></div>
+      return `<th class="phase-col-th"><div class="phase-th-top"><b>${i + 1}회차</b><button type="button" class="btn ghost-danger icon-only" data-act="removePhase" data-args="${args(i)}" title="${i + 1}회차 삭제" aria-label="${i + 1}회차 삭제">${icon("trash")}</button></div>
         <div class="phase-ym-stack">
           <div class="phase-ym-line"><span>시작</span>${inp(`phases.${i}.start_ym`, ph.start_ym, { type: "month", cls: "phase-ym-inp", label: `${i + 1}회차 시작월` })}</div>
           <div class="phase-ym-line"><span>종료</span>${inp(`phases.${i}.end_ym`, ph.end_ym, { type: "month", cls: "phase-ym-inp", label: `${i + 1}회차 종료월` })}</div>

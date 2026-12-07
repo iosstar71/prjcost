@@ -338,8 +338,7 @@
           const adjTitle = hasAdj
             ? `수기 보정 (${num(r.adj_amount) > 0 ? "+" : ""}${won(r.adj_amount)} · ${r.total_mm > 0 ? `마지막 투입월 ${r.last_active_ym || "-"}` : `투입 MM 0 · 마지막 월 ${r.last_active_ym || "-"}`} 반영) — 비우거나 투입원가와 같게 입력하면 자동 복원`
             : `최종원가 직접 입력${isFx ? ` (${r.currency} 기준)` : ""} — 비우면 투입원가 자동 적용`;
-          const dynStyle = inpVal.length > 15 ? ` style="min-width:${inpVal.length + 2}ch"` : "";
-          const inpHtml = `<input type="text" inputmode="decimal" class="final-cost-inp money${hasAdj ? " cost-adj" : ""}" data-ext-final="${i}" value="${esc(inpVal)}"${dynStyle} title="${esc(adjTitle)}" aria-label="${esc(r.name || "")} 최종원가">`;
+          const inpHtml = `<input type="text" inputmode="decimal" class="final-cost-inp money${hasAdj ? " cost-adj" : ""}" data-ext-final="${i}" value="${esc(inpVal)}" title="${esc(adjTitle)}" aria-label="${esc(r.name || "")} 최종원가">`;
           return `<td class="num final-cost-cell">${fxInpWrap(isFx, r.currency, inpHtml)}${isFx ? `<span class="cell-cost">${won(r.total_cost)}</span>` : ""}</td>`;
         }
       },

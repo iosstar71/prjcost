@@ -93,11 +93,7 @@ const has = c => { try { execFileSync("which", [c], { stdio: "ignore" }); return
     await page.evaluate(() => window.scrollTo(0, 0));
 
     // 2) 화면 구성
-    await mark([["#folderChip", "1", "tl"], ["#projectSelect", "2", "tl"], ['[data-act="newProject"]', "3", "tl"], [".file-btn", "4", "tl"], ['[data-act="exportProject"]', "5", "tl"], ["#btnUndo", "6", "tl"],
-      ["#projVerBadge", "7", "tl"], ['[data-act="exportTemplate"]', "8", "tl"], ['header [data-act="saveVersion"]', "9", "tl"], ['header [data-act="save"]', "10", "tl"], ["#btnManual", "11", "tl"],
-      [".kpis", "12", "tl"], ["#tabs", "13", "tl"]]);
     await shot("02_layout", { clip: { x: 0, y: 0, width: W, height: 330 } });
-    await unmark();
 
     // 3) 탭마다
     await shot("03_info", { el: "#panel" });
@@ -120,12 +116,12 @@ const has = c => { try { execFileSync("which", [c], { stdio: "ignore" }); return
     await tab("phase"); await shot("10_phase", { el: "#panel" });
     await tab("estimate"); await shot("11_estimate", { el: "#panel" });
     await tab("versions"); await shot("12_versions", { el: "#panel" });
-    await page.click('header [data-act="saveVersion"]');
+    await page.click('#panel [data-act="saveVersion"]');
     await page.waitForSelector(".dialog");
     await shot("13_save_version", { el: ".dialog" });
     await closeDialog();
     await tab("settings");
-    for (const s of ["rates", "vendors", "proposal_rates", "forms", "grades", "masterfile"]) { await sub(s); await shot(`14_set_${s}`, { el: "#panel" }); }
+    for (const s of ["rates", "vendors", "proposal_rates", "fx", "forms", "grades", "masterfile"]) { await sub(s); await shot(`14_set_${s}`, { el: "#panel" }); }
     await sub("rates"); await page.click('[data-act="bulkChangeMonths"]'); await page.waitForSelector(".dialog");
     await shot("14_bulk_months", { el: ".dialog" });
     await closeDialog();
@@ -160,6 +156,14 @@ const has = c => { try { execFileSync("which", [c], { stdio: "ignore" }); return
     await tab("info");
     await shot("18_dark", { clip: { x: 0, y: 0, width: W, height: H } });
     await page.click("#btnTheme");
+
+    // 6-1) 시뮬레이션 스튜디오 · 직접 시뮬레이션(샌드박스)
+    await tab("sim");
+    await shot("19_sim_studio", { el: "#panel" });
+    await page.evaluate(async () => { localStorage.setItem("prjcost.sandbox.skipIntro", "1"); await PC.App.A.startSandbox(); PC.App.A.showTab("internal"); });
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await shot("19b_sim_sandbox", { clip: { x: 0, y: 0, width: W, height: H } });
+    await page.evaluate(() => { localStorage.removeItem("prjcost.sandbox.v1"); localStorage.removeItem("prjcost.sandbox.skipIntro"); });
 
     // 7) 엑셀 결과 그림 (LibreOffice → PDF → PNG)
     if (has("soffice") && has("pdftoppm")) {

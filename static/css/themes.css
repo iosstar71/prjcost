@@ -29,6 +29,7 @@
   --inp-border: #858A95; --nav-bg: #FFFFFF; --tab-hover-bg: #F4F5F7; --tab-active-bg: color-mix(in srgb, var(--primary) 6%, transparent);
   --info-bg: #F3F4F6;
   --fs-scale: 1; --fs-2xs: calc(10px * var(--fs-scale)); --fs-xs: calc(11px * var(--fs-scale)); --fs-sm: calc(12px * var(--fs-scale)); --fs-base: calc(13px * var(--fs-scale)); --fs: var(--fs-base); --fs-md: var(--fs-base); --fs-lg: calc(16px * var(--fs-scale)); --fs-xl: calc(18px * var(--fs-scale));
+  --w-cost: 15ch;   /* 원가 열 기본 너비: "10,000,000,000" + 여백 */
   color-scheme: light;
 }
 
@@ -65,3 +66,7 @@
 :root[data-theme="dark"] table.est-3col th.col-sim, :root[data-theme="dark"] table.est-3col td.col-sim { background: var(--sim-col); }
 }  /* 인쇄는 늘 Light 색 — 다크 토큰은 화면에서만 */
 }
+
+/* 머리줄 로고: 밝은 화면은 흑백, 어두운 화면은 컬러 (index.html 의 기본 그림이 컬러) */
+:root:not([data-theme="dark"]) .brand-logo { content: url("../img/iostar_mono_64.png"); }
+@media print { :root[data-theme="dark"] .brand-logo { content: url("../img/iostar_mono_64.png"); } }

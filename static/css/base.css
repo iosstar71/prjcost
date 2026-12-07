@@ -68,7 +68,7 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--p
 .btn.sm .ic { width: 13px; height: 13px; }
 .btn.icon-only { padding: 0; width: 32px; justify-content: center; }
 .btn.sm.icon-only { width: 28px; }
-.btn.ghost-danger { height: 26px; width: 26px; padding: 0; justify-content: center; border-color: transparent; background: transparent; color: var(--muted); }
+.btn.ghost-danger { height: 26px; width: 26px; padding: 0; justify-content: center; border-color: transparent; background: transparent; color: var(--muted); box-shadow: none; }
 .btn.ghost-danger:hover { color: var(--bad); background: var(--bad-bg); }
 .btn[disabled] { opacity: 0.45; cursor: not-allowed; }
 .file-btn input { display: none; }

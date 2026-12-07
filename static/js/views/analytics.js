@@ -39,8 +39,8 @@
     const myChips = saved.map((sp, idx) => {
       const sig = `${sp.r1}|${sp.r2}|${sp.c1}|${sp.c2}|${sp.metric}`;
       return `<span class="olap-chip${sig === curSig ? " active" : ""}">
-        <button type="button" class="olap-chip-btn" data-act="applyOlapPreset" data-args="${args("saved", idx)}">${esc(sp.name)}</button>
-        <button type="button" class="olap-chip-del" data-act="delOlapPreset" data-args="${args(idx)}" title="내 조합에서 제거">${icon("close", "ic-xs")}</button>
+        <button type="button" class="olap-chip-btn" data-act="applyOlapPreset" data-args="${args("saved", idx)}" title="이 조합으로 보기">${esc(sp.name)}</button>
+        <button type="button" class="olap-chip-del" data-act="delOlapPreset" data-args="${args(idx)}" title="내 조합에서 제거" aria-label="${esc(sp.name)} 제거">${icon("close", "ic-xs")}</button>
       </span>`;
     }).join("");
 
@@ -261,7 +261,7 @@
       <td class="num">${won(s.revenue)}</td><td class="num">${won(s.total_cost)}</td><td class="num">${s.margin_rate.toFixed(1)}%</td>
       <td class="nowrap">${btn(v.is_baseline ? "기준선 해제" : "기준선", "toggleVersionBaseline", [i], v.is_baseline ? "primary sm" : "sm", "이 버전을 프로젝트 기준선(Baseline)으로 지정/해제합니다")}${btn("덮어쓰기", "overwriteVersion", [i], "sm", "이 버전을 지금 자료로 덮어쓰고 저장")}${btn("불러오기", "restoreVersion", [i], "sm", "이 버전의 자료를 지금 화면으로 (저장해야 파일에 반영)")}${btn("", "removeVersion", [i], "ghost-danger icon-only", "이 버전 지우기", "trash")}</td></tr>`; }).join("");
     const listHtml = `<div class="tbl-wrap ver-list-wrap"><table class="ver-list"><thead><tr><th>번호</th><th class="l">버전명</th><th>저장 일시</th><th class="l">메모</th><th>계약 매출</th><th>총 원가</th><th>예상 이익률</th><th></th></tr></thead>
-      <tbody>${rows || empty(8, "저장한 버전이 없습니다. 머리줄의 [버전 저장]으로 지금 자료를 이름(초기 계획 · 실계약 · 수정계약 …)과 메모를 붙여 남기세요.")}</tbody></table></div>`;
+      <tbody>${rows || empty(8, "저장한 버전이 없습니다. 위의 [버전 저장]으로 지금 자료를 이름(초기 계획 · 실계약 · 수정계약 …)과 메모를 붙여 남기세요.")}</tbody></table></div>`;
     let cmpHtml = "";
     if (list.length) {
       const cmp = ctx.cmp || {}, ai = list.some(v => v.no === cmp.a) ? cmp.a : list[list.length - 1].no;

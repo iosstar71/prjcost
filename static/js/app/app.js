@@ -115,6 +115,7 @@
     syncSandboxUI();
     renderProjVerBadge();
     PC.Grid.freeze($("panel"));
+    PC.Grid.resizable($("panel"), S.tab === "settings" ? `settings.${S.settingsTab}` : S.tab, () => PC.Grid.freeze($("panel")));
     if (PC.DatePicker) PC.DatePicker.close();
     renderSaveState();
     renderUndo();
@@ -234,7 +235,7 @@
     document.body.classList.toggle("sandbox-mode", isSb);
     const sbEl = $("sandboxStatus");
     if (sbEl) sbEl.hidden = !isSb;
-    ["folderChip", "projectSelect", "btnNew", "btnExport", "btnSaveVersion"].forEach(id => {
+    ["folderChip", "projectSelect", "btnNew", "btnExport"].forEach(id => {
       const el = $(id);
       if (el) el.disabled = isSb;
     });
@@ -734,9 +735,11 @@
       UI.toast(`'${f.name}' 조합을 내 조합에 추가했습니다.`, "ok");
     },
     delOlapPreset(idx) {
-      S.olapSaved = (S.olapSaved || []).filter((_, i) => i !== idx);
-      try { localStorage.setItem("prjcost.olapSaved", JSON.stringify(S.olapSaved)); } catch (e) {}
-      render();
+      const prev = (S.olapSaved || []).slice(), gone = prev[idx];
+      if (!gone) return;
+      const keep = list => { S.olapSaved = list; try { localStorage.setItem("prjcost.olapSaved", JSON.stringify(list)); } catch (e) {} render(); };
+      keep(prev.filter((_, i) => i !== idx));
+      UI.toast(`'${gone.name}' 조합을 내 조합에서 뺐습니다.`, "info", { label: "되돌리기", run: () => keep(prev) });
     },
     setSimGoal(id) {
       if (S.sandbox && S.sandbox.active) return;
@@ -992,7 +995,9 @@
       render();
     },
     async removePhase(i) {
-      if (!(await UI.confirm("회차 삭제", `${i + 1}회차를 삭제하시겠습니까?`, "삭제", true))) return;
+      const ph = (S.proj.phases || [])[i] || {};
+      const hasAmt = num(ph.revenue) > 0 || !PC.isBlank(ph.override_cost) || Object.values(ph.dept_revenue || {}).some(v => num(v) > 0);
+      if (hasAmt && !(await UI.confirm("회차 삭제", `${i + 1}회차에 매출 · 원가가 들어 있습니다. 삭제하시겠습니까? (되돌리기 가능)`, "삭제", true))) return;
       A.removeRow("phases", i);
     },
     setSimTab(tab) { S.simCmp.tab = tab || "vrep"; render(); },

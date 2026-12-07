@@ -16,7 +16,8 @@
   let _noticeCur = null;
   let _dlgSeq = 0;
 
-  function toast(msg, kind) {
+  // action = { label, run } — 알림 안에 단추 하나 (예: 되돌리기). 단추가 있으면 조금 더 오래 보임
+  function toast(msg, kind, action) {
     const box = document.getElementById("toasts");
     if (!box) return;
     const k = kind === "error" ? "error" : kind === "ok" ? "ok" : kind === "warn" ? "warn" : "info";
@@ -40,10 +41,19 @@
       el.remove();
     };
     btnX.addEventListener("click", close);
-    el.append(ico, txt, btnX);
+    el.append(ico, txt);
+    if (action && typeof action.run === "function") {
+      const act = document.createElement("button");
+      act.type = "button";
+      act.className = "notice-act";
+      act.textContent = action.label || "되돌리기";
+      act.addEventListener("click", () => { close(); action.run(); });
+      el.append(act);
+    }
+    el.append(btnX);
     box.appendChild(el);
     const cur = { el, kind: k, timer: 0 };
-    if (k !== "error") cur.timer = setTimeout(close, 3500);
+    if (k !== "error") cur.timer = setTimeout(close, action ? 6000 : 3500);
     _noticeCur = cur;
   }
 

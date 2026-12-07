@@ -231,6 +231,25 @@ const FIX = JSON.parse(fs.readFileSync(path.join(load.TESTS, "fixtures/sample_v1
         && byGrade.rows.slice(1).map(r => r.split(":")[0]).join() === "수석,선임,고급" && byPhase.head.length === 5 && byPhase.rows[0].split(":").slice(1, 4).join() === "7.50,7.00,14.50",
       JSON.stringify({ byArea, byGrade, byPhase }));
     await olap("area", "q", "mm");
+    // 내 조합 칩: 칩 가장자리를 눌러도 적용, ✕ 로 빼면 알림의 [되돌리기]로 살아남
+    const chipN0 = await page.$$eval(".olap-chip", c => c.length);
+    const cb = await page.locator(".olap-chip-btn").first().boundingBox();
+    await page.mouse.click(cb.x + 3, cb.y + cb.height / 2);
+    const chipApplied = await page.evaluate(() => PC.App.S.olap.r1 === PC.App.S.olapSaved[0].r1 && PC.App.S.olap.c1 === PC.App.S.olapSaved[0].c1);
+    await page.click(".olap-chip-del");
+    const chipN1 = await page.$$eval(".olap-chip", c => c.length);
+    await page.click("#toasts .notice-act");
+    const chipN2 = await page.$$eval(".olap-chip", c => c.length);
+    check("My-combination chip applies from its edge; removing it can be undone from the notice", chipApplied && chipN1 === chipN0 - 1 && chipN2 === chipN0, JSON.stringify({ chipApplied, chipN0, chipN1, chipN2 }));
+    // 열 너비: 머리글 경계를 끌면 넓어지고 다시 그려도 그대로, 두 번 누르면 기본
+    const firstTh = () => page.locator("#panel table.olap-tbl thead th").first();
+    const tw0 = (await firstTh().boundingBox()).width, rb = await firstTh().locator(".col-rz").boundingBox();
+    await page.mouse.move(rb.x + 3, rb.y + 4); await page.mouse.down(); await page.mouse.move(rb.x + 83, rb.y + 4, { steps: 4 }); await page.mouse.up();
+    await page.evaluate(() => PC.App.render());
+    const tw1 = (await firstTh().boundingBox()).width;
+    await firstTh().locator(".col-rz").dblclick();
+    const tw2 = (await firstTh().boundingBox()).width;
+    check("Column width: drag the header edge to widen (kept after redraw), double-click for the default", tw1 > tw0 + 60 && Math.abs(tw2 - tw0) < 2, JSON.stringify({ tw0, tw1, tw2 }));
 
     // 기준정보: 작은 탭 · 담당 영역 목록도 엑셀처럼 (새 줄에 이름)
     await page.click('[data-act="showTab"][data-args*="settings"]');
@@ -525,7 +544,9 @@ const FIX = JSON.parse(fs.readFileSync(path.join(load.TESTS, "fixtures/sample_v1
       await page.click('[data-act="toggleTheme"]');
     }
     // 버전 저장: 이름 · 메모 → 파일에 함께 저장. 자료를 바꾸면 [버전] 탭에서 차이 · 불러오기
-    await page.click('[data-act="saveVersion"]');
+    check("Top bar has no [Save version] button (the version badge goes to the Versions tab)", !(await page.$('header [data-act="saveVersion"]')) && await page.getAttribute("#projVerBadge", "data-act") === "goVersions");
+    await page.click('[data-act="showTab"][data-args*="versions"]');
+    await page.click('#panel [data-act="saveVersion"]');
     await page.waitForSelector(".dialog-form");
     const vname = await page.inputValue('.dialog [data-key="name"]');
     await page.fill('.dialog [data-key="memo"]', "착수 보고 기준");
