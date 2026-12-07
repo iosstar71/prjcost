@@ -76,7 +76,7 @@
 - 머리줄 **[사업검토서]**: 자료 폴더 `templates/` 의 회사 양식(엑셀)을 고르면, 양식의 `{{자리표시}}` 칸에 이 프로젝트의 값을 넣어 새 파일(`양식이름_프로젝트ID_프로젝트명_최종작성일.xlsx`)로 만듭니다. 양식 파일은 그대로입니다.
 - 기본 양식 두 가지(사업개요 · 원가상세 · 인력투입계획 점검(5Tier) 3시트, 회사 양식): **Offline사업검토서_단가고정**(원가상세에 투입공수 · 매입단가 · 투입원가) · **Offline사업검토서_단가변경**(최초 · 변경 MM, 통합 MM, 최초 · 변경 단가 · 변경월, 투입원가 — 단가변경(1차 · 2차)이 있는 프로젝트). 원가상세 · 5Tier 는 인원 · 항목 수만큼 줄이 늘어나고 달은 12개월까지입니다. Excel 에서 고쳐 쓰거나 새 양식을 넣어도 됩니다. 자리표시 목록은 [기준정보 > 프로젝트 설정 > 보고서 양식 · 샘플] 와 `docs/TEMPLATE_KEYS.md`.
 - 프로젝트 Type 은 [프로젝트 개요], 결재자 이름은 [기준정보 > 마스터 > 결재자]에서 넣습니다.
-- **(관리자용) 배포 전에 기본 양식 바꾸기**: 고친 양식을 연결한 자료 폴더의 `templates/`에 넣고 [기준정보 > 프로젝트 설정 > 보고서 양식 · 샘플]의 **[배포용 기본 양식 만들기]** → 내려받은 `builtin-templates.js` 로 프로그램 폴더의 `js/builtin-templates.js` 를 바꿔 배포. 폴더를 연결하기 전에는 프로그램 안의 기본 양식을 쓰므로 프로그램 폴더의 엑셀만 고쳐서는 바뀌지 않음
+- **(관리자용) 배포 전에 기본 양식 바꾸기**: 고친 양식을 연결한 자료 폴더의 `templates/`에 넣고 [기준정보 > 프로젝트 설정 > 보고서 양식 · 샘플]의 **[배포용 기본 양식 만들기]** → 내려받은 `builtin-templates.js` 로 프로그램 폴더의 `static/js/report/builtin-templates.js` 를 바꿔 배포. 폴더를 연결하기 전에는 프로그램 안의 기본 양식을 쓰므로 프로그램 폴더의 엑셀만 고쳐서는 바뀌지 않음
 
 ## 버전 (기준선)
 - 머리줄 **[버전 저장]**: 이름(초기 계획 · 실계약 · 수정계약 · 2차 수정계약 …)과 메모를 붙여 지금 자료를 통째로 남기고 저장합니다. 버전은 프로젝트 파일 안에 함께 저장됩니다(Excel 에서는 08_Versions 시트에 요약).
@@ -122,6 +122,6 @@
 폴더 저장을 지원하지 않습니다. 그 경우 [저장]을 누르면 엑셀 파일을 내려받고, [⬆ 엑셀 열기]로 다시 엽니다.
 
 ## 개발
-- 시험: `node tests/run.js` (계산 회귀 · 엑셀 단위 시험, 1초 — 계산 규칙을 일부러 바꾸면 `node tools/make_golden.js`) · `node tests/e2e.js` (화면 시험, 약 20초, Playwright) · `node tests/excel_recalc.js` (사업검토서 수식을 LibreOffice 로 다시 계산해 비교, 약 5초)
-- 배포 zip: `python tools/make_release.py <출력 폴더>`
+- 시험: `node tools/tests/unit/run_unit.js` (계산 회귀 · 엑셀 단위 시험, 1초 — 계산 규칙을 일부러 바꾸면 `node tools/make_golden.js`) · `node tools/tests/e2e/run_e2e.js` (화면 시험, 약 20초, Playwright) · `node tools/tests/excel/excel_recalc.js` (사업검토서 수식을 LibreOffice 로 다시 계산해 비교, 약 5초)
+- 배포 zip: `python3 tools/make_release.py <출력 폴더> [--tablet]` (버전 · 이름은 `conf/app.ini` → `python3 tools/app_config.py`)
 - 규칙: `CLAUDE.md`, 자료 정의: `docs/DATA_MODEL.md`, 변경 이력: `RELEASE_NOTES.md`

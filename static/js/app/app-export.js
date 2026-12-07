@@ -81,14 +81,14 @@
     if (!Store.dir) return UI.toast("먼저 [폴더 연결]로 고친 양식이 든 자료 폴더를 연결하세요.", "error");
     const names = await Store.listTemplates();
     if (!names.length) return UI.toast("templates 폴더에 보고서 양식(xlsx)이 없습니다.", "error");
-    if (!(await UI.confirm("배포용 기본 양식 만들기 (관리자용)", `연결한 폴더(${Store.label}/templates)의 양식 ${names.length}개를 프로그램 기본 양식으로 담은 builtin-templates.js 를 내려받습니다.\n\n${names.join("\n")}\n\n받은 파일로 프로그램 폴더의 js/builtin-templates.js 를 바꾼 뒤 배포하세요. 폴더를 연결하기 전이나 새 자료 폴더에서도 이 양식들이 기본 양식이 됩니다 (이미 같은 이름의 양식이 있는 자료 폴더는 그대로).`, "내려받기"))) return;
+    if (!(await UI.confirm("배포용 기본 양식 만들기 (관리자용)", `연결한 폴더(${Store.label}/templates)의 양식 ${names.length}개를 프로그램 기본 양식으로 담은 builtin-templates.js 를 내려받습니다.\n\n${names.join("\n")}\n\n받은 파일로 프로그램 폴더의 static/js/report/builtin-templates.js 를 바꾼 뒤 배포하세요. 폴더를 연결하기 전이나 새 자료 폴더에서도 이 양식들이 기본 양식이 됩니다 (이미 같은 이름의 양식이 있는 자료 폴더는 그대로).`, "내려받기"))) return;
     const b64 = async f => { const u = new Uint8Array(await f.arrayBuffer()); let s = ""; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(s); };
     const items = [];
     for (const n of names) items.push(`    ${JSON.stringify(n)}: "${await b64(await Store.templateFile(n))}"`);
     const js = "// 기본 보고서 양식 (tools/make_templates.py 또는 [배포용 기본 양식 만들기]가 만듦 — 고치지 말 것). 자료 폴더 templates 에 없으면 처음 연결할 때 넣어 줌\n"
       + "(function (root) {\n  \"use strict\";\n  const PC = root.PC || (root.PC = {});\n  PC.BUILTIN_TEMPLATES = {\n" + items.join(",\n") + "\n  };\n})(typeof window !== \"undefined\" ? window : globalThis);\n";
     UI.download(new Blob([js], { type: "text/javascript;charset=utf-8" }), "builtin-templates.js");
-    UI.toast(`builtin-templates.js 를 내려받았습니다 (양식 ${names.length}개) — 프로그램 폴더의 js/ 에 있는 같은 파일과 바꾸세요.`, "ok");
+    UI.toast(`builtin-templates.js 를 내려받았습니다 (양식 ${names.length}개) — 프로그램 폴더의 static/js/report/ 에 있는 같은 파일과 바꾸세요.`, "ok");
   }
 
   function exportProject(ctx) {

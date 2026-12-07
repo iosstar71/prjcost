@@ -18,7 +18,7 @@
 - 달은 첫 달부터 M1 … M12 (1년까지). 기간 밖의 달은 빈칸이고, 기간이 12개월을 넘으면 `{{기간초과}}` 에 안내 글.
 
 ## 수식 (합계를 수식으로 — 출력 파일을 고치면 합계가 따라 바뀜)
-- 합계 칸에는 자리표시 대신 Excel 수식을 넣어도 됩니다. 출력할 때 반복 줄에 맞춰 칸 참조를 옮깁니다 (`js/formula.js`).
+- 합계 칸에는 자리표시 대신 Excel 수식을 넣어도 됩니다. 출력할 때 반복 줄에 맞춰 칸 참조를 옮깁니다 (`static/js/core/formula.js`).
   - 범위의 끝이 반복 줄이면 늘어난 줄까지: `=SUM(O5:O6)` → 내부 인력 3명이면 `=SUM(O5:O8)`
   - 반복 줄 아래 칸은 늘어난 만큼 내림. 다른 시트에서 가리키는 것도: `=원가상세!O7` → `=원가상세!O9`
   - 반복 줄 안의 수식은 줄마다 그 줄로: 5Tier `=SUM(H5:S5)` → 다음 사람 줄은 `=SUM(H6:S6)`
@@ -37,9 +37,9 @@
 - 숨긴 시트 **「검증」**: 줄마다 A 항목 · B 양식 수식(`=사업개요!D19`) · C 프로그램 값(`{{총원가}}`) · D 차이. 출력할 때 B 를 계산해 C 와 같은지 봅니다 (빈칸 = 0, 비율은 소수 끝자리 차이 무시).
 - 모두 같으면 알림에 "합계 수식 검증 40개 항목 일치". 다르면 항목 · 양식 값 · 프로그램 값을 창으로 알림 (파일은 만들어짐) — 양식의 합계 범위 · 참조를 고칠 때 확인용
 - 양식을 고쳐 합계 칸 위치가 바뀌면 「검증」 시트의 B열 참조도 맞춰 주세요 (Excel 에서 [숨기기 취소]). 「검증」 시트가 없는 양식은 검증하지 않습니다.
-- 개발 시험: `node tests/excel_recalc.js` — 여러 모양의 프로젝트(여러 명 · 단가변경 2번 · OT · 재료비 · 부서 2개 · 0명 · 15개월)로 출력한 사업검토서 · 종합보고서를 LibreOffice 로 다시 계산해, 모든 수식 칸이 이 프로그램의 값과 같고 「검증」이 맞는지 봄 (약 15초)
+- 개발 시험: `node tools/tests/excel/excel_recalc.js` — 여러 모양의 프로젝트(여러 명 · 단가변경 2번 · OT · 재료비 · 부서 2개 · 0명 · 15개월)로 출력한 사업검토서 · 종합보고서를 LibreOffice 로 다시 계산해, 모든 수식 칸이 이 프로그램의 값과 같고 「검증」이 맞는지 봄 (약 15초)
 
-## 자리표시 (js/template.js 의 KEYS 와 같게)
+## 자리표시 (static/js/report/template.js 의 KEYS 와 같게)
 | 이름 | 값 |
 |---|---|
 | 프로젝트ID · 과제명 · 과제내용 · 고객사 · PM · 영업대표 | 프로젝트 개요 (과제명 = 프로젝트명, 과제내용 = 프로젝트 설명) |
@@ -72,8 +72,8 @@
 ## 배포 전에 기본 양식 바꾸기 (관리자용, 화면에서)
 1. 고친 양식(xlsx)을 연결한 자료 폴더의 `templates/` 에 넣음 (같은 이름이면 기본 양식을 바꾸고, 새 이름이면 더해짐)
 2. [기준정보 > 프로젝트 설정 > 보고서 양식 · 샘플] → **[배포용 기본 양식 만들기]** → `builtin-templates.js` 내려받기
-3. 프로그램 폴더의 `js/builtin-templates.js` 를 이 파일로 바꾼 뒤 압축해 배포
-- 폴더를 연결하기 전에는 프로그램 안에 담긴 기본 양식(`js/builtin-templates.js`)으로 출력하므로 `data/templates` 의 엑셀만 고쳐서는 바뀌지 않음
+3. 프로그램 폴더의 `static/js/report/builtin-templates.js` 를 이 파일로 바꾼 뒤 압축해 배포
+- 폴더를 연결하기 전에는 프로그램 안에 담긴 기본 양식(`static/js/report/builtin-templates.js`)으로 출력하므로 `data/templates` 의 엑셀만 고쳐서는 바뀌지 않음
 
 ## 기본 양식 고치기 (개발)
-`data/templates/Offline사업검토서.xlsx` 를 Excel 로 고친 뒤 `python3 tools/make_templates.py` → `js/builtin-templates.js`(같은 파일 base64). 그다음 `node tests/run.js` · `node tests/excel_recalc.js`.
+`data/templates/Offline사업검토서.xlsx` 를 Excel 로 고친 뒤 `python3 tools/make_templates.py` → `static/js/report/builtin-templates.js`(같은 파일 base64). 그다음 `node tools/tests/unit/run_unit.js` · `node tools/tests/excel/excel_recalc.js`.

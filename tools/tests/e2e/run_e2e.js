@@ -1,14 +1,15 @@
 // =============================================================================
-// 화면 시험 (브라우저, 약 20초) — node tests/e2e.js [--shots <폴더>]
+// 화면 시험 (브라우저, 약 20초) — node tools/tests/e2e/run_e2e.js [--shots <폴더>]
 //  실제 폴더 대신 브라우저 안의 폴더(OPFS)를 연결해 저장 · 열기 · 지우기 · 백업 · 올리기를 시험한다
-//  예전 v4 프로그램으로 만든 파일(tests/fixtures/v4_project.xlsx)을 열어 같은 원가가 나오는지도 본다
+//  예전 v4 프로그램으로 만든 파일(tools/tests/fixtures/v4_project.xlsx)을 열어 같은 원가가 나오는지도 본다
 // =============================================================================
 "use strict";
 const { chromium } = require("playwright");
 const { spawn, execFileSync } = require("child_process");
 const fs = require("fs"), path = require("path"), net = require("net");
 
-const ROOT = path.resolve(__dirname, "..");
+const load = require("../load.js");
+const ROOT = load.ROOT;
 const shotDir = process.argv.includes("--shots") ? process.argv[process.argv.indexOf("--shots") + 1] : "";
 const results = [];
 const check = (name, ok, detail) => { results.push(ok); console.log(`  [${ok ? "PASS" : "FAIL"}] ${name}${ok || !detail ? "" : "  -- " + detail}`); };
@@ -39,7 +40,7 @@ const b64 = f => fs.readFileSync(f).toString("base64");
       await put("projects", "PRJ-V4-OLD.xlsx", v4);
       await PC.Store.useHandle(root);
       await PC.App.afterConnect(true);
-    }, [b64(path.join(ROOT, "data/master/master_rates.xlsx")), b64(path.join(ROOT, "tests/fixtures/v4_project.xlsx"))]);
+    }, [b64(path.join(ROOT, "data/master/master_rates.xlsx")), b64(path.join(ROOT, "tools/tests/fixtures/v4_project.xlsx"))]);
     check("Connecting the app folder uses its data/ folder (old v4 layout) and lists the projects", (await page.textContent("#folderChip")).includes("/data") && (await page.$$eval("#projectSelect option", o => o.map(x => x.value))).includes("PRJ-V4-OLD.xlsx"));
 
     // v4 파일 열기 → 인건비 · 경비는 v4 와 같고, 예전 비율 방식 인비례 경비는 빠짐 (열 때 알림)
@@ -278,7 +279,7 @@ const b64 = f => fs.readFileSync(f).toString("base64");
     await page.waitForSelector(".dialog-form"); await page.fill('.dialog [data-key="name"]', "2026-11 전사 기준정보"); await page.click('.dialog button[data-id="ok"]');
     await page.waitForFunction(() => (PC.App.S.master.master_version || {}).name === "2026-11 전사 기준정보", null, { timeout: 5000 }).catch(() => {});
     const savedMaster = await page.evaluate(() => [PC.App.S.master.master_version.name, PC.App.S.master.vendor_rates === undefined]);
-    const PCm = require("../js/util.js"); require("../js/xlsx.js"); require("../js/model.js"); require("../js/workbook.js");
+    const PCm = load(["xlsx", "model", "workbook"]);
     const hq = PCm.Model.masterOf(PCm.Model.defaultSettings());
     hq.internal_grades.push({ grade: "전문위원" }); hq.areas = ["컨설팅", "개발"]; hq.master_version = { name: "본사 2027 목록", date: "2026-12-01" };
     const hqBuf = Buffer.from(await PCm.Xlsx.build(PCm.Workbook.masterSheets(hq)).arrayBuffer());
@@ -389,7 +390,7 @@ const b64 = f => fs.readFileSync(f).toString("base64");
     const [dl] = await Promise.all([page.waitForEvent("download"), page.click('[data-act="exportReport"]')]);
     const rpath = path.join(require("os").tmpdir(), `pmhubcost_report_${Date.now()}.xlsx`);
     await dl.saveAs(rpath);
-    const PCn = require("../js/util.js"); require("../js/xlsx.js");
+    const PCn = load(["xlsx"]);
     const rwb = await PCn.Xlsx.read(fs.readFileSync(rpath));
     check("Report button downloads an Excel report (통합보고 · 항목별상세 · 투입현황)", rwb.sheets.map(x => x.name).join() === "01_통합보고,02_항목별상세,03_투입현황" && /^PRJ-2026-01_원가보고서_\d{8}_\d{6}\.xlsx$/.test(await page.evaluate(() => window.__lastDownload)), await page.evaluate(() => window.__lastDownload));
     const rToast = await page.evaluate(() => document.getElementById("toasts").textContent);

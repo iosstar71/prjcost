@@ -1,18 +1,13 @@
 // =============================================================================
-// 단위 시험 (Node, 1초) — node tests/run.js
-//  1) 계산 회귀: 저장해 둔 기준 결과(tests/golden.json, 42가지 경우)와 1원 단위까지 같은지 — 규칙을 일부러 바꾸면 node tools/make_golden.js
+// 단위 시험 (Node, 1초) — node tools/tests/unit/run_unit.js
+//  1) 계산 회귀: 저장해 둔 기준 결과(tools/tests/unit/golden.json, 42가지 경우)와 1원 단위까지 같은지 — 규칙을 일부러 바꾸면 node tools/make_golden.js
 //  2) 반올림: 한가운데는 짝수 쪽 (v4 파일과 같은 금액이 나오도록)
 //  3) 엑셀: 만든 xlsx 를 다시 읽으면 같은 자료인지 (큰 JSON 은 여러 칸으로 나눠 저장)
 // =============================================================================
 "use strict";
 const fs = require("fs"), path = require("path");
-const PC = require("../js/util.js");
-require("../js/calc.js");
-require("../js/xlsx.js");
-require("../js/model.js");
-require("../js/formula.js");
-require("../js/template.js");
-require("../js/workbook.js");
+const load = require("../load.js");
+const PC = load(["calc", "xlsx", "model", "formula", "template", "workbook"]);
 
 let pass = 0, fail = 0;
 const eq = (name, got, want) => {
@@ -40,7 +35,7 @@ function deepDiff(a, b, p = "") {
 
 // 1) 계산
 // 화면 샘플(Model.sampleProject)은 바뀔 수 있으므로 계산 시험은 고정 자료(v1.0.13 샘플)로
-const FIX = JSON.parse(fs.readFileSync(path.join(__dirname, "fixtures", "sample_v1013.json"), "utf8"));
+const FIX = JSON.parse(fs.readFileSync(path.join(load.TESTS, "fixtures", "sample_v1013.json"), "utf8"));
 const SETTINGS = () => JSON.parse(JSON.stringify(FIX.settings));   // v1.0.13 기본 기준정보 (직급 수석 · 책임 …)
 const SAMPLE = () => PC.Model.normalize(JSON.parse(JSON.stringify(FIX.project)), FIX.settings);
 const golden = JSON.parse(fs.readFileSync(path.join(__dirname, "golden.json"), "utf8"));
@@ -185,7 +180,7 @@ eq("monthRange reversed → start month only", PC.monthRange("2026-05", "2026-02
   const tc = PC.Calc.calculateProjectCost(tp, tp.settings), tv = T.values(tp, tc, { lastSaved: new Date(2026, 10, 25) });
   eq("template values: cost split (AI reserve apart), margin, hurdle, gap, latest version", [tv.노무비, tv.외주비, tv.경비, tv.AI예비비, tv.총원가, PC.pyRound(tv.수주마진율, 4), tv.허들, PC.pyRound(tv.Gap, 4), tv.최근버전이름, tv.최근버전매출, tv.시작일, tv.종료일, tv.귀속부서],
     [80200000, 31600000, 13600000, 3000000, 128400000, 0.465, 0.18, 0.285, "수주협 4차", 230000000, "2026.01.01", "2026.06.30", "SI사업부"]);
-  const tf = fs.readFileSync(path.join(__dirname, "..", "data", "templates", "Offline사업검토서_단가고정.xlsx"));
+  const tf = fs.readFileSync(path.join(load.ROOT, "data", "templates", "Offline사업검토서_단가고정.xlsx"));
   const filled = await T.fill(tf, tv);
   const fwb = await X.read(Buffer.from(await filled.blob.arrayBuffer())), sh = fwb.sheet("사업개요").rows;
   const at = ref => { const m = /^([A-Z]+)(\d+)$/.exec(ref); const col = m[1].charCodeAt(0) - 65; return (sh[Number(m[2]) - 1] || [])[col]; };
@@ -204,7 +199,7 @@ eq("monthRange reversed → start month only", PC.monthRange("2026-05", "2026-02
   const mv = M.normalize({ approvers: ["홍", "", "", "", ""], settings: SETTINGS() }, SETTINGS());
   eq("approvers live in settings; old per-project names move there", [mv.settings.approvers[0], mv.approvers], ["홍", undefined]);
   // 보고서: 4개 시트(부서 2개 이상), 제목 · 회색 이름 칸 · 원가 구성 총 원가 = 계산 결과
-  require("../js/report.js");
+  load(["report"]);
   const rs = PC.Report.sheets(dp, PC.Calc.calculateProjectCost(dp, dp.settings));
   const flat = rs[0].rows.flatMap(r => r.cells.map(x => (x ? x.v : "")));
   eq("report: sheets and the total cost shown on the summary", [rs.map(x => x.name).join(), flat.includes("총 원가"), flat.includes(PC.Calc.calculateProjectCost(dp, dp.settings).summary.total_cost)], ["01_통합보고,02_항목별상세,03_투입현황,04_부서별손익", true, true]);
@@ -292,8 +287,8 @@ eq("monthRange reversed → start month only", PC.monthRange("2026-05", "2026-02
   const wr = await T.fill(await X.zip(Object.keys(tfiles).map(n => ({ name: n, data: tfiles[n] }))).arrayBuffer(), T.values(fbig, PC.Calc.calculateProjectCost(fbig, fbig.settings), {}));
   eq("template check: a subtotal that misses the OT row is reported", wr.check.failed.map(x => x.name).slice(0, 2), ["사업개요 노무비", "사업개요 원가 합계"]);
   // 사용자 매뉴얼: 머리줄 링크 · 그림 파일이 모두 있는지
-  const man = fs.readFileSync(path.join(__dirname, "..", "manual", "index.html"), "utf8"), imgs = [...man.matchAll(/<img src="([^"]+)"/g)].map(m => m[1]);
-  eq("manual: linked from the header, every picture exists", [/href="manual\/index.html"/.test(fs.readFileSync(path.join(__dirname, "..", "index.html"), "utf8")), imgs.length > 20, imgs.filter(f => !fs.existsSync(path.join(__dirname, "..", "manual", f)))], [true, true, []]);
+  const man = fs.readFileSync(path.join(load.ROOT, "manual", "index.html"), "utf8"), imgs = [...man.matchAll(/<img src="([^"]+)"/g)].map(m => m[1]);
+  eq("manual: linked from the header, every picture exists", [/href="manual\/index.html"/.test(fs.readFileSync(path.join(load.ROOT, "index.html"), "utf8")), imgs.length > 20, imgs.filter(f => !fs.existsSync(path.join(load.ROOT, "manual", f)))], [true, true, []]);
   // 샘플 = 이 PC 의 마스터 목록 + 예시 금액 (숫자로 끝나는 등급은 같은 금액, 그 밖은 위가 높음), 결재자는 가짜
   const cm = M.masterOf(SETTINGS());
   Object.assign(cm, { internal_grades: [{ grade: "부장" }, { grade: "차장" }, { grade: "과장" }], external_grades: ["S", "A", "B"], proposal_levels: ["1등급", "2등급", "3등급"], proposal_roles: [{ role: "PMO" }, { role: "설계" }],
@@ -307,7 +302,7 @@ eq("monthRange reversed → start month only", PC.monthRange("2026-05", "2026-02
   // 사업검토서 _단가변경: 최초 · 변경 단가와 MM, 통합 MM(수식), 근무지는 G, 재료비 · 경비 금액은 투입원가와 같은 S 열
   const cv = SAMPLE();
   cv.materials = [{ category: "HW", content: "서버", amount: 5000000 }];
-  const cvf = await T.fill(fs.readFileSync(path.join(__dirname, "..", "data", "templates", "Offline사업검토서_단가변경.xlsx")), T.values(cv, PC.Calc.calculateProjectCost(cv, cv.settings), {}));
+  const cvf = await T.fill(fs.readFileSync(path.join(load.ROOT, "data", "templates", "Offline사업검토서_단가변경.xlsx")), T.values(cv, PC.Calc.calculateProjectCost(cv, cv.settings), {}));
   const cvb = await X.read(Buffer.from(await cvf.blob.arrayBuffer())), cd = cvb.sheet("원가상세").rows;
   eq("단가변경 template: name, MM at first / change 1 / change 2 rate, total MM, three rates with months, site in G, corrected cost in X, all checks pass",
     [cellAt(cd, 5, 8), cellAt(cd, 5, 13), cellAt(cd, 5, 14), cellAt(cd, 5, 15), cellAt(cd, 5, 16), cellAt(cd, 5, 17), cellAt(cd, 5, 18), cellAt(cd, 5, 19), cellAt(cd, 5, 20), cellAt(cd, 5, 21), cellAt(cd, 5, 7), cellAt(cd, 5, 24), cvf.check.failed.length, cvf.check.items.length],

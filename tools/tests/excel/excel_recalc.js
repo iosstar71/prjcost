@@ -1,15 +1,15 @@
 // =============================================================================
-// 사업검토서 · 종합보고서 수식 시험 (개발용, 약 15초) — node tests/excel_recalc.js
+// 사업검토서 · 종합보고서 수식 시험 (개발용, 약 15초) — node tools/tests/excel/excel_recalc.js
 //  여러 모양의 프로젝트로 사업검토서 · 종합보고서를 만든 뒤 LibreOffice 로 모든 수식을 다시 계산해
 //   1) 「검증」 시트(사업검토서): 양식 수식 값(B) = 프로그램 값(C)
-//   2) 모든 수식 칸: LibreOffice 값 = 프로그램이 넣은 값 (사업검토서: js/formula.js 계산, 종합보고서: 화면 값 — Report.check 도 통과)
+//   2) 모든 수식 칸: LibreOffice 값 = 프로그램이 넣은 값 (사업검토서: static/js/core/formula.js 계산, 종합보고서: 화면 값 — Report.check 도 통과)
 //  필요: soffice(LibreOffice) · python3 + openpyxl. 없으면 건너뜀
 // =============================================================================
 "use strict";
 const fs = require("fs"), path = require("path"), os = require("os");
 const { execFileSync } = require("child_process");
-const PC = require("../js/util.js");
-["calc", "xlsx", "model", "formula", "template", "report"].forEach(f => require(`../js/${f}.js`));
+const load = require("../load.js");
+const PC = load(["calc", "xlsx", "model", "formula", "template", "report"]);
 const M = PC.Model, T = PC.Template;
 
 const which = c => { try { execFileSync("which", [c], { stdio: "ignore" }); return true; } catch (e) { return false; } };

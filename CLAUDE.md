@@ -1,33 +1,40 @@
-# PM Hub Cost — 작업 규칙
+# IOSTAR-PM Cost — 작업 규칙
 
 서버 없는 프로젝트 원가 관리 (브라우저 + 엑셀 파일 = DB). 사용자와는 **한국어**, 커밋 메시지 · 도구 출력은 영어.
-PM Hub(저장소 `ioagent2`)의 자매 프로그램이라 화면 색(Slate · Obsidian)과 문구 습관을 맞춘다.
+IOSTAR-PM 제품군(SimpleL · Workgroup — 저장소 `ioagent2`)의 자매 프로그램이라 폴더 구조 · 도구 · 문구 습관을 맞춘다.
+v1.3.6 은 다른 곳에서 만든 소스를 가져와 기준으로 삼았다 (v1.0.13 의 시험 · 도구를 다시 붙임).
 
-## 구조 (위치 지도)
+## 구조 (위치 지도) — 폴더는 SimpleL 과 같은 틀 (`static/` · `conf/` · `tools/tests/`)
 | 무엇 | 어디 |
 |---|---|
-| 원가 계산 | `js/calc.js` — 회귀 기준 `tests/golden.json` (`node tools/make_golden.js` 로 다시 만듦) |
-| 반올림 · 월 계산 · 표시 도구 | `js/util.js` (`pyRound` = 파이썬 round) |
-| 기본 기준정보 · 새 프로젝트 · 데모 · 예전 자료 채우기 | `js/model.js` |
-| 엑셀 만들기 · 읽기 (외부 라이브러리 없음) | `js/xlsx.js` |
-| 엑셀 시트 구성 (v4 와 같은 시트) | `js/workbook.js` |
-| 폴더 저장 (File System Access API) · 백업 · 지우기 | `js/store.js` |
-| 탭 화면 | `js/views.js` (`TABS`) |
-| 엑셀처럼 쓰는 표 (키보드 이동 · 붙여넣기 · 새 줄 · 오른쪽 채우기) | `js/grid.js` — 열 정의는 `views.js` 의 `laborGrid` 열 배열 한 곳 (머리글 · 칸 · 붙여넣기 함께) |
-| 흐름 (입력 반영 · 저장 · 열기 · 단축키) | `js/app.js` |
-| 알림 · 확인 창 | `js/ui.js` |
-| 선 아이콘 | `js/icons.js` (`PC.icon(이름)`, HTML 은 `<i data-icon>`) — 이모지 대신 |
-| 종합보고서 엑셀 ([종합보고서]) | `js/report.js` (`Report.sheets` — 칸 놓기 `Canvas`, 꾸밈 `S`), 엑셀 꾸밈 정의는 `js/xlsx.js` (`NAMED` · `Styles`) |
-| 사업검토서 양식(템플릿) 채우기 · 자리표시 목록 ([사업검토서]) | `js/template.js` (`KEYS` · `values` · `fill`), 문서 `docs/TEMPLATE_KEYS.md`. 기본 양식은 회사에서 Excel 로 고친 `data/templates/*.xlsx` → `python3 tools/make_templates.py` 로 `js/builtin-templates.js` 에 담음 |
-| 엑셀 수식 (칸 참조 옮기기 · 계산 · 검증) | `js/formula.js` (`mapRefs` · `evaluate`), 양식의 숨긴 시트 「검증」, LibreOffice 비교 시험 `tests/excel_recalc.js` |
-| 꾸밈 (색 변수) | `assets/app.css` |
-| 사용자 매뉴얼 (머리줄 ? 버튼) | `manual/index.html` — 그림 `manual/img/` 는 `node tools/make_manual_shots.js` 로 다시 찍음. 화면 · 기능을 바꾸면 매뉴얼 글과 그림도 함께 |
+| 이름 · 버전 · 파비콘 | `conf/app.ini` → `python3 tools/app_config.py` 가 `static/js/config/app-config.js` 생성(직접 고치지 않음) + README · 매뉴얼 머리 버전 |
+| 원가 계산 | `static/js/core/calc.js` — 회귀 기준 `tools/tests/unit/golden.json` (`node tools/make_golden.js` 로 다시 만듦) |
+| 시뮬레이션 5단계 · 목표 역산 | `static/js/core/calc-sim.js` (`simulateProject`, `solveSimGoalSeek`) |
+| 반올림 · 월 계산 · 표시 도구 | `static/js/common/util.js` (`pyRound` = 파이썬 round) |
+| 기본 기준정보 · 새 프로젝트 · 샘플 · 예전 자료 채우기 · 단가 스냅샷 | `static/js/core/model.js` |
+| 엑셀 만들기 · 읽기 (외부 라이브러리 없음) | `static/js/core/xlsx.js` |
+| 엑셀 시트 구성 (v4 시트 + 통합 형식 1.5 + `State_Master`) | `static/js/core/workbook.js` |
+| 폴더 저장 (File System Access API) · 백업 · 지우기 | `static/js/core/store.js` |
+| 탭 목록 · 화면 | `static/js/views/settings.js` (`TABS`), 공통 표 `views/common.js` (`gridTable`), 탭 화면 `views/core.js` · `analytics.js` · `sim.js` · `settings.js` |
+| 엑셀처럼 쓰는 표 (키보드 이동 · 붙여넣기 · 열 고정) | `static/js/common/grid.js` — 열 정의는 각 화면의 열 배열 한 곳 (머리글 · 칸 · 붙여넣기 함께) |
+| 흐름 (상태 `S` · 처리기 `A` · 저장 · 열기 · 단축키) | `static/js/app/app.js`, 전용 창 `app-modals.js`, 내보내기 `app-export.js` |
+| 알림 · 확인 창 · 포커스 가두기 | `static/js/common/ui.js` (`toast` · `confirm` · `choose` · `form` · `trapFocus`) |
+| 선 아이콘 | `static/js/common/icons.js` (`PC.icon(이름)`, HTML 은 `<i data-icon>`) — 이모지 대신 |
+| 첫 그림 전 테마 · 넓게 보기 복원 | `static/js/common/theme-init.js` |
+| 종합보고서 엑셀 | `static/js/report/report.js` (`Report.sheets` · `check`), 엑셀 꾸밈 정의는 `core/xlsx.js` (`NAMED` · `Styles`) |
+| 사업검토서 양식 채우기 · 자리표시 | `static/js/report/template.js` (`KEYS` · `values` · `fill`), 문서 `docs/TEMPLATE_KEYS.md`. 기본 양식 `data/templates/*.xlsx` → `python3 tools/make_templates.py` → `static/js/report/builtin-templates.js` |
+| 엑셀 수식 (칸 참조 옮기기 · 계산 · 검증) | `static/js/core/formula.js` (`mapRefs` · `evaluate`), LibreOffice 비교 시험 `tools/tests/excel/excel_recalc.js` |
+| 꾸밈 | `static/css/base.css`(`@layer` 선언 · 글꼴), `themes.css`(Light · Dark 토큰), `layout.css`(나머지 · 인쇄) |
+| 사용자 매뉴얼 (머리줄 ? 버튼) | `manual/index.html` — 그림 `manual/img/` 는 `node tools/make_manual_shots.js`. 화면 · 기능을 바꾸면 매뉴얼 글과 그림도 함께 |
+| Node 시험에서 JS 불러오기 | `tools/tests/load.js` 한 곳 (파일을 옮기면 여기만) |
 
 ## 규칙
-- **계산을 바꾸면** 결과가 맞는지 확인한 뒤 `node tools/make_golden.js` → `node tests/run.js`. 계산은 `calc.js` 에만 (화면에서 비율 · 합계를 새로 만들지 않음, 표 합계 줄 같은 표시용 합만 예외)
-- **파일 형식**: 시트 이름 · 열은 v4 와 같게 유지 (예전 프로그램 · Excel 사용자와 호환). 자료를 바꾸면 `docs/DATA_MODEL.md` 와 `Model.normalize` 를 함께
-- 일반 `<script>` 로 불러옴 (file:// 에서 ES 모듈이 막힘). 파일마다 `PC.xxx` 에 붙임, Node 시험용 `module.exports`
-- 화면: 브라우저 `alert` · `confirm` 금지 (`PC.UI.toast` · `confirm` · `choose`). 새 코드에 인라인 `style=""` · 고정 색 금지 — 색은 `app.css` 의 변수
-- 입력칸은 `data-bind="경로" data-type="text|num|blank-num|bool|pct|month2"`, 버튼은 `data-act` + `data-args`(JSON). 이벤트는 `app.js` 한 곳에서 받음
-- 버전 · 이력은 코드 주석이 아니라 `RELEASE_NOTES.md` 에. 버전 번호는 `js/app.js` 의 `VERSION`
-- 시험: 작은 수정 → `node --check` + `node tests/run.js`, 화면 · 저장 수정 → `node tests/e2e.js` 도, 사업검토서 양식 · 수식 수정 → `node tests/excel_recalc.js` 도
+- **계산을 바꾸면** 결과가 맞는지 확인한 뒤 `node tools/make_golden.js` → `node tools/tests/unit/run_unit.js`. 계산은 `core/calc.js` · `calc-sim.js` 에만 (화면에서 비율 · 합계를 새로 만들지 않음, 표 합계 줄 같은 표시용 합만 예외)
+- 시험의 계산 자료는 `tools/tests/fixtures/sample_v1013.json`(고정) — 화면 샘플(`Model.sampleProject`)을 바꿔도 시험이 흔들리지 않게
+- **파일 형식**: 시트 이름 · 열은 v4 와 같게 유지. 자료를 바꾸면 `docs/DATA_MODEL.md` 와 `Model.normalize` 를 함께
+- 일반 `<script>` 로 불러옴 (file:// 에서 ES 모듈이 막힘). 파일마다 `PC.xxx` 에 붙임, Node 시험용 `module.exports`. 엄격 CSP(`script-src 'self'`) — 인라인 스크립트 금지
+- 화면: 브라우저 `alert` · `confirm` 금지 (`PC.UI.toast` · `confirm` · `choose`). 새 코드에 인라인 `style=""` · 고정 색 · `!important` 금지 — 색은 `themes.css` 의 변수
+- 입력칸은 `data-bind="경로" data-type="…"`, 버튼은 `data-act` + `data-args`(JSON). 이벤트는 `app.js` 한 곳에서 받음
+- 버전 · 이력은 코드 주석이 아니라 `RELEASE_NOTES.md` 에. 버전 번호는 `conf/app.ini` 한 곳 (코드에 기본값을 두지 않음)
+- 시험: 작은 수정 → `node --check` + `node tools/tests/unit/run_unit.js`, 화면 · 저장 수정 → `node tools/tests/e2e/run_e2e.js` 도, 사업검토서 양식 · 수식 수정 → `node tools/tests/excel/excel_recalc.js` 도. **E2E 는 실패 0**
+- 배포: `python3 tools/make_release.py <폴더>` (zip) — 태블릿 시험판(파일 하나)은 `--tablet`. 작업 후 zip 을 만들어 사용자에게 보낸다

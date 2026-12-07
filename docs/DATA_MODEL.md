@@ -32,7 +32,7 @@ expense_accounts[{account, category, unit_amount, desc}] — category: `general`
 
 - 마스터(master_rates.xlsx) = settings 의 목록만 (Model.masterOf): 금액(internal_grades 의 단가 · 단가변경, proposal_roles.rates, expense_accounts.unit_amount)과 프로젝트 전용(vendor_rates · external_rates · systems · dept_common_basis, 예전 raise_month)은 뺌. 프로젝트에 반영 = Model.mergeMaster (마스터에만 있는 항목을 더함, 경비 계정의 구분 · 설명은 마스터대로, 금액은 그대로)
 
-## 계산 (js/calc.js)
+## 계산 (static/js/core/calc.js)
 - 내부 인건비 = MM × 그 달 단가, 외주 인건비 = MM × 그 달 단가
 - 내부 그 달 단가 = 매입단가(base_rate, 비우면 직급 단가) → 직급의 1차 변경월부터 1차 단가 → 2차 변경월부터 2차 단가 (매입단가를 넣은 사람도 — `Calc.resolveInternalRate`)
 - 분할계약(phases) = 회차 원가(cost — 별도 원가가 있으면 그 값, calc_cost 는 계산값)와 그 기간의 internal_labor · external_labor · expense(일반 + 인비례 + 기타)
