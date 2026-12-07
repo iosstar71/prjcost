@@ -202,6 +202,13 @@
       const ok = criterion(ev.node(args[1])), keys = ev.range(args[0]), vals = args[2] ? ev.range(args[2]) : keys;
       return keys.reduce((a, v, i) => a + (ok(v) && typeof vals[i] === "number" ? vals[i] : 0), 0);
     },
+    // 같은 크기 범위끼리 곱한 합 (글자 · 빈칸은 0)
+    SUMPRODUCT: (args, ev) => {
+      const lists = args.map(a => (a.k === "ref" ? ev.range(a) : [ev.node(a)]).map(v => (typeof v === "number" ? v : 0)));
+      if (lists.some(l => l.length !== lists[0].length)) throw new XErr("#VALUE!");
+      return lists[0].reduce((s, _, i) => s + lists.reduce((p, l) => p * l[i], 1), 0);
+    },
+    LEFT: (args, ev) => { const v = ev.node(args[0]); const s = v === null || v === undefined ? "" : String(v); return s.slice(0, args[1] ? toNum(ev.node(args[1])) : 1); },
     IF: (args, ev) => (toBool(ev.node(args[0])) ? (args[1] ? ev.node(args[1]) : true) : args[2] ? ev.node(args[2]) : false),
     IFERROR: (args, ev) => { try { const v = ev.node(args[0]); return isErr(v) ? ev.node(args[1]) : v; } catch (e) { if (isErr(e)) return ev.node(args[1]); throw e; } },
     ROUND: (args, ev) => round(toNum(ev.node(args[0])), args[1] ? toNum(ev.node(args[1])) : 0),

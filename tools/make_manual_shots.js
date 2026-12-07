@@ -160,6 +160,17 @@ const has = c => { try { execFileSync("which", [c], { stdio: "ignore" }); return
     await page.check('input[name="revOpt"][value="report"]');
     const [dl2] = await Promise.all([page.waitForEvent("download"), page.click("#revOk")]);
     const rfile = path.join(tmp, "report.xlsx"); await dl2.saveAs(rfile);
+    // 작업용 사업검토서를 고쳐 올렸을 때의 미리보기 (MM 하나 · 경비 하나를 바꾼 파일)
+    const wbytes = await page.evaluate(async () => {
+      const q = JSON.parse(JSON.stringify(PC.App.S.proj)), m = Object.keys(q.internal_labor[0].mm)[1];
+      PC.Model.ensureStaffIds(q); q.internal_labor[0].mm[m] = 2.25; q.phases[0].revenue = PC.num(q.phases[0].revenue) + 10000000;
+      const b = PC.Xlsx.build(PC.Working.build(q, PC.Calc.calculateProjectCost(q, PC.App.S.master), {}));
+      return Array.from(new Uint8Array(await b.arrayBuffer()));
+    });
+    await page.setInputFiles("#uploadInput", { name: "working.xlsx", mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", buffer: Buffer.from(wbytes) });
+    await page.waitForSelector(".dialog");
+    await shot("15b_working_preview", { el: ".dialog" });
+    await page.click('.dialog button[data-id="cancel"]');
 
     // 5) 저장 상태: 고치면 "저장 안 됨"
     await tab("internal");

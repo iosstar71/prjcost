@@ -7,7 +7,7 @@
 "use strict";
 const fs = require("fs"), path = require("path");
 const load = require("../load.js");
-const PC = load(["calc", "calc-sim", "xlsx", "model", "formula", "template", "workbook", "settings-io"]);
+const PC = load(["calc", "calc-sim", "xlsx", "model", "formula", "template", "workbook", "settings-io", "working"]);
 
 let pass = 0, fail = 0;
 const eq = (name, got, want) => {
@@ -588,6 +588,34 @@ eq("monthRange reversed → start month only", PC.monthRange("2026-05", "2026-02
     eq("unknown dropdown values: found; add puts names into settings and blanks graded lists; blank clears all",
       [refs.map(x => x.key).sort().join(), q.settings.areas.includes("없는영역"), q.internal_labor[0].area, q.internal_labor[0].grade, b.internal_labor[0].area, M.unknownRefs(q).length],
       ["area,grade", true, "없는영역", "", "", 0]);
+  }
+  {
+    // 작업용 사업검토서: 만들기 → 읽기 → 바꿀 내용 (그대로면 0건), 칸을 고치면 그 내용만
+    const W = PC.Working, M = PC.Model;
+    const trip = async p => { M.ensureStaffIds(p); const c = PC.Calc.calculateProjectCost(p, p.settings); const sh = W.build(p, c, { stamp: "S1" }); return { c, sh, data: W.read(await PC.Xlsx.read(PC.Xlsx.build(sh))) }; };
+    const p = SAMPLE(), t = await trip(p);
+    const chk = t.sh.find(x => x.name === W.SH.check).rows.slice(1).filter(r => r.cells && r.cells[3] && typeof r.cells[3].v === "number").map(r => Math.abs(r.cells[3].v) < 1);
+    const same = W.plan(p, t.data, { stamp: "S1", calc: t.c });
+    const ds = PC.Model.sampleProject(PC.Model.defaultSettings()), td = await trip(ds);
+    eq("working review: round trip has no changes, check sheet matches program, date-mode sample too",
+      [same.changes.length, same.warnings.length, chk.length > 3 && chk.every(Boolean), W.plan(ds, td.data, { calc: td.c }).changes.length], [0, 0, true, 0]);
+    // 칸 고치기
+    const d = JSON.parse(JSON.stringify(t.data)), h = d.staff.head, m0 = d.staff.months[0];
+    d.staff.rows[0][m0[1]] = 9;
+    d.staff.rows[1][h["기준단가"]] = 1234567;
+    const gone = d.staff.rows.splice(2, 1)[0];
+    const blank = d.staff.rows[0].map(() => ""); blank[h["성명"]] = "신규"; blank[m0[1]] = 1; d.staff.rows.push(blank);
+    const ph = d.phase.head; d.phase.rows[0][ph["매출"]] = 1;
+    const pe = d.pexp.head; d.pexp.rows[0][pe["1회차"]] = 777;
+    d.meta.stamp = "S0";
+    const r = W.plan(p, d, { stamp: "S1", calc: t.c });
+    const areas = r.changes.map(x => `${x.area}:${x.kind}`).sort().join();
+    const n = r.next, il = n.internal_labor.concat(n.external_labor);
+    const e0 = n.general_expenses.concat(n.custom_costs).find(e => e.dist_mode === "by_phase");
+    eq("working review: MM · rate · delete · add person, phase revenue, phase expense → by_phase, stamp warning",
+      [areas, il.find(x => x.staff_id === t.data.staff.rows[0][h["인력ID"]]).mm[m0[0]], il.find(x => x.staff_id === t.data.staff.rows[1][h["인력ID"]]).rate_overridden,
+        il.some(x => x.staff_id === gone[h["인력ID"]]), il.some(x => x.name === "신규" && x.staff_id), n.phases[0].revenue, e0 && e0.phase_amounts[0], r.warnings.length],
+      ["경비:change,분할계약:change,인력:add,인력:change,인력:change,인력:remove", 9, true, false, true, 1, 777, 2]);   // 경고: 저장 시각 · 구분 빈칸
   }
   console.log(`\nUnit: ${pass} / ${pass + fail} passed`);
   process.exit(fail ? 1 : 0);

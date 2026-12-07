@@ -1,7 +1,7 @@
 // =============================================================================
 // 사업검토서 · 종합보고서 수식 시험 (개발용, 약 15초) — node tools/tests/excel/excel_recalc.js
 //  여러 모양의 프로젝트로 사업검토서 · 종합보고서를 만든 뒤 LibreOffice 로 모든 수식을 다시 계산해
-//   1) 「검증」 시트(사업검토서): 양식 수식 값(B) = 프로그램 값(C)
+//   1) 「검증」 시트(사업검토서): 양식 수식 값(B) = 프로그램 값(C) (작업용 사업검토서는 회차 경계 달을 나누는 원 단위 차이 10원까지)
 //   2) 모든 수식 칸: LibreOffice 값 = 프로그램이 넣은 값 (사업검토서: static/js/core/formula.js 계산, 종합보고서: 화면 값 — Report.check 도 통과)
 //  필요: soffice(LibreOffice) · python3 + openpyxl. 없으면 건너뜀
 // =============================================================================
@@ -9,7 +9,7 @@
 const fs = require("fs"), path = require("path"), os = require("os");
 const { execFileSync } = require("child_process");
 const load = require("../load.js");
-const PC = load(["calc", "xlsx", "model", "formula", "template", "report"]);
+const PC = load(["calc", "xlsx", "model", "formula", "template", "report", "working"]);
 const M = PC.Model, T = PC.Template;
 
 const which = c => { try { execFileSync("which", [c], { stdio: "ignore" }); return true; } catch (e) { return false; } };
@@ -61,11 +61,14 @@ function cases() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "prjcost-recalc-"));
   let fail = 0;
   const list = [];
-  for (const tpl of ["단가고정", "단가변경", "종합보고서"]) cases().forEach(([n, p]) => list.push([`${tpl}-${n}`, p, tpl]));
+  for (const tpl of ["단가고정", "단가변경", "종합보고서", "작업용"]) cases().forEach(([n, p]) => list.push([`${tpl}-${n}`, p, tpl]));
   for (const [name, p, tpl] of list) {
     const calc = PC.Calc.calculateProjectCost(p, p.settings);
     let blob;
-    if (tpl === "종합보고서") {
+    if (tpl === "작업용") {
+      M.ensureStaffIds(p);
+      blob = PC.Xlsx.build(PC.Working.build(p, calc, {}));
+    } else if (tpl === "종합보고서") {
       const sheets = PC.Report.sheets(p, calc), ck = PC.Report.check(sheets);
       if (ck.failed.length || ck.problems.length) { fail++; console.log(`  [FAIL] ${name}: Report.check`, JSON.stringify(ck.failed.slice(0, 5)), JSON.stringify(ck.problems.slice(0, 3))); }
       blob = PC.Xlsx.build(sheets);
@@ -89,7 +92,7 @@ function cases() {
   const py = `
 import json, sys, openpyxl
 ours = openpyxl.load_workbook(sys.argv[1], data_only=True); lo = openpyxl.load_workbook(sys.argv[2], data_only=True); fx = openpyxl.load_workbook(sys.argv[1])
-tol = float(sys.argv[3])
+tol = float(sys.argv[3]); ctol = float(sys.argv[4])
 out = {"cells": 0, "diff": [], "check": []}
 def num(v): return 0 if v in (None, "") else v
 for ws in fx:
@@ -103,12 +106,12 @@ for ws in fx:
 ck = lo["검증"] if "검증" in lo.sheetnames else None
 for r in range(2, ck.max_row + 1 if ck else 0):
     b, c = num(ck.cell(r, 2).value), num(ck.cell(r, 3).value)
-    if not (isinstance(b, (int, float)) and abs(b - c) <= max(1e-6, abs(c) * 1e-9)): out["check"].append([ck.cell(r, 1).value, b, c])
+    if not (isinstance(b, (int, float)) and abs(b - c) <= max(ctol, abs(c) * 1e-9)): out["check"].append([ck.cell(r, 1).value, b, c])
 print(json.dumps(out, ensure_ascii=False, default=str))
 `;
   for (const [name] of list) {
     // 종합보고서: 넣은 값 = 화면 값(MM 은 소수 둘째 자리) — LibreOffice 합과 반올림 차이만 허용
-    const res = JSON.parse(execFileSync("python3", ["-c", py, path.join(dir, `${name}.xlsx`), path.join(dir, "lo", `${name}.xlsx`), /^종합보고서/.test(name) ? "0.006" : "1e-6"]).toString());
+    const res = JSON.parse(execFileSync("python3", ["-c", py, path.join(dir, `${name}.xlsx`), path.join(dir, "lo", `${name}.xlsx`), /^종합보고서/.test(name) ? "0.006" : "1e-6", /^작업용/.test(name) ? "10" : "1e-6"]).toString());
     const bad = res.diff.length || res.check.length;
     if (bad) fail++;
     console.log(`  [${bad ? "FAIL" : "OK"}] ${name}: ${res.cells} formula cells same as LibreOffice${/^종합보고서/.test(name) ? "" : `, check sheet ${res.check.length ? "differs" : "matches"}`}`);

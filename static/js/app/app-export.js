@@ -9,6 +9,15 @@
     ? String(name).replace(/(\.xlsx)$/i, "_시뮬레이션$1")
     : name;
 
+  // 작업용 사업검토서 — 내려받을 때의 저장 시각을 담아, 올릴 때 그 사이 다시 저장되었는지 알림
+  function exportWorking(ctx, calc) {
+    const { S, isDirty } = ctx;
+    const sheets = PC.Working.build(S.proj, calc, { file: S.file || "", stamp: S.mtime ? String(S.mtime) : "", app_version: (root.APP_CONFIG || {}).version || "", downloaded_at: PC.nowText() });
+    const name = simSuffixName(`작업용_사업검토서_${PC.safeId(S.proj.project_id || "프로젝트")}.xlsx`, S);
+    PC.UI.download(PC.Xlsx.build(sheets), name);
+    PC.UI.toast(`${name} 을(를) 만들었습니다 — 노랑 칸을 고친 뒤 [엑셀 열기]로 올리면 바뀐 내용을 보여 줍니다.${isDirty() ? " (저장하지 않은 변경이 들어 있습니다)" : ""}`, "ok");
+  }
+
   async function exportTemplate(ctx) {
     const { Calc, Store, UI } = PC;
     const { S, isDirty } = ctx;
@@ -29,6 +38,7 @@
     });
     if (!choice) return;
     if (choice.mode === "report") return exportReport(ctx);
+    if (choice.mode === "working") return exportWorking(ctx, calc);
 
     const tplName = choice.tpl;
     if (!tplName) return UI.toast("templates 폴더에 보고서 양식(xlsx)이 없습니다.", "error");

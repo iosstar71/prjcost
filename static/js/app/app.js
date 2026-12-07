@@ -1709,11 +1709,52 @@
     notice("");
     if (announce) UI.toast(`${Store.label} 폴더를 연결했습니다 — 프로젝트 ${S.list.length}개`, "ok");
   }
+  // 작업용 사업검토서 올리기: 같은 프로젝트 → 바뀐 내용 미리보기 → 버전 '엑셀 반영 전' 저장 후 반영, 다른 · 새 ID → 새 프로젝트로
+  async function applyWorking(data, fileName) {
+    const id = String(data.meta.project_id || "").trim();
+    const same = id && id === String(S.proj.project_id || "").trim();
+    let base = S.proj;
+    if (!same) {
+      const pick = await UI.choose("작업용 사업검토서", `이 파일은 ${id ? `프로젝트 ${id}` : "빈 양식"}에서 내려받았습니다. 지금 연 프로젝트(${S.proj.project_id || "새 프로젝트"})와 다릅니다.\n그 프로젝트에 반영하려면 그 프로젝트를 먼저 연 뒤 다시 올리세요.`,
+        [{ id: "cancel", label: "취소" }, { id: "new", label: "새 프로젝트로 만들기", cls: "primary" }]);
+      if (pick !== "new" || !(await guardDirty())) return;
+      base = M.newProject(S.master);
+      if (id) base.project_id = id;
+      if (data.meta.date_mode) base.date_mode = String(data.meta.date_mode);
+    }
+    const r = PC.Working.plan(base, data, { stamp: same && S.mtime ? String(S.mtime) : "", calc: same ? curCalc() : null });
+    if (same && !r.changes.length) return UI.toast(`${fileName}: 바뀐 내용이 없습니다.`, "ok");
+    const before = same ? curCalc().summary : null, after = Calc.calculateProjectCost(r.next, S.master).summary;
+    const money = v => `${PC.won(v)}원`;
+    const head = before
+      ? `총 원가 ${money(before.total_cost)} → ${money(after.total_cost)} · 이익 ${money(before.profit)} → ${money(after.profit)}`
+      : `총 원가 ${money(after.total_cost)} · 이익 ${money(after.profit)}`;
+    const MARK = { add: "+", change: "~", remove: "−" };
+    const lines = r.changes.slice(0, 30).map(x => `${MARK[x.kind]} [${x.area}] ${x.text}`);
+    const msg = `${head}\n\n${lines.join("\n")}${r.changes.length > 30 ? `\n… 외 ${r.changes.length - 30}건` : ""}${r.warnings.length ? `\n\n주의\n${r.warnings.map(w => `· ${w}`).join("\n")}` : ""}`;
+    const ok = await UI.choose(`작업용 사업검토서 반영 — 바뀐 내용 ${r.changes.length}건`, same ? `${msg}\n\n반영하기 전 자료는 버전 '엑셀 반영 전'으로 남습니다.` : msg,
+      [{ id: "cancel", label: "취소" }, { id: "ok", label: same ? "버전 저장 후 반영" : "새 프로젝트로 열기", cls: "primary" }]);
+    if (ok !== "ok") return;
+    if (!same) {
+      setProject(M.normalize(r.next, S.master), null, null);
+      S.savedRev = -1;
+      renderSaveState();
+      return UI.toast(`${fileName} 로 새 프로젝트를 만들었습니다. [저장]하면 projects 폴더에 기록합니다.`, "ok");
+    }
+    pushUndo(true);
+    const p = S.proj, no = (p.versions || []).reduce((m, v) => Math.max(m, v.no || 0), 0) + 1;
+    const versions = (p.versions || []).concat([{ no, name: "엑셀 반영 전", memo: fileName, saved_at: PC.nowText(), data: M.snapshot(p) }]);
+    S.proj = M.normalize(Object.assign(r.next, { versions }), S.master);
+    render();
+    if (S.file) { if (await save(false)) UI.toast(`${fileName} 을(를) 반영하고 저장했습니다 (반영 전 자료는 V${no}. 엑셀 반영 전).`, "ok"); }
+    else UI.toast(`${fileName} 을(를) 반영했습니다 — 반영 전 자료는 V${no}. 엑셀 반영 전. [저장]을 눌러 기록하세요.`, "ok");
+  }
   async function upload(fileObj) {
     if (!fileObj) return;
-    if (!(await guardDirty())) return;
     try {
       const p = await Store.readUpload(fileObj, S.master);
+      if (p.working) return applyWorking(p.working, fileObj.name);   // 지금 프로젝트에 반영 — 저장 안 한 변경도 그대로 둠
+      if (!(await guardDirty())) return;
       setProject(p, null, null);
       S.savedRev = -1;   // 아직 폴더에 없음 → 저장 안 됨
       renderSaveState();

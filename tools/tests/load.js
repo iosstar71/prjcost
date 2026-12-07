@@ -7,7 +7,7 @@ const JS = path.join(ROOT, "static", "js");
 const FILES = {
   util: "common/util", icons: "common/icons", ui: "common/ui",
   calc: "core/calc", "calc-sim": "core/calc-sim", model: "core/model", "settings-io": "core/settings-io", xlsx: "core/xlsx", workbook: "core/workbook", formula: "core/formula", store: "core/store",
-  report: "report/report", template: "report/template", "builtin-templates": "report/builtin-templates",
+  report: "report/report", template: "report/template", working: "report/working", "builtin-templates": "report/builtin-templates",
   "app-modals": "app/app-modals", config: "config/app-config"
 };
 function load(names) {

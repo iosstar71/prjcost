@@ -299,6 +299,13 @@
               <div class="review-opt-desc">통합보고 · 항목별 상세 · 투입현황(· 부서별 손익)을 A4 인쇄 레이아웃과 Excel 합계 수식으로 출력합니다.</div>
             </div>
           </label>
+          <label class="review-opt-card" data-opt="working">
+            <input type="radio" name="revOpt" value="working">
+            <div class="review-opt-body">
+              <div class="review-opt-title"><span>작업용 사업검토서 (엑셀에서 고쳐 다시 올리기)</span></div>
+              <div class="review-opt-desc">투입 MM · 단가 · 경비 · 분할계약을 노랑 칸에서 고치고 [엑셀 열기]로 올리면 바뀐 내용을 미리 보고 반영합니다.</div>
+            </div>
+          </label>
         </div>
         <div class="actions">
           <button type="button" class="btn" id="revCancel">취소</button>

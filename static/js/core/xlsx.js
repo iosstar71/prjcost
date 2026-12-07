@@ -75,7 +75,7 @@
 
   // ---------- 꾸밈 ----------
   //  칸 꾸밈 = 이름(아래 NAMED) 또는 객체 { font: { b, i, sz, color }, fill: "D9D9D9", border: "thin" | "medium" | "light" | { l, r, t, b },
-  //            fmt: 기본 번호 | "#,##0" 같은 서식 글, h: left|center|right, v: top|center|bottom, wrap, indent }
+  //            fmt: 기본 번호 | "#,##0" 같은 서식 글, h: left|center|right, v: top|center|bottom, wrap, indent, lock: 0 (시트를 보호해도 고칠 수 있는 칸) }
   //  build 할 때 쓴 꾸밈만 모아 styles.xml 을 만듦
   const NAMED = {
     plain: {},
@@ -106,7 +106,8 @@
           fill: o.fill ? idx(fills, argb(o.fill)) : 0,
           border: o.border ? idx(borders, JSON.stringify(typeof o.border === "string" ? { l: o.border, r: o.border, t: o.border, b: o.border } : o.border)) : 0,
           fmt: o.fmt === undefined ? 0 : typeof o.fmt === "number" ? o.fmt : 164 + idx(fmts, o.fmt),
-          al: o.h || o.v || o.wrap || o.indent ? { h: o.h, v: o.v, wrap: o.wrap, indent: o.indent } : null
+          al: o.h || o.v || o.wrap || o.indent ? { h: o.h, v: o.v, wrap: o.wrap, indent: o.indent } : null,
+          open: o.lock === 0
         };
         const i = xfs.length;
         xfs.push(x); ids.set(key, i);
@@ -120,7 +121,8 @@
         const xfXml = x => {
           if (typeof x === "string") return "<xf/>";
           const al = x.al ? `<alignment${x.al.h ? ` horizontal="${x.al.h}"` : ""}${x.al.v ? ` vertical="${x.al.v}"` : ""}${x.al.wrap ? ' wrapText="1"' : ""}${x.al.indent ? ` indent="${x.al.indent}"` : ""}/>` : "";
-          return `<xf numFmtId="${x.fmt}" fontId="${x.font}" fillId="${x.fill}" borderId="${x.border}" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1"${al ? ` applyAlignment="1">${al}</xf>` : "/>"}`;
+          const inner = al + (x.open ? '<protection locked="0"/>' : "");
+          return `<xf numFmtId="${x.fmt}" fontId="${x.font}" fillId="${x.fill}" borderId="${x.border}" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1"${al ? ' applyAlignment="1"' : ""}${x.open ? ' applyProtection="1"' : ""}${inner ? `>${inner}</xf>` : "/>"}`;
         };
         return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">${fmts.length ? `<numFmts count="${fmts.length}">${fmts.map((f, i) => `<numFmt numFmtId="${164 + i}" formatCode="${xmlEsc(f)}"/>`).join("")}</numFmts>` : ""}
@@ -178,9 +180,11 @@
     const dvs = (sh.validations || []).filter(v => v && v.sqref && v.formula);
     const dvXml = dvs.length ? `<dataValidations count="${dvs.length}">${dvs.map(v => `<dataValidation type="${v.type || "list"}" allowBlank="${v.allowBlank === false ? "0" : "1"}" showInputMessage="1" showErrorMessage="1" sqref="${xmlEsc(v.sqref)}"><formula1>${xmlEsc(v.formula)}</formula1></dataValidation>`).join("")}</dataValidations>` : "";
     return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">${pr}${view}${fmt}${cols}<sheetData>${rows}</sheetData>${merges.length ? `<mergeCells count="${merges.length}">${merges.map(m => `<mergeCell ref="${m}"/>`).join("")}</mergeCells>` : ""}${dvXml}${setup}</worksheet>`;
+<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">${pr}${view}${fmt}${cols}<sheetData>${rows}</sheetData>${sh.protect ? PROTECT : ""}${merges.length ? `<mergeCells count="${merges.length}">${merges.map(m => `<mergeCell ref="${m}"/>`).join("")}</mergeCells>` : ""}${dvXml}${setup}</worksheet>`;
   }
 
+  // 시트 보호 (암호 없음 — [검토 > 시트 보호 해제]로 풀 수 있음): 잠그지 않은 칸만 고침, 줄 넣기 · 지우기 · 서식은 허용
+  const PROTECT = '<sheetProtection sheet="1" objects="1" scenarios="1" formatCells="0" formatColumns="0" formatRows="0" insertRows="0" deleteRows="0" sort="0" autoFilter="0"/>';
   const hasFormula = sh => (sh.rows || []).some(row => ((Array.isArray(row) ? row : (row && row.cells) || [])).some(c => c && typeof c === "object" && c.f));
   function build(sheets, opts) {
     const n = sheets.length;

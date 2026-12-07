@@ -186,7 +186,7 @@ table.comp tfoot tr + tr td { border-top: 1px solid var(--line); }
 .overlay { position: fixed; inset: 0; background: var(--overlay-bg); display: grid; place-items: center; z-index: var(--z-modal); padding: 16px; }
 .dialog { width: min(480px, 100%); background: var(--card); border: 1px solid var(--line); border-radius: var(--radius-lg); padding: 20px; box-shadow: var(--shadow-dialog); }
 .dialog h3 { margin: 0 0 8px; font-size: var(--fs-md); }
-.dialog p { margin: 0 0 18px; color: var(--text-sub); white-space: pre-line; }
+.dialog p { margin: 0 0 18px; color: var(--text-sub); white-space: pre-line; max-height: 60vh; overflow: auto; }
 .dialog .actions { display: flex; justify-content: flex-end; gap: 8px; }
 /* SimpleL 표준 Notice 알림 — 화면 가로 중앙, 헤더·탭 바로 아래 (한 번에 1개) */
 .toasts { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); z-index: var(--z-toast); width: max-content; max-width: min(64vw, 720px); pointer-events: none; }

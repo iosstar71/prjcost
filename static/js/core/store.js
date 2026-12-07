@@ -224,11 +224,9 @@
     // ---- 올리기 (폴더 밖의 엑셀): 이 프로그램이 저장한 파일 또는 업로드 양식 ----
     async readUpload(fileObj, master) {
       const wb = await X.read(fileObj);
+      if (PC.Working.isBook(wb)) return { working: PC.Working.read(wb) };   // 작업용 사업검토서 → 처리는 app.js (미리보기 후 반영)
       const json = PC.Workbook.readStateJson(wb);
-      if (json) {
-        const merged = wb.sheet("월별투입(원본)") ? PC.Workbook.parseWorkingReview(wb, json) : json;
-        return M.normalize(merged, master);
-      }
+      if (json) return M.normalize(json, master);
       const first = wb.sheets.find(s => !s.hidden);
       if (!first) throw new Error("읽을 시트가 없습니다.");
       return M.fromTemplateRows(first.rows.slice(1), master);

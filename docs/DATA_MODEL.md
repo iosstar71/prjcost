@@ -88,3 +88,9 @@ expense_accounts[{account, category, unit_amount, desc}] — category: `general`
 
 ## 인력 표의 목록에 없는 값
 - `Model.unknownRefs(project)` 가 내부 · 외주 인력의 영역 · 시스템 · 부서 · 근무지 · 기술등급 · 직급 · 협력사 · 제안 직무 · 제안 등급 중 기준정보 목록에 없는 값을 찾음. 저장 전에 `Model.fixUnknownRefs(project, refs, "blank" | "add")` — add 는 이름만 있는 목록에 더하고 단가가 따르는 목록(직급 · 협력사 · 제안 직무)은 비움
+
+## 작업용 사업검토서 (`static/js/report/working.js` — `PC.Working`)
+- 숨김 시트 `_정보`: `format` = `PMHubCost.WorkingReview`, `schema` 1, `project_id`, `file`, `stamp`(내려받을 때 프로젝트 파일의 저장 시각), `app_version`, `downloaded_at`, `date_mode`, `months`(쉼표로 이은 달), `phases`
+- 읽기(`read`)는 시트 이름과 머리글 이름으로 — 원가상세 `인력ID` · 경비/분할계약_경비 `경비ID` · 분할계약 `회차` 가 첫 칸인 줄이 머리글, `YYYY-MM` 머리글이 달 열(같은 달이 두 번이면 앞의 것 = MM 입력), "합계" 줄에서 멈춤
+- 줄 찾기: 인력 = `staff_id`(I-001 · E-001), 경비 = `G01`(일반경비 순서) · `C01`(기타경비 순서). ID 가 빈 줄 = 새로 더함, 파일에 없는 줄 = 삭제
+- 반영(`plan`): 사람 정보 · 달별 MM(`target_mm` 다시 합산) · 단가(바뀌면 `rate_snapshot` + `rate_overridden`), 경비 달별 금액(바뀌면 `dist_mode` manual) · 회차 금액(바뀌면 by_phase + `phase_amounts`), 회차(제목 · 기간 · `end_share` · 매출 · 별도 원가), 개요(이름 · 고객사 · PM · 영업대표 · 기간 · 계약 매출)

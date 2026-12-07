@@ -282,6 +282,14 @@ const FIX = JSON.parse(fs.readFileSync(path.join(load.TESTS, "fixtures/sample_v1
     const lastTh = await page.evaluate(() => { const th = [...document.querySelectorAll("#panel table.phase-matrix thead th")]; return th.length ? th[th.length - 1].textContent : ""; });
     check("Split contract: the next contract shows the start share (1 − end share), editing it updates the earlier one; balance column at the right end",
       startShare === "0.7" && endShare === 0.4 && /잔액 \(미배정\)/.test(lastTh), JSON.stringify({ startShare, endShare, lastTh }));
+    // 일자 모드: 마지막 회차가 프로젝트 끝 날보다 먼저(같은 달) 끝나면 '끝 달 몫' 칸 + 빈 기간 알림, 나머지는 잔액(미배정)
+    const tail = await page.evaluate(() => {
+      const p = PC.Calc ? PC.App.S.proj : null, q = JSON.parse(JSON.stringify(p));
+      q.date_mode = "date"; q.end_date = q.end_date.length === 10 ? q.end_date : PC.lastDayYm(q.end_date.slice(0, 7));
+      const last = q.phases[q.phases.length - 1]; last.end_ym = q.end_date.slice(0, 7); last.end_date = `${last.end_ym}-04`; last.end_share = "";
+      return { open: PC.Calc.phaseTailOpen(q, last), share: PC.Calc.defaultEndShare(last.end_date, q.end_date) };
+    });
+    check("Date mode: a last contract ending before the project end in the same month gets an end share (days up to the project end day)", tail.open === true && tail.share > 0 && tail.share < 0.3, JSON.stringify(tail));
     // 달력: 월 ◀ ▶ 를 눌러도 닫히지 않고 해가 바뀜
     await page.locator('input[data-bind="phases.0.start_ym"]').locator("xpath=..").locator("[data-dp-open]").first().click();
     await page.waitForSelector(".dp-nav", { timeout: 3000 }).catch(() => {});
@@ -698,6 +706,52 @@ const FIX = JSON.parse(fs.readFileSync(path.join(load.TESTS, "fixtures/sample_v1
     let py = "";
     try { py = execFileSync("python3", ["-c", `import openpyxl,json,sys;wb=openpyxl.load_workbook(sys.argv[1]);ws=wb["State_Master"];print(json.loads("".join(str(r[0]) for r in ws.iter_rows(values_only=True) if r[0]))["project_id"], ws.sheet_state)`, tmp], { encoding: "utf8" }).trim(); } catch (e) { py = "python/openpyxl unavailable: " + e.message.split("\n")[0]; }
     check("The saved project data (hidden State_Master, column A pieces) is readable by another tool (openpyxl)", py === "PRJ-V4-OLD hidden", py);
+    // 프로젝트 ID 변경: 저장한 프로젝트는 읽기 전용 칸 + [ID 변경] — 같은 ID 는 창에서 막고, 복사를 고르면 새 파일로 바로 저장
+    await page.evaluate(() => { PC.App.S.savedRev = PC.App.S.rev; });
+    await page.selectOption("#projectSelect", "PRJ-V4-OLD.xlsx");
+    if (await page.$(".dialog button[data-id='discard']")) await page.click(".dialog button[data-id='discard']");
+    await page.waitForFunction(() => PC.App.S.file === "PRJ-V4-OLD.xlsx", null, { timeout: 5000 }).catch(() => {});
+    // 작업용 사업검토서: 내려받기 (시트 · 노랑 칸 잠금 해제) → MM 하나 고친 파일 올리기 → 미리보기 → 버전 저장 후 반영
+    await page.evaluate(() => { const orig = PC.UI.download; PC.UI.download = (b, n) => { window.__lastDownload = n; return orig(b, n); }; });
+    await page.click("#btnReview"); await page.waitForSelector("#revOk");
+    await page.check('input[name="revOpt"][value="working"]');
+    const [wdl] = await Promise.all([page.waitForEvent("download"), page.click("#revOk")]);
+    const wpath = path.join(require("os").tmpdir(), `pmhubcost_working_${Date.now()}.xlsx`);
+    await wdl.saveAs(wpath);
+    const PCw = load(["calc", "xlsx", "model", "formula", "working"]);
+    const wwb = await PCw.Xlsx.read(fs.readFileSync(wpath));
+    check("Working review downloads with input sheets and hidden info (안내 · 사업개요 · 원가상세 · 경비 · 분할계약 · 분할계약_경비 · 검증)",
+      PCw.Working.isBook(wwb) && ["안내", "사업개요", "원가상세", "경비", "분할계약", "분할계약_경비", "검증"].every(n => wwb.sheet(n)) && /^작업용_사업검토서_PRJ-V4-OLD\.xlsx$/.test(await page.evaluate(() => window.__lastDownload)), wwb.sheets.map(x => x.name).join());
+    const wd = PCw.Working.read(wwb), wh = wd.staff.head, wm = wd.staff.months[0];
+    const wid = wd.staff.rows[0][wh["인력ID"]], vers0 = await page.evaluate(() => (PC.App.S.proj.versions || []).length);
+    wd.staff.rows[0][wm[1]] = 3.5;
+    const wproj = await page.evaluate(() => JSON.parse(JSON.stringify(PC.App.S.proj)));
+    // 고친 파일: 같은 프로젝트에서 그 칸만 바꿔 다시 만든 것 (프로그램이 읽는 칸은 같음)
+    const wedit = JSON.parse(JSON.stringify(wproj)), wrow = wedit.internal_labor.concat(wedit.external_labor).find(r => r.staff_id === wid);
+    wrow.mm = Object.assign({}, wrow.mm, { [wm[0]]: 3.5 });
+    const wsheets = PCw.Working.build(wedit, PCw.Calc.calculateProjectCost(wedit, wedit.settings), { stamp: PCw.Working.read(wwb).meta.stamp });
+    const wup = path.join(require("os").tmpdir(), `pmhubcost_working_edit_${Date.now()}.xlsx`);
+    fs.writeFileSync(wup, Buffer.from(await PCw.Xlsx.build(wsheets).arrayBuffer()));
+    await page.setInputFiles("#uploadInput", wup);   // 파일 경로는 영문으로 (Playwright 가 한글 경로 파일을 조용히 못 올림)
+    await page.waitForSelector(".dialog", { timeout: 8000 }).catch(() => {});
+    const wprev = await page.textContent(".dialog");
+    check("Uploading a working review shows the changes and cost before → after", /바뀐 내용 1건/.test(wprev) && wprev.includes(`${wm[0]} MM`) && /총 원가 .+ → /.test(wprev), wprev.slice(0, 300));
+    await page.click('.dialog button[data-id="ok"]');
+    await page.waitForFunction(n => (PC.App.S.proj.versions || []).length > n && !document.getElementById("saveState").classList.contains("dirty"), vers0, { timeout: 5000 }).catch(() => {});
+    const wafter = await page.evaluate(([id, m]) => { const p = PC.App.S.proj, r = p.internal_labor.concat(p.external_labor).find(x => x.staff_id === id); const v = p.versions[p.versions.length - 1]; return { mm: r.mm[m], ver: v.name, dirty: document.getElementById("saveState").classList.contains("dirty"), dlg: (document.querySelector(".dialog") || {}).textContent || "" }; }, [wid, wm[0]]);
+    check("Applying keeps the old data as version '엑셀 반영 전' and saves", wafter.mm === 3.5 && wafter.ver === "엑셀 반영 전" && !wafter.dirty, JSON.stringify(wafter));
+    await page.click('[data-act="showTab"][data-args*="info"]');
+    const roId = await page.$eval('#panel input.readonly-inp[aria-label="프로젝트 ID"]', e => e.readOnly).catch(() => false);
+    await page.click('#panel [data-act="changeProjectId"]');
+    await page.click(".dialog .btn.primary");
+    const sameErr = await page.textContent(".dialog .form-err").catch(() => "");
+    await page.fill('.dialog [data-key="id"]', "PRJ-V4-COPY");
+    await page.selectOption('.dialog select[data-key="mode"]', "copy");
+    await page.click(".dialog .btn.primary");
+    await page.waitForFunction(() => PC.App.S.file === "PRJ-V4-COPY.xlsx", null, { timeout: 5000 }).catch(() => {});
+    const idc = await page.evaluate(() => ({ file: PC.App.S.file, list: (PC.App.S.list || []).map(x => x.file).filter(f => /PRJ-V4/.test(f)).sort() }));
+    check("Project ID: read-only field with [ID 변경]; the same ID is refused in the dialog; copy saves a new file and keeps the old one",
+      roId && /같습니다/.test(sameErr) && idc.file === "PRJ-V4-COPY.xlsx" && idc.list.join() === "PRJ-V4-COPY.xlsx,PRJ-V4-OLD.xlsx", JSON.stringify({ roId, sameErr, idc }));
     check("No page errors", errors.length === 0, errors.join(" | "));
   } finally {
     await browser.close();
