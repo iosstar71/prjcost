@@ -20,7 +20,7 @@
 | materials[] | 재료비 {category(구분), content(내용), amount(원)} — 총 원가에 포함, 달에는 고르게 |
 | versions[] | 버전(기준선): no · name(초기 계획 · 실계약 …) · memo · saved_at · data(그때의 프로젝트 자료 — versions 는 빼고) |
 | general_expenses[] · custom_costs[] | name · dept(비우면 공통) · dist_mode(`equal_total` 총액 균등 / `fill_all` 매달 같은 금액 / `manual` 달마다 / `by_phase` 회차별 금액) · total_input · unit_input · monthly{} · phase_amounts[](by_phase — 회차 순서의 금액, 회차를 지우면 같은 칸도 지움) · memo |
-| phases[] (최대 5) | title · start_ym · end_ym(계산은 월) · start_date · end_date(date_mode 가 `date` 일 때 입력 — 고치면 월도 맞춤) · end_share(0~1, 다음 회차가 같은 달에 시작할 때 그 달의 이 회차 몫 — 비우면 예전처럼 두 회차 모두 그 달 전체) · revenue · override_cost(비우면 기간 원가 합) · dept_revenue{부서: 원}(회차 × 부서 매출) |
+| phases[] (최대 5) | title · start_ym · end_ym(계산은 월) · start_date · end_date(date_mode 가 `date` 일 때 입력 — 고치면 월도 맞춤) · end_share(0~1, 다음 회차가 같은 달에 시작할 때 그 달의 이 회차 몫 — 비우면 예전처럼 두 회차 모두 그 달 전체. 뒤 회차 화면의 '시작 달 몫'은 1 − 이 값으로 보여 주고 따로 저장하지 않음. 마지막 회차가 프로젝트 끝 달보다 앞선 달에 끝나면 그 달의 몫 — 나머지는 미배정) · revenue · override_cost(비우면 기간 원가 합) · dept_revenue{부서: 원}(회차 × 부서 매출) |
 | mm_overhead_fixed | 인비례 계획값 {`category:account`: {YYYY-MM: 금액}} — 계정 · 달이 처음 생길 때 자동값으로 채움(`Model.fixMmOverheads`), MM · 기준금액이 바뀌어도 그대로, [변경계획 불러오기]로 고른 달만 새 자동값으로(`Model.loadMmPlan`) |
 | mm_overhead_overrides | 인비례 수기 값 {`category:account`: {YYYY-MM: 금액}} — 계획값보다 먼저 |
 | estimate | estimate_no · estimate_date · note · applied_to_revenue · labor[{role, level, mm(견적 MM), unit_price(비우면 제안 단가), memo}] · items[{item_name, spec, qty, unit_price, memo}] (SW · HW 등) · discount_rate(%) · round_unit(절사 단위, 1 = 안 함) |
@@ -39,7 +39,7 @@ expense_accounts[{account, category, unit_amount, desc}] — category: `general`
 - 내부 인건비 = MM × 그 달 단가, 외주 인건비 = MM × 그 달 단가
 - 내부 그 달 단가 = 매입단가(base_rate, 비우면 직급 단가) → 직급의 1차 변경월부터 1차 단가 → 2차 변경월부터 2차 단가 (매입단가를 넣은 사람도 — `Calc.resolveInternalRate`)
 - 분할계약(phases) = 회차 원가(cost — 별도 원가가 있으면 그 값, calc_cost 는 계산값)와 그 기간의 internal_labor · external_labor · expense(일반 + 인비례 + 기타)
-  - 경계 달(`Calc.phaseSplit`): 회차 i 의 끝 달 = 회차 i+1 의 시작 달이고 end_share 가 있으면 그 달의 모든 원가 · MM 을 나눔 — 금액은 앞 회차 몫을 원 단위로 반올림하고 나머지를 뒤 회차에, MM 은 소수 2자리. 회차 원가 · 부서별 회차 손익 · 회차 원가 구성(phaseMatrix) · 투입현황 회차 축이 같은 몫을 씀. 기본 몫은 끝나는 날 ÷ 그 달 날수(`Calc.defaultEndShare`, 3/10 → 0.32)
+  - 경계 달(`Calc.phaseSplit`): 회차 i 의 끝 달 = 회차 i+1 의 시작 달이고 end_share 가 있으면 그 달의 모든 원가 · MM 을 나눔 — 금액은 앞 회차 몫을 원 단위로 반올림하고 나머지를 뒤 회차에, MM 은 소수 2자리. 회차 원가 · 부서별 회차 손익 · 회차 원가 구성(phaseMatrix) · 투입현황 회차 축이 같은 몫을 씀. 기본 몫은 끝나는 날 ÷ 그 달 날수(`Calc.defaultEndShare`, 3/10 → 0.32). 마지막 회차의 끝 달 몫은 `phaseSplit(phases, 프로젝트 끝 달)` 이 `{ s, i, last: true }` 로 두고, 나머지는 어느 회차에도 넣지 않음(잔액 열 · 투입현황 "미배정")
   - 회차별 금액 경비(by_phase): 회차 금액을 그 회차 달에 똑같이 나누고(경계 달은 두 회차 몫을 더함), 회차 원가에는 입력한 금액 그대로 (경계 몫 비율을 쓰지 않음)
   - 점검(`Calc.phaseCheck`): 겹침 · 한 달에 경계 둘 이상 · 경계 몫 미입력 · 빈 달 · 일자 틈 · 일자 겹침
 - 부서별 손익(Calc.deptSummary) = 인건비 · 인비례(계정마다 그 사람 MM × 기준금액)는 인력의 dept, 일반 · 기타경비는 항목의 dept(비거나 목록에 없으면 공통 → dept_common_basis 로 나눔), 매출은 dept_revenue(회차는 phases[i].dept_revenue — Calc.phaseDeptSummary). 인비례 · 공통경비는 달마다 나눠 더함(회차 합 = 전체). 회차에 별도 원가가 있으면 부서 비율대로 맞춤. 부서를 고르지 않은 인력은 '(미지정)' 줄. 끝수는 가장 큰 부서에 → 합계 = 통합
@@ -77,3 +77,14 @@ expense_accounts[{account, category, unit_amount, desc}] — category: `general`
 - 열 때 프로젝트의 기준정보 이름 · 날짜가 폴더 마스터와 다르면 한 줄 알림 (`Model.masterGap`)
 - [마스터를 이 프로젝트에 반영]은 이름 · 날짜를 바꾸지 않음 (프로젝트에 없을 때만 마스터 것)
 - [이 목록을 마스터로 저장]은 프로젝트 쪽 날짜가 마스터보다 이르면 한 번 더 확인
+
+## 설정 파일 (`projects/<project_id>_설정.xlsx` — `SettingsIO`)
+- 프로젝트 settings 를 묶음별 시트로 (`SettingsIO.SHEETS` · `sheets` · `fromWorkbook`), 머리 시트에 프로젝트 ID · 이름 · 프로그램 버전 · 저장 시각. 이름이 `_설정.xlsx` 로 끝나면 프로젝트 목록에서 뺌 (`Store.SETTINGS_RE`)
+- 가져오기 `SettingsIO.importSettings(project, 설정, { groups, mode })` — mode: `add`(없는 것만 더함) · `overwrite`(같은 이름은 바꾸고 더함) · `replace`(묶음 통째로, 단 인력 · 견적에서 쓰는 이름은 남김). 프로젝트 파일도 출처가 될 수 있음(State_Master 의 settings)
+- 저장할 때 같은 이름의 설정 파일이 있으면 `backups/` 로 먼저 복사
+
+## 폴더의 보관 위치
+- `backups/renamed/<예전 파일>_<시각>.xlsx` — 프로젝트 ID 를 바꾸며 [파일 이름도 바꾸기]를 고르고 저장했을 때의 예전 파일 (`Store.retireFile`)
+
+## 인력 표의 목록에 없는 값
+- `Model.unknownRefs(project)` 가 내부 · 외주 인력의 영역 · 시스템 · 부서 · 근무지 · 기술등급 · 직급 · 협력사 · 제안 직무 · 제안 등급 중 기준정보 목록에 없는 값을 찾음. 저장 전에 `Model.fixUnknownRefs(project, refs, "blank" | "add")` — add 는 이름만 있는 목록에 더하고 단가가 따르는 목록(직급 · 협력사 · 제안 직무)은 비움

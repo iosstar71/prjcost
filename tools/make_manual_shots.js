@@ -25,7 +25,10 @@ const has = c => { try { execFileSync("which", [c], { stdio: "ignore" }); return
   const page = await ctx.newPage();
   const errors = [];
   page.on("pageerror", e => errors.push(e.message));
+  // node tools/make_manual_shots.js 10_phase 14_set_transfer → 그 그림만 다시 찍음 (화면이 바뀐 그림만)
+  const ONLY = process.argv.slice(2);
   const shot = async (name, o = {}) => {
+    if (ONLY.length && !ONLY.includes(name)) return;
     const file = path.join(OUT, `${name}.png`);
     if (!o.keepToast) await page.evaluate(() => { document.getElementById("toasts").innerHTML = ""; });
     if (o.el && o.maxH) { const b = await page.locator(o.el).first().boundingBox(); await page.screenshot({ path: file, fullPage: true, clip: { x: b.x, y: b.y + (await page.evaluate(() => window.scrollY)), width: b.width, height: Math.min(b.height, o.maxH) } }); }
@@ -132,7 +135,7 @@ const has = c => { try { execFileSync("which", [c], { stdio: "ignore" }); return
     await shot("13_save_version", { el: ".dialog" });
     await closeDialog();
     await tab("settings");
-    for (const s of ["rates", "vendors", "proposal_rates", "fx", "forms", "grades", "masterfile"]) { await sub(s); await shot(`14_set_${s}`, { el: "#panel" }); }
+    for (const s of ["rates", "vendors", "proposal_rates", "fx", "forms", "grades", "masterfile", "transfer"]) { await sub(s); await shot(`14_set_${s}`, { el: "#panel" }); }
     await sub("rates"); await page.click('[data-act="bulkChangeMonths"]'); await page.waitForSelector(".dialog");
     await shot("14_bulk_months", { el: ".dialog" });
     await closeDialog();
