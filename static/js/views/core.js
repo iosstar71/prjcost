@@ -177,7 +177,7 @@
   }
 
   // ---------------- 경비 (일반 · 인비례 · 기타) ----------------
-  const MODES = [{ v: "equal_total", t: "총액 균등 분배" }, { v: "equal_active", t: "투입월 균등 분배" }, { v: "mm_prop", t: "투입공수 비례" }, { v: "fill_all", t: "매달 같은 금액" }, { v: "manual", t: "월별 직접 입력" }, { v: "pct_revenue", t: "매출 비율 (%)" }, { v: "pct_cost", t: "직접원가 비율 (%)" }];
+  const MODES = [{ v: "equal_total", t: "총액 균등 분배" }, { v: "equal_active", t: "투입월 균등 분배" }, { v: "mm_prop", t: "투입공수 비례" }, { v: "fill_all", t: "매달 같은 금액" }, { v: "manual", t: "월별 직접 입력" }, { v: "by_phase", t: "회차별 금액 (분할계약)" }, { v: "pct_revenue", t: "매출 비율 (%)" }, { v: "pct_cost", t: "직접원가 비율 (%)" }];
   const MAT_MODES = [{ v: "equal_total", t: "총액 균등 분배" }, { v: "equal_active", t: "투입월 균등 분배" }, { v: "mm_prop", t: "투입공수 비례" }, { v: "manual", t: "월별 직접 입력" }];
   function expenseGrid(list, p, c, label, diffSet, filterOn) {
     const months = c.months, rows = c.details[list], baseCur = p.base_currency || "KRW";
@@ -189,6 +189,7 @@
       { b: "dist_mode", t: "mode", l: "분배", th: `<th>분배 방식</th>`, cell: (r, base) => `<td>${sel(`${base}.dist_mode`, r.dist_mode || "equal_total", MODES, { label: "분배 방식", cls: "s-mode" })}</td>` },
       { b: "@amount", t: "num", l: "금액", th: `<th title="총액 균등: 전체 금액 / 매달 같은 금액: 한 달 금액 / 비율(%): 매출·직접원가 대비 %">입력 금액 · 비율</th>`, cell: (r, base) => {
         if (r.dist_mode === "manual") return `<td class="c"><span class="tag">달마다</span></td>`;
+        if (r.dist_mode === "by_phase") return `<td class="c"><button type="button" class="tag tag-link" data-act="showTab" data-args="${args("phase")}" title="[분할계약]의 회차별 경비 표에서 회차마다 금액을 넣습니다">회차별</button></td>`;
         if (r.dist_mode === "pct_revenue" || r.dist_mode === "pct_cost") return `<td>${inp(`${base}.rate_input`, r.rate_input || "", { type: "number", step: "0.1", kind: "num", cls: "w-sm", ph: "0", label: "비율(%)" })}<span class="cell-cost">${r.dist_mode === "pct_revenue" ? "매출 %" : "직접원가 %"}</span></td>`;
         const isFx = p.fx_enabled && r.currency && r.currency !== baseCur;
         return `<td>${fxInpWrap(isFx, r.currency, inp(r.dist_mode === "fill_all" ? `${base}.unit_input` : `${base}.total_input`, r.dist_mode === "fill_all" ? r.unit_input : r.total_input, { money: true, cls: "w-md", label: "입력 금액" }))}</td>`;
@@ -233,11 +234,15 @@
         const curAcc = (typeof o.acc_idx === "number" && accs[o.acc_idx]) ? accs[o.acc_idx] : null;
         const baseAcc = baseAccs.find(a => a && a.account === o.account && a.category === o.category);
         const ovKey = `${o.category}:${o.account}`;
-        const ovChanged = JSON.stringify(mmOvStore[ovKey] || {}) !== JSON.stringify(baseMmOv[ovKey] || {});
+        const baseFix = (ctx.sandbox.baseSnap && ctx.sandbox.baseSnap.mm_overhead_fixed) || {};
+        const ovChanged = JSON.stringify(mmOvStore[ovKey] || {}) !== JSON.stringify(baseMmOv[ovKey] || {})
+          || JSON.stringify((p.mm_overhead_fixed || {})[ovKey] || {}) !== JSON.stringify(baseFix[ovKey] || {});   // 계획값(불러오기)도 바뀐 것으로
         if (!baseAcc || !curAcc || Math.abs(num(curAcc.unit_amount) - num(baseAcc.unit_amount)) >= 0.005 || ovChanged) mmDiff.add(rIdx);
       });
     }
     const mmFilter = isSb && sbOnly && mmDiff.size > 0;
+    const mmPend = Object.fromEntries(PC.Calc.mmOverheadPending(p, c).map(g => [g.key, g]));
+    const mmPendN = Object.keys(mmPend).length;
     const mmRows = (d.mm_overheads || []).map((o, rIdx) => {
       const i = (typeof o.acc_idx === "number" && accs[o.acc_idx]) ? o.acc_idx : accs.findIndex(a => a && a.account === o.account && a.category === o.category);
       const accObj = i >= 0 ? accs[i] : null;
@@ -250,17 +255,18 @@
       const accCell = i >= 0 ? inp(`settings.expense_accounts.${i}.account`, o.account, { cls: "w-md", label: "인비례 계정" }) : `<b>${esc(o.account)}</b>`;
       const catCell = i >= 0 ? sel(`settings.expense_accounts.${i}.category`, o.category, [{ v: "mm_internal", t: "내부 · 인비례 대상" }, { v: "mm_external", t: "외주" }], { label: "대상 인력", cls: "s-md" }) : `<span class="tag">${o.category === "mm_internal" ? "내부 · 인비례 대상" : "외주"}</span>`;
       const rCls = [isSb && mmDiff.has(rIdx) ? "sim-diff-row" : "", mmFilter && !mmDiff.has(rIdx) ? "sim-diff-hidden" : ""].filter(Boolean).join(" ");
-      return `<tr data-row="${rIdx}"${rCls ? ` class="${rCls}"` : ""}><td class="c nowrap-cell"><div class="cell-flex">${i >= 0 ? btn("", "insertMmOverhead", [i], "icon-only ghost ins", "이 줄 아래에 새 줄 넣기", "plus") + del("settings.expense_accounts", i) : ""}</div></td><td class="l"><div class="name-fx-wrap">${accCell}${ovCnt ? ` <button type="button" class="btn sim-row-reset" data-act="resetMmOverhead" data-args="${args(ovKey)}" title="월별 수기 조정 ${ovCnt}개월 모두 초기화 (자동 계산 복원)">${icon("reset", "ic-xs")}</button>` : ""}${i >= 0 ? fxBadge(p, "settings.expense_accounts", i, accObj) : ""}</div></td>
+      return `<tr data-row="${rIdx}"${rCls ? ` class="${rCls}"` : ""}><td class="c nowrap-cell"><div class="cell-flex">${i >= 0 ? btn("", "insertMmOverhead", [i], "icon-only ghost ins", "이 줄 아래에 새 줄 넣기", "plus") + del("settings.expense_accounts", i) : ""}</div></td><td class="l"><div class="name-fx-wrap">${accCell}${ovCnt ? ` <button type="button" class="btn sim-row-reset" data-act="resetMmOverhead" data-args="${args(ovKey)}" title="월별 수기 조정 ${ovCnt}개월 모두 지우기 (계획값으로)">${icon("reset", "ic-xs")}</button>` : ""}${i >= 0 ? fxBadge(p, "settings.expense_accounts", i, accObj) : ""}</div></td>
         <td>${catCell}</td>
         <td>${unitInp}</td>
-        <td class="num exp-total-cell"><b>${mainTotal}</b>${isFx ? `<span class="cell-cost">${won(o.total_cost)}</span>` : ""}${ovCnt ? `<span class="cell-cost">수기 ${ovCnt}개월</span>` : ""}</td>
+        <td class="num exp-total-cell"><b>${mainTotal}</b>${isFx ? `<span class="cell-cost">${won(o.total_cost)}</span>` : ""}${ovCnt ? `<span class="cell-cost">수기 ${ovCnt}개월</span>` : ""}${mmPend[ovKey] ? `<span class="mm-plan-pend" title="MM · 기준금액으로 다시 계산한 값과 계획값의 차이 (${mmPend[ovKey].months.length}개월)">계산값과 ${mmPend[ovKey].diff > 0 ? "+" : ""}${isFx ? fxFmt(mmPend[ovKey].diff, cur) : won(mmPend[ovKey].diff)}${btn("", "loadMmPlan", [ovKey], "sm icon-only", "이 계정 변경계획 불러오기", "reset")}</span>` : ""}</td>
         ${months.map(m => {
-          const autoV = PC.pyRound(num(o.mm_monthly[m]) * num(o.unit_amount), 2);
+          const autoV = num((o.plan_monthly || {})[m]);
+          const calcV = num((o.auto_monthly || {})[m]);
           const hasOv = !PC.isBlank(ovMap[m]);
           const dispV = hasOv ? num(ovMap[m]) : autoV;
           const valStr = isFx ? fxFmt(dispV, cur) : won(dispV);
           const phStr = isFx ? fxFmt(autoV, cur) : won(autoV);
-          const ovInp = `<input type="text" inputmode="decimal" class="mm-ov-inp money${hasOv ? " overridden" : ""}" data-mm-ov="${esc(ovKey)}:${m}" data-auto="${autoV}" data-cur="${esc(cur)}" value="${esc(valStr)}" placeholder="${esc(phStr)}" title="${esc(m)} 인비례 금액 — 직접 수정 가능 (비우거나 자동값 ${phStr} 입력 시 자동 계산 복원)" aria-label="${esc(o.account)} ${m} 금액">`;
+          const ovInp = `<input type="text" inputmode="decimal" class="mm-ov-inp money${hasOv ? " overridden" : ""}" data-mm-ov="${esc(ovKey)}:${m}" data-auto="${autoV}" data-cur="${esc(cur)}" value="${esc(valStr)}" placeholder="${esc(phStr)}" title="${esc(m)} 인비례 금액 — 직접 고칠 수 있음 (비우면 계획값 ${phStr})${Math.abs(calcV - autoV) >= 0.5 ? ` · 지금 MM 으로 계산하면 ${isFx ? fxFmt(calcV, cur) : won(calcV)}` : ""}" aria-label="${esc(o.account)} ${m} 금액">`;
           return `<td>${fxInpWrap(isFx, cur, ovInp)}<span class="cell-cost">${mmFmt(o.mm_monthly[m])} MM${hasOv ? " · 수기" : ""}</span></td>`;
         }).join("")}</tr>`;
     }).join("");
@@ -293,7 +299,7 @@
             } }))
         ],
           foot: (d.materials || []).length ? `<tr class="total"><td></td><td colspan="4" class="l">재료비 합계</td><td class="num">${won(b.material)}${fxFootLine(d.materials || [], baseCur, !!p.fx_enabled)}</td>${months.map(m => `<td class="num">${won(sumBy(d.materials || [], r => (r.calc_monthly || {})[m]))}${fxFootLine(d.materials || [], baseCur, !!p.fx_enabled, m)}</td>`).join("")}</tr>` : "" })}</section>
-      <section>${subHead("인비례 경비 (월별 수기 조정 · 이월 지원)", "자동 계산(MM × 기준금액)을 기본으로 하며, 특정 월을 0으로 지우거나 이월금액을 직접 입력할 수 있습니다 · 비우면 자동 계산 복원", (isSb ? sandboxDiffChip(mmDiff.size, sbOnly) : "") + btn("인비례 경비", "addMmOverhead", [], "sm", "", "plus"))}
+      <section>${subHead("인비례 경비 (계획값 · 변경계획 불러오기)", "계정이 처음 들어올 때 MM × 기준금액으로 정한 계획값을 지킵니다 — MM · 기준금액을 바꿔도 금액은 그대로이고, [변경계획 불러오기]에서 고른 달만 반영 · 달마다 직접 고칠 수 있음(비우면 계획값)", (isSb ? sandboxDiffChip(mmDiff.size, sbOnly) : "") + (mmPendN ? btn(`변경계획 불러오기 (${mmPendN})`, "loadMmPlan", [""], "sm primary", "MM · 기준금액이 바뀌어 다시 계산한 값과 계획값이 다른 계정 · 달을 보고 골라 반영", "reset") : "") + btn("인비례 경비", "addMmOverhead", [], "sm", "", "plus"))}
         <div class="tbl-wrap"><table class="grid mm-oh-grid" data-freeze="2"><thead>${mmHead}</thead><tbody>${mmRows || empty(months.length + 5, "인비례 계정이 없습니다. 우측 [+ 인비례 경비] 버튼으로 추가하세요.")}
         ${mmRows ? `<tr class="total"><td></td><td colspan="3" class="l">인비례 합계</td><td class="num exp-total-cell">${won(b.internal_overhead + b.external_overhead)}${fxFootLine(d.mm_overheads || [], baseCur, !!p.fx_enabled)}</td>${months.map(m => `<td class="num">${won(num(d.internal_overhead_monthly[m]) + num(d.external_overhead_monthly[m]))}${fxFootLine(d.mm_overheads || [], baseCur, !!p.fx_enabled, m)}</td>`).join("")}</tr>` : ""}</tbody></table></div></section>
       <section>${subHead("기타경비", "", (isSb ? sandboxDiffChip(cusDiff.size, sbOnly) : "") + btn("기타경비", "addRow", ["custom_costs"], "sm", "", "plus"))}${expenseGrid("custom_costs", p, c, "기타경비", isSb ? cusDiff : null, cusFilter)}</section>
@@ -338,21 +344,33 @@
       }).join("")}
       ${hiddenIdx.length ? `<span class="tag warn">숨긴 회차 ${hiddenIdx.length}개 (${hiddenIdx.map(i => `${i + 1}회차`).join("·")}) — 잔액은 전체 ${phases.length}회차 합계 기준</span>` : ""}
       ${(() => {
-        const seen = new Map(), dup = new Set();
-        (c.phases || []).forEach(x => {
-          const ms = x.start_ym && x.end_ym ? PC.monthRange(x.start_ym, x.end_ym) : [];
-          ms.forEach(m => { if (seen.has(m)) dup.add(m); else seen.set(m, x.phase_no); });
-        });
-        return dup.size ? `<span class="tag bad">기간 겹침 ${dup.size}개월 (${[...dup].slice(0, 4).join(", ")}${dup.size > 4 ? "…" : ""}) — 중복 월 원가가 복수 회차에 합산됩니다</span>` : "";
+        const ck = PC.Calc.phaseCheck(p), list = (a, n = 4) => `${a.slice(0, n).join(", ")}${a.length > n ? "…" : ""}`;
+        return [
+          ck.overlap.length ? `<span class="tag bad">기간 겹침 ${ck.overlap.length}개월 (${list(ck.overlap)}) — 중복 월 원가가 복수 회차에 합산됩니다</span>` : "",
+          ck.multi.length ? `<span class="tag bad">한 달에 경계가 둘 이상 (${list(ck.multi)}) — 한 달은 두 회차까지만 나눌 수 있습니다</span>` : "",
+          ck.noShare.length ? `<span class="tag warn">경계 달 몫 미입력 (${list(ck.noShare)}) — 그 달 원가가 두 회차에 모두 합산됩니다</span>` : "",
+          ck.gaps.length ? `<span class="tag warn">회차 사이 빈 달 ${ck.gaps.length}개월 (${list(ck.gaps)})</span>` : "",
+          ck.dateGaps.length ? `<span class="tag warn">회차 사이 빈 날 (${list(ck.dateGaps, 2)})</span>` : "",
+          ck.dateOverlaps.length ? `<span class="tag bad">회차 일자 겹침 (${list(ck.dateOverlaps, 2)})</span>` : ""
+        ].join("");
       })()}
     </div>` : "";
 
+    const byDate = p.date_mode === "date";
+    const shareShown = i => {   // 다음 회차와 같은 달에 끝날 때만 (일자 입력에서 그 달 말일에 끝나면 나눌 것이 없음)
+      const ph = phases[i], nx = phases[i + 1];
+      if (!nx || !ph.end_ym || ph.end_ym !== nx.start_ym) return false;
+      return !(byDate && String(ph.end_date || "").length === 10 && ph.end_date === PC.lastDayYm(ph.end_ym));
+    };
     const phHeadCols = visIdx.map(i => {
       const ph = phases[i];
       return `<th class="phase-col-th"><div class="phase-th-top"><b>${i + 1}회차</b><button type="button" class="btn ghost-danger icon-only" data-act="removePhase" data-args="${args(i)}" title="${i + 1}회차 삭제" aria-label="${i + 1}회차 삭제">${icon("trash")}</button></div>
         <div class="phase-ym-stack">
-          <div class="phase-ym-line"><span>시작</span>${inp(`phases.${i}.start_ym`, ph.start_ym, { type: "month", cls: "phase-ym-inp", label: `${i + 1}회차 시작월` })}</div>
-          <div class="phase-ym-line"><span>종료</span>${inp(`phases.${i}.end_ym`, ph.end_ym, { type: "month", cls: "phase-ym-inp", label: `${i + 1}회차 종료월` })}</div>
+          ${byDate ? `<div class="phase-ym-line"><span>시작</span>${inp(`phases.${i}.start_date`, ph.start_date || (ph.start_ym ? `${ph.start_ym}-01` : ""), { type: "date", cls: "phase-ym-inp", label: `${i + 1}회차 시작일` })}</div>
+          <div class="phase-ym-line"><span>종료</span>${inp(`phases.${i}.end_date`, ph.end_date || (ph.end_ym ? PC.lastDayYm(ph.end_ym) : ""), { type: "date", cls: "phase-ym-inp", label: `${i + 1}회차 종료일` })}</div>`
+          : `<div class="phase-ym-line"><span>시작</span>${inp(`phases.${i}.start_ym`, ph.start_ym, { type: "month", cls: "phase-ym-inp", label: `${i + 1}회차 시작월` })}</div>
+          <div class="phase-ym-line"><span>종료</span>${inp(`phases.${i}.end_ym`, ph.end_ym, { type: "month", cls: "phase-ym-inp", label: `${i + 1}회차 종료월` })}</div>`}
+          ${shareShown(i) ? `<div class="phase-ym-line" title="${esc(`${ph.end_ym} 한 달 원가·MM 중 ${i + 1}회차 몫 (0~1). 나머지는 ${i + 2}회차로 — 금액은 원 단위로 반올림하고 끝수는 다음 회차에`)}"><span class="phase-share-lbl">경계 몫</span>${inp(`phases.${i}.end_share`, ph.end_share, { type: "number", step: "0.01", kind: "blank-num", cls: "phase-share-inp", ph: "0.00", label: `${i + 1}회차 경계 달 몫` })}</div>` : ""}
         </div></th>`;
     }).join("");
 
@@ -426,11 +444,27 @@
         </tr></thead><tbody>${revRow}${topSummaryRows}${compRows}${staffFootRows}</tbody></table></div>`
       : `<div class="tbl-wrap"><table class="phase-matrix"><tbody>${empty(3, "우측 상단 [+ 회차 추가]를 눌러 1~5회차 분할계약을 등록하세요. 시작월·종료월 기준으로 경비·인건비가 자동 집계됩니다.")}</tbody></table></div>`;
 
+    // 경비 × 회차: 회차별 금액(by_phase) 줄은 회차마다 입력, 다른 분배 방식은 계산된 회차 몫을 보여 주고 바꾸기 버튼
+    const expRows = [["general_expenses", "일반경비"], ["custom_costs", "기타경비"]].flatMap(([list, kind]) => (p[list] || []).map((e, i) => ({ list, kind, i, e, d: (c.details[list] || [])[i] })))
+      .filter(x => x.d && x.e.dist_mode !== "pct_revenue" && x.e.dist_mode !== "pct_cost");
+    const expBody = expRows.map(({ list, kind, i, e, d }) => {
+      const isFx = p.fx_enabled && e.currency && e.currency !== (p.base_currency || "KRW");
+      const byPh = e.dist_mode === "by_phase";
+      const amts = byPh ? null : PC.Calc.phaseAmountsOf(p, d.orig_monthly || d.calc_monthly);
+      const tot = isFx && d.orig_total_cost !== undefined ? d.orig_total_cost : d.total_cost;
+      return `<tr><td class="l">${esc(e.name || "(이름 없음)")} <span class="muted fs-xs">${kind}${isFx ? ` · ${esc(e.currency)}` : ""}</span></td>
+        <td class="c">${byPh ? '<span class="tag ok">회차별</span>' : btn("회차별로", "setExpByPhase", [list, i], "sm ghost", `지금 금액(${esc(PC.DIST_MODE_LABEL[e.dist_mode || "equal_total"] || "")})을 회차마다 모아 회차별 금액으로 바꿉니다`)}</td>
+        <td class="num">${isFx ? fxAmt(tot, e.currency) : won(tot)}</td>
+        ${phases.map((_, k) => `<td class="${byPh ? "phase-edit-cell" : "num muted"}">${byPh ? inp(`${list}.${i}.phase_amounts.${k}`, (e.phase_amounts || [])[k] || "", { money: true, kind: "blank-num", cls: "phase-rev-inp", ph: "0", label: `${e.name || ""} ${k + 1}회차 금액` }) : (isFx ? fxAmt(amts[k], e.currency) : won(amts[k]))}</td>`).join("")}</tr>`;
+    }).join("");
+    const expTable = phases.length && expRows.length ? `<section class="mt">${subHead("회차별 경비", "분배 방식이 '회차별 금액'인 경비는 회차마다 금액을 넣으면 그 회차의 달에 똑같이 나눕니다 (인비례 · 비율 경비 제외)")}
+      <div class="tbl-wrap"><table class="phase-exp"><thead><tr><th class="l">경비</th><th>분배</th><th>합계</th>${phases.map((_, k) => `<th>${k + 1}회차</th>`).join("")}</tr></thead><tbody>${expBody}</tbody></table></div></section>` : "";
+
     const actions = (hasDetails && phases.length ? foldChip(anyOpen ? "모두 접기" : "모두 펼치기", "toggleCompAll", ["phase"], anyOpen, "원가 구성 세부 항목 전체 펼치기/접기") : "")
       + (full ? `<button class="btn primary sm" disabled title="최대 5회차">${icon("plus")}회차 추가</button>` : btn("회차 추가", "addRow", ["phases"], "primary sm", "", "plus"));
 
     return head("split", "분할계약", revBal && phases.length ? `회차 매출 합이 계약 매출보다 ${baseAmt(Math.abs(revBal), p)} ${revBal > 0 ? "적습니다" : "많습니다"}` : "최대 5회차 · 원가 구성 계층 × [전체 예산 | 잔액 | 회차별] 자동 연동 (경비 수기 조정·이월은 [경비] 탭 반영)", actions)
-      + `<div class="stack">${chipsHtml}${matrixHtml}${V.phaseDepts(p, c)}</div>`;
+      + `<div class="stack">${chipsHtml}${matrixHtml}${expTable}${V.phaseDepts(p, c)}</div>`;
   }
 
   // ---------------- 견적서 ----------------

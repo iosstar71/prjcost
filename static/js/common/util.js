@@ -99,7 +99,7 @@
     if (!y || !m) return String(ym || "");
     return `${ym}-${String(new Date(y, m, 0).getDate()).padStart(2, "0")}`;
   };
-  const DIST_MODE_LABEL = { equal_total: "총액 균등", equal_active: "투입월 균등", mm_prop: "투입공수 비례", fill_all: "매달 같은 금액", manual: "월별 직접", pct_revenue: "매출 비율 (%)", pct_cost: "직접원가 비율 (%)" };
+  const DIST_MODE_LABEL = { equal_total: "총액 균등", equal_active: "투입월 균등", mm_prop: "투입공수 비례", fill_all: "매달 같은 금액", manual: "월별 직접", by_phase: "회차별 금액", pct_revenue: "매출 비율 (%)", pct_cost: "직접원가 비율 (%)" };
   const textHeight = (text, width, opts = {}) => {
     const pad = opts.pad ?? 2, lh = opts.lh ?? 16, extra = opts.extra ?? 6, min = opts.min ?? 20, max = opts.max ?? 400;
     const lines = String(text || "").split(/\r?\n/).reduce((n, l) => n + Math.max(1, Math.ceil([...l].reduce((w, ch) => w + (ch.charCodeAt(0) > 255 ? 2 : 1), 0) / Math.max(10, width - pad))), 0);

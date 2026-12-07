@@ -37,19 +37,22 @@
     return { clearedSteps: false };
   }
 
-  function openRateOverrideModal(ctx, i) {
+  // 사람별 기준단가 · 변경월 (외주 · 내부 모두) — 기준정보와 다르면 개별 단가(rate_overridden)로 표시해 [최신 기준단가 불러오기]에서 기본으로 뺌
+  function openRateOverrideModal(ctx, i, list) {
     const { Model: M, UI, esc, won, num } = PC;
     const { S, pushUndo, render } = ctx;
     const p = S.proj;
-    const row = (p.external_labor || [])[i];
+    const isExt = list !== "internal_labor";
+    const who = isExt ? "외주 인력" : "내부 인력";
+    const row = ((isExt ? p.external_labor : p.internal_labor) || [])[i];
     if (!row) return;
-    const master = M.masterSnapshotOf(p.settings, true, row);
+    const master = M.masterSnapshotOf(p.settings, isExt, row);
     const cur = M.normalizeSnap(row.rate_snapshot) || master;
     const ov = document.createElement("div");
     ov.className = "overlay";
     ov.innerHTML = `<div class="dialog dialog-sm" role="dialog" aria-modal="true" aria-labelledby="rmTitle">
-      <h3 id="rmTitle">외주 기준단가 · 변경월 수정</h3>
-      <p class="muted fs-sm">${esc(row.name || "외주 인력")} (${esc([row.vendor, row.grade].filter(Boolean).join(" · ") || "미지정")})</p>
+      <h3 id="rmTitle">${isExt ? "외주" : "내부"} 기준단가 · 변경월 수정</h3>
+      <p class="muted fs-sm">${esc(row.name || who)} (${esc((isExt ? [row.vendor, row.grade] : [row.grade]).filter(Boolean).join(" · ") || "미지정")})${isExt ? "" : " — 내부 단가는 회사 직급 단가가 기본입니다. 승진 등으로 바꾸면 보고서에 [내부 개별단가]로 표시됩니다."}</p>
       <div class="rate-modal-preview">기준정보 기본: <b>최초 ${won(master.base)}</b>${master.chg1_ym ? ` → 1차(${esc(master.chg1_ym)}~) ${won(master.chg1_rate)}` : ""}${master.chg2_ym ? ` → 2차(${esc(master.chg2_ym)}~) ${won(master.chg2_rate)}` : ""}</div>
       <div class="rate-modal-grid">
         <label class="field full"><span>최초 기준단가 (원/MM)</span><input type="text" inputmode="decimal" id="rmBase" class="money" value="${esc(cur.base ? cur.base.toLocaleString("ko-KR") : "")}" placeholder="${esc(won(master.base))}"></label>
@@ -105,11 +108,11 @@
       const nextSnap = M.normalizeSnap({ base, chg1_ym: ym1, chg1_rate: r1, chg2_ym: ym2, chg2_rate: r2 });
       row.rate_snapshot = nextSnap;
       row.rate_overridden = M.snapDiffers(nextSnap, master);
-      row.custom_rate = "";
+      if (isExt) row.custom_rate = ""; else row.base_rate = nextSnap.base;
       row.override_memo = ov.querySelector("#rmMemo").value.trim();
       close();
       render();
-      UI.toast(`${row.name || "외주 인력"}의 기준단가·변경월을 반영했습니다.`, "ok");
+      UI.toast(`${row.name || who}의 기준단가·변경월을 반영했습니다.`, "ok");
     };
     const onKey = e => {
       if (e.key === "Escape") { e.stopPropagation(); close(); }
@@ -122,11 +125,11 @@
       pushUndo();
       row.rate_snapshot = M.normalizeSnap(master);
       row.rate_overridden = false;
-      row.custom_rate = "";
+      if (isExt) row.custom_rate = ""; else row.base_rate = master.base;
       row.override_memo = "";
       close();
       render();
-      UI.toast(`${row.name || "외주 인력"}의 기준단가를 기준정보 기본값으로 복원했습니다.`, "ok");
+      UI.toast(`${row.name || who}의 기준단가를 기준정보 기본값으로 복원했습니다.`, "ok");
     };
     ov.querySelector("#rmSave").onclick = save;
     ov.querySelector("#rmBase").focus();
@@ -447,5 +450,70 @@
     });
   }
 
-  PC.AppModals = { openRateOverrideModal, openFxEditor, openReviewChoiceModal, applyFxAmountToRow, openSandboxIntroModal, openSandboxExitModal };
+  // 인비례 경비 [변경계획 불러오기]: 계정 · 달마다 지금 계획값 → MM 으로 다시 계산한 값, 고른 달만 반영
+  //  pending = Calc.mmOverheadPending 결과. 돌려주는 값 = { "구분:계정": ["2026-03", …] } 또는 null(취소)
+  function openMmPlanModal(pending) {
+    const { esc, UI, won, pyRound } = PC;
+    const amt = (v, cur) => (cur && cur !== "KRW" ? `${cur} ${pyRound(v, 2).toLocaleString("ko-KR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : won(v));
+    const sign = (v, cur) => `${v > 0 ? "+" : ""}${amt(v, cur)}`;
+    return new Promise(resolve => {
+      const ov = document.createElement("div");
+      ov.className = "overlay";
+      const groups = pending.map((g, gi) => `<tbody class="mmp-group">
+          <tr class="mmp-acc"><td class="c"><input type="checkbox" class="mmp-acc-chk" data-g="${gi}" checked aria-label="${esc(g.account)} 모든 달"></td>
+            <td class="l" colspan="3"><b>${esc(g.account)}</b> <span class="muted">${g.category === "mm_internal" ? "내부" : "외주"} · ${g.months.length}개월</span></td>
+            <td class="num"><b>${sign(g.diff, g.currency)}</b></td></tr>
+          ${g.months.map(r => `<tr><td class="c"><input type="checkbox" class="mmp-chk" data-g="${gi}" data-ym="${esc(r.ym)}" checked aria-label="${esc(g.account)} ${esc(r.ym)}"></td>
+            <td class="c">${esc(r.ym.slice(2).replace("-", "."))}</td><td class="num">${amt(r.plan, g.currency)}</td><td class="num">${amt(r.auto, g.currency)}</td>
+            <td class="num ${r.diff > 0 ? "up-bad" : "up-good"}">${sign(r.diff, g.currency)}</td></tr>`).join("")}
+        </tbody>`).join("");
+      ov.innerHTML = `<div class="dialog wide" role="dialog" aria-modal="true" aria-labelledby="mmpTitle">
+        <h3 id="mmpTitle">인비례 경비 — 변경계획 불러오기</h3>
+        <p class="muted fs-sm">인비례 경비는 처음 들어올 때의 금액(계획값)을 지킵니다. MM · 기준금액이 바뀌어 다시 계산한 값과 다른 달입니다. 반영할 달만 고르세요 — 이미 지난 달(실제로 쓴 금액)은 빼 두면 그대로 남습니다. 손으로 고친 달은 목록에 없습니다.</p>
+        <label class="mmp-all"><input type="checkbox" id="mmpAll" checked> 모두 선택</label>
+        <div class="tbl-wrap mmp-wrap"><table class="mmp-tbl">
+          <thead><tr><th class="w-del"></th><th>달</th><th>지금 계획값</th><th>다시 계산한 값</th><th>차이</th></tr></thead>
+          ${groups}
+        </table></div>
+        <div class="actions">
+          <span class="muted fs-sm" id="mmpSum"></span>
+          <button type="button" class="btn" id="mmpCancel">취소</button>
+          <button type="button" class="btn primary" id="mmpOk">고른 달 반영</button>
+        </div>
+      </div>`;
+      document.body.appendChild(ov);
+      const releaseTrap = UI.trapFocus ? UI.trapFocus(ov) : () => {};
+      const chks = () => [...ov.querySelectorAll(".mmp-chk")];
+      const sync = () => {
+        const all = chks(), on = all.filter(c => c.checked);
+        ov.querySelectorAll(".mmp-acc-chk").forEach(a => {
+          const mine = all.filter(c => c.dataset.g === a.dataset.g), n = mine.filter(c => c.checked).length;
+          a.checked = n === mine.length; a.indeterminate = n > 0 && n < mine.length;
+        });
+        const allBox = ov.querySelector("#mmpAll");
+        allBox.checked = on.length === all.length; allBox.indeterminate = on.length > 0 && on.length < all.length;
+        let tot = 0;
+        on.forEach(c => { const g = pending[+c.dataset.g], r = g.months.find(x => x.ym === c.dataset.ym); if (r && (!g.currency || g.currency === "KRW")) tot += r.diff; });
+        ov.querySelector("#mmpSum").textContent = `${on.length}개월 선택 · 원화 차이 ${tot > 0 ? "+" : ""}${won(tot)}`;
+        ov.querySelector("#mmpOk").disabled = !on.length;
+      };
+      ov.querySelectorAll(".mmp-chk").forEach(c => c.addEventListener("change", sync));
+      ov.querySelectorAll(".mmp-acc-chk").forEach(a => a.addEventListener("change", () => { chks().filter(c => c.dataset.g === a.dataset.g).forEach(c => { c.checked = a.checked; }); sync(); }));
+      ov.querySelector("#mmpAll").addEventListener("change", e => { chks().forEach(c => { c.checked = e.target.checked; }); sync(); });
+      sync();
+      const finish = val => { document.removeEventListener("keydown", onKey, true); releaseTrap(); ov.remove(); resolve(val); };
+      const onKey = e => { if (e.key === "Escape") { e.stopPropagation(); finish(null); } };
+      document.addEventListener("keydown", onKey, true);
+      ov.addEventListener("click", e => { if (e.target === ov) finish(null); });
+      ov.querySelector("#mmpCancel").onclick = () => finish(null);
+      ov.querySelector("#mmpOk").onclick = () => {
+        const picks = {};
+        chks().filter(c => c.checked).forEach(c => { const k = pending[+c.dataset.g].key; (picks[k] || (picks[k] = [])).push(c.dataset.ym); });
+        finish(picks);
+      };
+      ov.querySelector("#mmpOk").focus();
+    });
+  }
+
+  PC.AppModals = { openMmPlanModal, openRateOverrideModal, openFxEditor, openReviewChoiceModal, applyFxAmountToRow, openSandboxIntroModal, openSandboxExitModal };
 })(typeof window !== "undefined" ? window : globalThis);

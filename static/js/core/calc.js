@@ -79,6 +79,18 @@
     return sortByRanks(rows, [r => acc(r.name)]);
   }
 
+  // 인비례 경비: 계획값(고정)과 지금 MM 으로 다시 계산한 값이 다른 달 — [변경계획 불러오기] 목록
+  //  수기로 고친 달은 화면 값이 바뀌지 않으므로 뺌. 원화는 1원, 외화는 0.01 이상 차이
+  function mmOverheadPending(project, calc) {
+    const ov = (project && project.mm_overhead_overrides) || {};
+    return ((calc && calc.details && calc.details.mm_overheads) || []).map(o => {
+      const key = `${o.category}:${o.account}`, man = ov[key] || {}, eps = o.currency && o.currency !== "KRW" ? 0.005 : 0.5;
+      const rows = (calc.months || []).filter(m => isBlank(man[m]) && Math.abs(num(o.plan_monthly[m]) - num(o.auto_monthly[m])) >= eps)
+        .map(m => ({ ym: m, plan: num(o.plan_monthly[m]), auto: num(o.auto_monthly[m]), diff: pyRound(num(o.auto_monthly[m]) - num(o.plan_monthly[m]), 2) }));
+      return { key, account: o.account, category: o.category, currency: o.currency || "", months: rows, diff: pyRound(rows.reduce((t, r) => t + r.diff, 0), 2) };
+    }).filter(x => x.months.length);
+  }
+
   // 달별 금액을 원 단위로: 누적액을 반올림해 달마다 나누고 원 미만은 마지막 달에 (합계는 그대로)
   function wonCarry(map, months) {
     const out = {};
@@ -93,7 +105,7 @@
   }
 
   // 경비를 달마다 나눔: 총액 균등 · 투입월 균등 · 투입공수 비례 · 매달 같은 금액 · 직접 입력 · 매출/직접원가 비율 자동
-  function distributeMonthly(item, months, autoTotal, totalMmByMonth) {
+  function distributeMonthly(item, months, autoTotal, totalMmByMonth, phaseMonths) {
     const out = {};
     if (!months.length) return out;
     const mode = item.dist_mode || "equal_total";
@@ -137,6 +149,16 @@
           }
         });
       }
+    } else if (mode === "by_phase") {   // 회차별 금액: 회차마다 넣은 금액을 그 회차 달에 똑같이 (경계 달은 두 회차 몫을 더함)
+      months.forEach(m => { out[m] = 0; });
+      const byPh = (phaseMonths || []).map((pm, i) => {
+        const own = {}, amt = pyRound(num((item.phase_amounts || [])[i]), 2), ts = pm.filter(m => m in out);
+        if (!amt || !ts.length) return own;
+        const per = isKrw ? Math.trunc(amt / ts.length) : pyRound(amt / ts.length, 2);
+        ts.forEach((m, idx) => { own[m] = idx === ts.length - 1 ? pyRound(amt - per * (ts.length - 1), 2) : per; out[m] = pyRound(out[m] + own[m], 2); });
+        return own;
+      });
+      Object.defineProperty(out, "phase_monthly", { value: byPh, enumerable: false });   // 회차마다 제 몫 (경계 달 몫 비율 대신)
     } else if (mode === "fill_all") {
       const unit = pyRound(num(item.unit_input), 2);
       months.forEach(m => { out[m] = unit; });
@@ -407,12 +429,19 @@
     const isPctMode = exp => exp && (exp.dist_mode === "pct_revenue" || exp.dist_mode === "pct_cost");
     const revenue = pyRound(num(project.contract_revenue), 2);
     const intOvh = zero(), extOvh = zero();
+    // 인비례: 자동값(MM × 기준금액) · 계획값(mm_overhead_fixed — 처음 들어올 때의 자동값, [변경계획 불러오기]로만 바뀜) · 수기(mm_overhead_overrides)
+    //  달의 금액 = 수기 → 계획값 → 자동값 순서. 계획값이 없는 프로젝트(예전 파일)는 예전처럼 자동값
     const mmOvStore = (project.mm_overhead_overrides && typeof project.mm_overhead_overrides === "object") ? project.mm_overhead_overrides : {};
+    const mmFixStore = (project.mm_overhead_fixed && typeof project.mm_overhead_fixed === "object") ? project.mm_overhead_fixed : {};
     const mmOverheads = mmAccounts.map(({ a: acc, idx: accIdx }) => {
       const internal = acc.category === "mm_internal", base = internal ? eligibleMm : externalMm, unit = num(acc.unit_amount);
-      const ovKey = `${acc.category}:${String(acc.account || "")}`, ovMap = mmOvStore[ovKey] || {};
-      const rawMap = Object.fromEntries(months.map(m => [m, !isBlank(ovMap[m]) ? pyRound(num(ovMap[m]), 2) : pyRound(base[m] * unit, 2)]));
-      const origMap = !acc.currency || acc.currency === "KRW" ? wonCarry(rawMap, months) : rawMap;
+      const ovKey = `${acc.category}:${String(acc.account || "")}`, ovMap = mmOvStore[ovKey] || {}, fixMap = mmFixStore[ovKey] || {};
+      const isWon = !acc.currency || acc.currency === "KRW";
+      const autoRaw = Object.fromEntries(months.map(m => [m, pyRound(base[m] * unit, 2)]));
+      const autoMap = isWon ? wonCarry(autoRaw, months) : autoRaw;
+      const planMap = Object.fromEntries(months.map(m => [m, !isBlank(fixMap[m]) ? pyRound(num(fixMap[m]), 2) : autoMap[m]]));
+      const rawMap = Object.fromEntries(months.map(m => [m, !isBlank(ovMap[m]) ? pyRound(num(ovMap[m]), 2) : planMap[m]]));
+      const origMap = isWon ? wonCarry(rawMap, months) : rawMap;
       const fxF = fxOn ? fxRateBetween(project, acc.currency, baseCur, acc.fx_rate) : 1;
       const mMap = fxOn && fxF !== 1 ? Object.fromEntries(months.map(m => [m, pyRound(origMap[m] * fxF, 2)])) : origMap;
       const target = internal ? intOvh : extOvh;
@@ -426,6 +455,9 @@
         res.orig_total_cost = pyRound(sumValues(origMap), 2);
       }
       Object.defineProperty(res, "acc_idx", { value: accIdx, enumerable: false });
+      // 화면 · 불러오기용 (저장 · 비교 대상 자료에는 넣지 않음)
+      Object.defineProperty(res, "auto_monthly", { value: autoMap, enumerable: false });
+      Object.defineProperty(res, "plan_monthly", { value: planMap, enumerable: false });
       return res;
     });
     // OT비용: 프로젝트 전체 금액 하나 — 내부 인건비(노무비)에 넣고 달에는 고르게
@@ -449,13 +481,19 @@
 
     // 1차 패스: 비율 자동(pct_revenue · pct_cost)이 아닌 일반·기타경비 먼저 계산
     const generalMonthly = zero(), customMonthly = zero();
+    const bpByPhase = [{}, {}, {}, {}, {}], bpAll = {};   // 회차별 금액 경비: 회차마다 제 몫 · 달 합
     const pass1 = (list, monthly) => (list || []).map(exp => {
       if (isPctMode(exp)) return null;
-      const origMap = distributeMonthly(exp, months, undefined, totalLaborMmByMonth);
+      const origMap = distributeMonthly(exp, months, undefined, totalLaborMmByMonth, phaseSplit(project.phases).months);
       const fxF = fxOn ? fxRateBetween(project, exp.currency, baseCur, exp.fx_rate) : 1;
       const mMap = fxOn && fxF !== 1 ? Object.fromEntries(months.map(m => [m, pyRound(origMap[m] * fxF, 2)])) : origMap;
       months.forEach(m => { monthly[m] = pyRound(monthly[m] + mMap[m], 2); });
       const res = Object.assign({}, exp, { calc_monthly: mMap, total_cost: pyRound(sumValues(mMap), 2) });
+      if (origMap.phase_monthly) {
+        const pmBase = origMap.phase_monthly.map(o => Object.fromEntries(Object.entries(o).map(([m, v]) => [m, fxF !== 1 ? pyRound(v * fxF, 2) : v])));
+        Object.defineProperty(res, "phase_monthly", { value: pmBase, enumerable: false });
+        pmBase.forEach((o, i) => Object.entries(o).forEach(([m, v]) => { bpByPhase[i][m] = (bpByPhase[i][m] || 0) + v; bpAll[m] = (bpAll[m] || 0) + v; }));
+      }
       if (fxOn) { res.orig_monthly = origMap; res.orig_total_cost = pyRound(sumValues(origMap), 2); }
       return res;
     });
@@ -582,15 +620,17 @@
 
     // 4. 분할계약 (최대 5회차): 별도 원가를 넣지 않으면 그 기간 달의 원가 합 — 내부 · 외주 인건비 · 경비(일반 · 인비례 · 기타)로도 나눔
     let cumRev = 0, cumCost = 0;
+    const split = phaseSplit(project.phases);
     const phases = (project.phases || []).slice(0, 5).map((ph, i) => {
       const idx = i + 1;
       const ps = normalizeYm(ph.start_ym, ""), pe = normalizeYm(ph.end_ym, "");
-      const phMonths = ps && pe ? monthRange(ps, pe) : [];
+      const phMonths = split.months[i], part = split.part(i);
       const rev = pyRound(num(ph.revenue), 2);
-      const sumOf = f => pyRound(phMonths.reduce((a, m) => a + f(m), 0), 2);
+      const sumOf = f => pyRound(phMonths.reduce((a, m) => a + part(m, f(m)), 0), 2);
       const pInt = sumOf(m => internalMonthly[m] || 0), pExt = sumOf(m => externalMonthly[m] || 0);
-      const pExp = sumOf(m => (materialMonthly[m] || 0) + (generalMonthly[m] || 0) + (intOvh[m] || 0) + (extOvh[m] || 0) + (customMonthly[m] || 0));   // 경비 열 = 재료비 + 경비
-      const calcCost = sumOf(monthCost), overridden = !isBlank(ph.override_cost);
+      const sumBp = f => pyRound(phMonths.reduce((a, m) => a + part(m, f(m) - (bpAll[m] || 0)) + (bpByPhase[i][m] || 0), 0), 2);   // 회차별 금액 경비는 제 몫 그대로
+      const pExp = sumBp(m => (materialMonthly[m] || 0) + (generalMonthly[m] || 0) + (intOvh[m] || 0) + (extOvh[m] || 0) + (customMonthly[m] || 0));   // 경비 열 = 재료비 + 경비
+      const calcCost = sumBp(monthCost), overridden = !isBlank(ph.override_cost);
       const cost = overridden ? pyRound(num(ph.override_cost), 2) : calcCost;
       cumRev = pyRound(cumRev + rev, 2);
       cumCost = pyRound(cumCost + cost, 2);
@@ -713,11 +753,71 @@
   const DEPT_BASIS = [{ v: "cost", t: "직접 원가 비율" }, { v: "mm", t: "MM 비율" }, { v: "revenue", t: "매출 비율" }, { v: "equal", t: "똑같이" }];
   //  o: { months: 이 달들만 (분할계약 회차), revenue: 부서별 매출 {부서: 원} (없으면 project.dept_revenue),
   //       override: 회차에 별도 원가를 넣었으면 그 금액 — 계산한 부서 비율대로 맞춤, target_revenue: 비교할 매출 (회차 매출) }
+  // 분할계약 회차의 달과 경계 달 나누기: 회차 i 가 다음 회차 시작 달에 끝나고 end_share(0~1)가 있으면
+  // 그 달 값의 end_share 만큼은 회차 i, 나머지는 회차 i+1 (금액은 앞 회차를 반올림, 나머지를 뒤 회차에)
+  function phaseSplit(rawPhases) {
+    const list = (rawPhases || []).slice(0, 5);
+    const rng = list.map(ph => {
+      const s = normalizeYm(ph.start_ym, ""), e = normalizeYm(ph.end_ym, "");
+      return s && e ? monthRange(s, e) : [];
+    });
+    const bounds = {};   // 달 → { s, i }
+    list.forEach((ph, i) => {
+      const a = rng[i], b = rng[i + 1];
+      if (!b || !a.length || !b.length || isBlank(ph.end_share) || a[a.length - 1] !== b[0]) return;
+      const sh = num(ph.end_share);
+      if (sh >= 0 && sh <= 1 && !bounds[b[0]]) bounds[b[0]] = { s: sh, i };
+    });
+    const part = i => (m, v, dec = 0) => {
+      const b = bounds[m];
+      if (!b || (b.i !== i && b.i + 1 !== i)) return v;
+      const first = pyRound(num(v) * b.s, dec);
+      return b.i === i ? first : pyRound(num(v) - first, dec);
+    };
+    return { months: rng, bounds, part };
+  }
+
+  // 달별 금액을 회차별로 모음 (경계 달은 회차 몫으로) — 회차별 금액(by_phase)으로 바꿀 때의 시작값 · 화면 표시
+  function phaseAmountsOf(project, monthly) {
+    const sp = phaseSplit(project.phases);
+    return sp.months.map((ms, i) => { const part = sp.part(i); return pyRound(ms.reduce((a, m) => a + part(m, num((monthly || {})[m])), 0), 2); });
+  }
+  // 회차 기간 점검: 겹침(경계 달 몫 없이 두 회차) · 한 달에 경계 둘 이상 · 경계 몫 미입력 · 빈 달 · 일자 틈/겹침
+  function phaseCheck(project) {
+    const list = (project.phases || []).slice(0, 5), sp = phaseSplit(list);
+    const cnt = {};
+    sp.months.forEach(ms => ms.forEach(m => { cnt[m] = (cnt[m] || 0) + 1; }));
+    const noShare = [], gaps = [], dateGaps = [], dateOverlaps = [];
+    list.forEach((ph, i) => {
+      const a = sp.months[i], b = sp.months[i + 1];
+      if (!b || !a.length || !b.length) return;
+      if (a[a.length - 1] === b[0] && isBlank(ph.end_share)) noShare.push(b[0]);
+      if (b[0] > a[a.length - 1]) gaps.push(...monthRange(a[a.length - 1], b[0]).slice(1, -1));
+      const e = String(ph.end_date || ""), st = String(list[i + 1].start_date || "");
+      if (project.date_mode === "date" && e.length === 10 && st.length === 10) {
+        const next = new Date(Date.UTC(+e.slice(0, 4), +e.slice(5, 7) - 1, +e.slice(8, 10) + 1)).toISOString().slice(0, 10);
+        if (st > next) dateGaps.push(`${e} ~ ${st}`);
+        else if (st < next) dateOverlaps.push(`${st} ~ ${e}`);
+      }
+    });
+    const multi = Object.keys(cnt).filter(m => cnt[m] > 2).sort();
+    const overlap = Object.keys(cnt).filter(m => cnt[m] === 2 && !sp.bounds[m] && !noShare.includes(m)).sort();
+    return { overlap, multi, noShare, gaps, dateGaps, dateOverlaps };
+  }
+  // 경계 달 몫 기본값: 회차가 끝나는 날까지의 날수 ÷ 그 달 날수 (3/10 → 10/31 = 0.32)
+  function defaultEndShare(dateStr) {
+    const d = String(dateStr || "");
+    if (d.length !== 10) return "";
+    const y = +d.slice(0, 4), m = +d.slice(5, 7), day = +d.slice(8, 10), len = new Date(Date.UTC(y, m, 0)).getUTCDate();
+    return day >= len ? "" : pyRound(day / len, 2);
+  }
+
   function deptSummary(project, calc, o = {}) {
     const st = project.settings || {}, depts = [...new Set((st.departments || []).map(d => String(d).trim()).filter(Boolean))];
     const basis = DEPT_BASIS.some(b => b.v === st.dept_common_basis) ? st.dept_common_basis : "cost";
     const UNK = "(미지정)", revIn = o.revenue || project.dept_revenue || {};
     const months = o.months ? calc.months.filter(m => o.months.includes(m)) : calc.months;
+    const W = o.part || ((m, v) => num(v));   // 경계 달은 회차 몫만 (금액은 원 단위, MM 은 소수 2자리)
     const sumM = f => pyRound(months.reduce((a, m) => a + num(f(m)), 0), 2);
     const rows = new Map();
     const get = k => {
@@ -738,21 +838,21 @@
     [["internal_labor", calc.details.internal_labor], ["external_labor", calc.details.external_labor]].forEach(([f, list]) => list.forEach(r => {
       const g = get(keyOf(r.dept));
       let mm = 0;
-      months.forEach(m => { const c = r.calc[m] || {}; add(g, f, num(c.cost)); dm(g, m, num(c.cost)); dm(g, m, num(c.mm), "mmM"); if (f === "internal_labor") dm(g, m, num(c.cost), "im"); mm += num(c.mm); });
+      months.forEach(m => { const c = r.calc[m] || {}, cv = W(m, c.cost), mv = W(m, c.mm, 2); add(g, f, cv); dm(g, m, cv); dm(g, m, mv, "mmM"); if (f === "internal_labor") dm(g, m, cv, "im"); mm += mv; });
       add(g, "mm", pyRound(mm, 2));
       if (mm) g.people += 1;
     }));
     (calc.details.mm_overheads || []).forEach(o => {   // 인비례: 계정 · 달마다 그 사람 MM × 기준금액
       const people = o.category === "mm_internal" ? calc.details.internal_labor.filter(r => r.overhead_eligible) : calc.details.external_labor;
       months.forEach(m => {
-        const parts = people.map(r => [get(keyOf(r.dept)), pyRound(num((r.calc[m] || {}).mm) * num(o.unit_amount), 2)]).filter(x => x[1]);
-        settle(parts, num(o.calc_monthly[m]), "overhead");
+        const parts = people.map(r => [get(keyOf(r.dept)), pyRound(W(m, (r.calc[m] || {}).mm, 2) * num(o.unit_amount), 2)]).filter(x => x[1]);
+        settle(parts, W(m, o.calc_monthly[m]), "overhead");
         parts.forEach(([g, v]) => dm(g, m, v));
       });
     });
     // OT비용(내부 인건비): 그 달 부서별 내부 인건비 비율로 (없으면 등록된 부서에 똑같이)
     months.forEach(m => {
-      const ot = num((calc.details.ot_monthly || {})[m]);
+      const ot = W(m, (calc.details.ot_monthly || {})[m]);
       if (!ot) return;
       const base = depts.map(d => rows.get(d)), w = g => num((g.im || {})[m]);
       const ws = base.reduce((a, g) => a + w(g), 0);
@@ -760,11 +860,11 @@
       base.forEach(g => dm(g, m, ws > 0 ? (ot * w(g)) / ws : ot / Math.max(1, base.length)));
     });
     const commonM = {};
-    months.forEach(m => { const v = num((calc.details.material_monthly || {})[m]); if (v) commonM[m] = pyRound((commonM[m] || 0) + v, 2); });   // 재료비는 공통
+    months.forEach(m => { const v = W(m, (calc.details.material_monthly || {})[m]); if (v) commonM[m] = pyRound((commonM[m] || 0) + v, 2); });   // 재료비는 공통
     calc.details.general_expenses.concat(calc.details.custom_costs).forEach(e => {
       const d = String(e.dept || "").trim();
       months.forEach(m => {
-        const v = num(e.calc_monthly[m]);
+        const v = o.phaseIdx !== undefined && e.phase_monthly ? num((e.phase_monthly[o.phaseIdx] || {})[m]) : W(m, e.calc_monthly[m]);
         if (!v) return;
         if (depts.includes(d)) { add(get(d), "expense", v); dm(get(d), m, v); } else commonM[m] = pyRound((commonM[m] || 0) + v, 2);
       });
@@ -806,8 +906,9 @@
   }
   // 분할계약 회차마다 부서별 손익 (기간은 회차 기간 그대로, 매출은 회차 × 부서로 입력: phases[i].dept_revenue)
   function phaseDeptSummary(project, calc) {
+    const split = phaseSplit(project.phases);
     return calc.phases.map((ph, i) => Object.assign({ phase: ph }, deptSummary(project, calc, {
-      months: ph.start_ym && ph.end_ym ? monthRange(ph.start_ym, ph.end_ym) : [],
+      months: split.months[i] || [], part: split.part(i), phaseIdx: i,
       revenue: ((project.phases || [])[i] || {}).dept_revenue || {},
       override: ph.overridden ? ph.cost : undefined, target_revenue: ph.revenue })));
   }
@@ -869,25 +970,28 @@
       const labels = { internal_labor: "내부 인건비", external_labor: "외주 인건비", material: "재료비", expense: "경비", custom_cost: "기타경비" };
       return { key: k, label: labels[k], amount: 0, share: 0, items: [] };
     });
-    const phaseData = (calc.phases || []).map(x => {
-      const phMonths = x.start_ym && x.end_ym ? monthRange(x.start_ym, x.end_ym) : [];
-      const sumM = fn => pyRound(phMonths.reduce((a, m) => a + fn(m), 0), 2);
+    const split = phaseSplit(project.phases);
+    const phaseData = (calc.phases || []).map((x, i) => {
+      const phMonths = split.months[i] || [], part = split.part(i);
+      const sumM = fn => pyRound(phMonths.reduce((a, m) => a + part(m, fn(m)), 0), 2);
+      const rowAmt = (r, m) => (r.phase_monthly ? num((r.phase_monthly[i] || {})[m]) : part(m, num((r.calc_monthly || {})[m])));   // 회차별 금액 경비는 제 몫
+      const sumRows = rows => pyRound(phMonths.reduce((a, m) => a + (rows || []).reduce((t, r) => t + rowAmt(r, m), 0), 0), 2);
       const sumItemMap = (rows, nameFn) => {
         const map = {};
         (rows || []).forEach(r => {
           const n = nameFn(r);
-          const v = sumM(m => (r.calc_monthly || {})[m] || 0);
+          const v = sumRows([r]);
           map[n] = pyRound((map[n] || 0) + v, 2);
         });
         return map;
       };
       const pOt = sumM(m => (d.ot_monthly || {})[m] || 0);
       const pMat = sumM(m => (d.material_monthly || {})[m] || 0);
-      const pGenOvh = sumM(m => (d.general_expenses || []).reduce((t, r) => t + num((r.calc_monthly || {})[m]), 0) + num((d.internal_overhead_monthly || {})[m]) + num((d.external_overhead_monthly || {})[m]));
-      const pCust = sumM(m => (d.custom_costs || []).reduce((t, r) => t + num((r.calc_monthly || {})[m]), 0));
+      const pGenOvh = pyRound(sumRows(d.general_expenses) + sumM(m => num((d.internal_overhead_monthly || {})[m]) + num((d.external_overhead_monthly || {})[m])), 2);
+      const pCust = sumRows(d.custom_costs);
       const pMm = pyRound(phMonths.reduce((a, m) => a
-        + (d.internal_labor || []).reduce((t, r) => t + num((r.calc[m] || {}).mm), 0)
-        + (d.external_labor || []).reduce((t, r) => t + num((r.calc[m] || {}).mm), 0), 0), 2);
+        + (d.internal_labor || []).reduce((t, r) => t + part(m, (r.calc[m] || {}).mm, 2), 0)
+        + (d.external_labor || []).reduce((t, r) => t + part(m, (r.calc[m] || {}).mm, 2), 0), 0), 2);
       return {
         total_mm: pMm,
         comp: {
@@ -958,6 +1062,7 @@
       const hit = phases.find(ph => ph.start_ym && ph.end_ym && m >= ph.start_ym && m <= ph.end_ym);
       return hit ? `${hit.phase_no}회차` : "미배정";
     };
+    const bounds = phaseSplit(project.phases).bounds;   // 경계 달은 두 회차로 나눠 담음
     const quarterOf = m => {
       const [yy, mm] = String(m || "").split("-");
       if (!yy || !mm) return "-";
@@ -973,7 +1078,10 @@
         months.forEach(m => {
           const cell = (r.calc || {})[m] || { mm: 0, cost: 0 };
           if (!num(cell.mm) && !num(cell.cost)) return;
-          recs.push({
+          const b = bounds[m];
+          const cuts = b ? [[b.i, pyRound(num(cell.mm) * b.s, 2), pyRound(num(cell.cost) * b.s, 0)], [b.i + 1]] : [[null, num(cell.mm), num(cell.cost)]];
+          if (b) cuts[1].push(pyRound(num(cell.mm) - cuts[0][1], 2), pyRound(num(cell.cost) - cuts[0][2], 0));
+          cuts.forEach(([pi, cMm, cCost]) => recs.push({
             pid,
             kind: kindLabel,
             dept: String(r.dept || "").trim() || "(미지정)",
@@ -985,13 +1093,13 @@
             role: String(r.role || "").trim() || "(미지정)",
             vendor: kindCode === "internal" ? "내부" : (String(r.vendor || "").trim() || "외주(미지정)"),
             name: String(r.name || "").trim() || `${kindLabel} #${idx + 1}`,
-            phase: phaseOf(m),
+            phase: pi === null ? phaseOf(m) : `${pi + 1}회차`,
             q: quarterOf(m),
             month: monthDisp(m),
             _ym: m,
-            mm: num(cell.mm),
-            cost: num(cell.cost)
-          });
+            mm: cMm,
+            cost: cCost
+          }));
         });
       });
     };
@@ -1066,8 +1174,8 @@
   PC.Calc = Object.assign(PC.Calc || {}, {
     OLAP_DIMS, validateOlapAxes, olapPivot, phaseMatrix, fxRateBetween, fxSummary,
     byEmp, rateChange, siteRateFactor, proposalRate, estimateFromPlan, DEPT_BASIS,
-    deptSummary, phaseDeptSummary, orderRows, rankOf, compareVersions,
-    calculateProjectCost, calculateEstimate, resolveInternalRate, rateSteps,
+    deptSummary, phaseDeptSummary, phaseSplit, phaseCheck, defaultEndShare, phaseAmountsOf, orderRows, rankOf, compareVersions,
+    calculateProjectCost, calculateEstimate, resolveInternalRate, rateSteps, mmOverheadPending,
     rateStepIssue, distributeMonthly, staffStats
   });
   if (typeof module !== "undefined" && module.exports) {

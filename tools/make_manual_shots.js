@@ -113,7 +113,18 @@ const has = c => { try { execFileSync("which", [c], { stdio: "ignore" }); return
     await tab("expense"); await shot("07_expense", { el: "#panel" });
     await tab("stats"); await shot("08_stats", { el: "#panel" });
     await tab("dept"); await shot("09_dept", { el: "#panel" });
-    await tab("phase"); await shot("10_phase", { el: "#panel" });
+    // 분할계약: 1회차가 2회차 시작 달에 끝나며 경계 몫 0.4, 경비 하나는 회차별 금액
+    const keepPh = await page.evaluate(() => JSON.stringify(PC.App.S.proj));
+    await page.evaluate(() => {
+      const p = PC.App.S.proj;
+      if (p.phases[1]) { p.phases[0].end_ym = p.phases[1].start_ym; p.phases[0].end_share = 0.4; }
+      const e = p.general_expenses[0];
+      if (e) { const d = PC.App.S.calc.details.general_expenses[0]; e.phase_amounts = PC.Calc.phaseAmountsOf(p, d.calc_monthly); e.dist_mode = "by_phase"; }
+      PC.App.render();
+    });
+    await tab("phase"); await shot("10_phase", { el: "#panel", maxH: 900 });
+    await shot("10b_phase_exp", { el: "#panel table.phase-exp" });
+    await page.evaluate(j => { PC.App.S.proj = JSON.parse(j); PC.App.render(); }, keepPh);
     await tab("estimate"); await shot("11_estimate", { el: "#panel" });
     await tab("versions"); await shot("12_versions", { el: "#panel" });
     await page.click('#panel [data-act="saveVersion"]');

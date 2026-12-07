@@ -599,7 +599,10 @@
     const expOv = s.expense_overrides || {};
     const applyExpTarget = (e, curTotal, targetTotal) => {
       const tgt = Math.max(0, pyRound(targetTotal, 2));
-      if (e.dist_mode === "fill_all") {
+      if (e.dist_mode === "by_phase") {   // 회차 금액을 같은 비율로 (금액이 없으면 첫 회차에)
+        const pa = (e.phase_amounts || []).map(num), ratio = curTotal > 0 ? tgt / curTotal : 0;
+        e.phase_amounts = ratio ? pa.map(v => pyRound(v * ratio, 2)) : [tgt];
+      } else if (e.dist_mode === "fill_all") {
         e.unit_input = months.length ? pyRound(tgt / months.length, 2) : 0;
       } else if (e.dist_mode === "manual") {
         const ratio = curTotal > 0 ? tgt / curTotal : 0;
@@ -699,6 +702,17 @@
     if (!isBlank(s.target_hurdle_rate)) p.target_hurdle_rate = pyRound(num(s.target_hurdle_rate), 1);
     if (!isBlank(s.min_internal_ratio)) p.min_internal_ratio = Math.min(100, Math.max(0, pyRound(num(s.min_internal_ratio), 1)));
 
+    // 인비례 계획값: 시뮬레이션에서는 MM · 기준금액 변화만큼 계획값도 함께 움직임 (계획값 + 다시 계산한 값의 변화)
+    const fixStore = p.mm_overhead_fixed;
+    if (fixStore && Object.keys(fixStore).length) {
+      const pre = calculateProjectCost(p, fallbackSettings);
+      const baseAuto = new Map((baseCalc.details.mm_overheads || []).map(o => [`${o.category}:${o.account}`, o.auto_monthly || {}]));
+      (pre.details.mm_overheads || []).forEach(o => {
+        const key = `${o.category}:${o.account}`, fix = fixStore[key], ba = baseAuto.get(key);
+        if (!fix || !ba) return;
+        months.forEach(m => { if (!isBlank(fix[m])) fix[m] = pyRound(num(fix[m]) + num((o.auto_monthly || {})[m]) - num(ba[m]), 2); });
+      });
+    }
     const simCalc = calculateProjectCost(p, fallbackSettings);
     const bs = baseCalc.summary, ss = simCalc.summary;
     const delta = {

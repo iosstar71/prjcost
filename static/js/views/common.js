@@ -190,11 +190,9 @@
     const stepParts = [`<span class="fx-step">최초 ${won(snap.base)}</span>`];
     if (snap.chg1_ym) stepParts.push(`<span class="fx-arrow">→</span><span class="fx-step s1">1차(${esc(ymShort(snap.chg1_ym))}~) ${won(snap.chg1_rate)}</span>`);
     if (snap.chg2_ym) stepParts.push(`<span class="fx-arrow">→</span><span class="fx-step s2">2차(${esc(ymShort(snap.chg2_ym))}~) ${won(snap.chg2_rate)}</span>`);
-    if (isExt && r.rate_overridden) stepParts.push(`<span class="tag">개별단가</span>`);
+    if (r.rate_overridden) stepParts.push(`<span class="tag warn" title="${esc(r.override_memo || "기준정보 단가와 다른 개별 단가 — [최신 기준단가 불러오기]에서 기본으로 빠짐")}">${isExt ? "개별단가" : "내부 개별단가"}</span>`);
 
-    const acts = isExt
-      ? `<div class="fx-acts">${hasAdj ? btn("최종원가 보정 초기화", "resetFinalCost", [idx], "sm", "수기 최종원가를 지우고 투입원가(자동)로 되돌립니다", "reset") : ""}${btn("기준단가·변경월 수정", "openRateOverrideModal", [idx], "sm", "이 외주 인력의 최초 단가 및 1·2차 변경월/단가를 개별 수정합니다", "settings")}</div>`
-      : "";
+    const acts = `<div class="fx-acts">${isExt && hasAdj ? btn("최종원가 보정 초기화", "resetFinalCost", [idx], "sm", "수기 최종원가를 지우고 투입원가(자동)로 되돌립니다", "reset") : ""}${btn("기준단가·변경월 수정", "openRateOverrideModal", [idx, isExt ? "external_labor" : "internal_labor"], "sm", `이 ${isExt ? "외주" : "내부"} 인력의 최초 단가 및 1·2차 변경월/단가를 개별 수정합니다`, "settings")}</div>`;
 
     return `<div class="fx-main">
       <span class="fx-badge">Info</span>

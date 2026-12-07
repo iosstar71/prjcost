@@ -59,7 +59,7 @@
     });
     const external = d.external_labor.map(e => ({ cells: [e.name || "", e.role || "", e.area || "", e.system || "", e.dept || "", e.prop_role || "", e.prop_level || "", e.site || "", e.vendor || "", e.grade || "", e.default_rate, e.applied_rate, { v: e.total_mm, s: "dec" },
       ...months.map(mo => ({ v: e.calc[mo].mm, s: "dec" })), e.total_cost, String(e.emp_id || "")] }));
-    const expIn = e => (e.dist_mode === "manual" ? "" : e.dist_mode === "pct_revenue" || e.dist_mode === "pct_cost" ? `${num(e.rate_input)}%` : e.dist_mode === "fill_all" ? num(e.unit_input) : num(e.total_input));
+    const expIn = e => (e.dist_mode === "manual" || e.dist_mode === "by_phase" ? "" : e.dist_mode === "pct_revenue" || e.dist_mode === "pct_cost" ? `${num(e.rate_input)}%` : e.dist_mode === "fill_all" ? num(e.unit_input) : num(e.total_input));
     const expenses = [
       ...d.general_expenses.map(e => ["일반경비", e.name || "", e.dist_mode || "", expIn(e), ...months.map(m => e.calc_monthly[m]), e.total_cost, e.dept || ""]),
       ...(d.mm_overheads || []).map(o => [o.category === "mm_internal" ? "인비례(내부)" : "인비례(외주)", o.account, "MM×기준금액", o.unit_amount, ...months.map(m => o.calc_monthly[m]), o.total_cost]),

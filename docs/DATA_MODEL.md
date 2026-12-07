@@ -13,13 +13,16 @@
 | settings | 이 프로젝트 전용 기준정보 (아래) — 비어 있으면 폴더의 기준정보 |
 | internal_labor[] | staff_id(인력ID `I-001` — 줄 하나, 한 번 정하면 그대로, 없거나 겹치면 `Model.ensureStaffIds` 가 다음 번호) · emp_id(사번 — 문자열, 프로젝트 · 연도가 바뀌어도 같은 사람. 비면 임시 ID `<project_id>-I01`, 같은 이름은 같은 값) · name · role(직접 입력) · area(영역, 마스터) · system(시스템) · dept(부서) · prop_role · prop_level(고객 제안 직무 · 등급 — 견적용 부가정보) · site(근무지, 마스터 목록) · tech_grade(기술등급 — 외주와 같은 목록) · grade(직급) · base_rate(비우면 등급 단가) · overhead_eligible · target_mm(총 MM — 달별 MM 을 고치면 그 합) · mm{YYYY-MM: MM} |
 | external_labor[] | staff_id(인력ID `E-001`) · emp_id(사번/외부 ID, 선택 — 비면 임시 ID `<project_id>-E01`, 같은 이름 + 업체는 같은 값) · name · role · area · system · dept · prop_role · prop_level · site · vendor · grade · custom_rate(적용단가, 비우면 업체 · 등급 단가) · base_rate(단가표에 없을 때) · target_mm · mm{} |
+| (인력 공통) rate_snapshot · rate_overridden · rate_override_memo | 단가 스냅샷 {base, chg1_ym, chg1_rate, chg2_ym, chg2_rate}(줄을 만들 때의 단가 — 기준정보를 바꿔도 그대로, [단가 불러오기]로 맞춤). rate_overridden = 개별단가(내부 · 외주 모두) — 단가 불러오기에서 기본으로 빠지고, 함께 맞추기를 고르면 표시 · 메모를 지움 |
 | dept_revenue | 부서별 매출 {부서 이름: 원} — 부서 2개 이상일 때 [부서별] 탭에서 입력 |
 | project_type | 보고서 양식용 프로젝트 Type |
 | ot_cost | OT비용 (프로젝트 전체, 원) — 내부 인건비에 포함, 달에는 고르게 |
 | materials[] | 재료비 {category(구분), content(내용), amount(원)} — 총 원가에 포함, 달에는 고르게 |
 | versions[] | 버전(기준선): no · name(초기 계획 · 실계약 …) · memo · saved_at · data(그때의 프로젝트 자료 — versions 는 빼고) |
-| general_expenses[] · custom_costs[] | name · dept(비우면 공통) · dist_mode(`equal_total` 총액 균등 / `fill_all` 매달 같은 금액 / `manual` 달마다) · total_input · unit_input · monthly{} · memo |
-| phases[] (최대 5) | title · start_ym · end_ym · revenue · override_cost(비우면 기간 원가 합) · dept_revenue{부서: 원}(회차 × 부서 매출) |
+| general_expenses[] · custom_costs[] | name · dept(비우면 공통) · dist_mode(`equal_total` 총액 균등 / `fill_all` 매달 같은 금액 / `manual` 달마다 / `by_phase` 회차별 금액) · total_input · unit_input · monthly{} · phase_amounts[](by_phase — 회차 순서의 금액, 회차를 지우면 같은 칸도 지움) · memo |
+| phases[] (최대 5) | title · start_ym · end_ym(계산은 월) · start_date · end_date(date_mode 가 `date` 일 때 입력 — 고치면 월도 맞춤) · end_share(0~1, 다음 회차가 같은 달에 시작할 때 그 달의 이 회차 몫 — 비우면 예전처럼 두 회차 모두 그 달 전체) · revenue · override_cost(비우면 기간 원가 합) · dept_revenue{부서: 원}(회차 × 부서 매출) |
+| mm_overhead_fixed | 인비례 계획값 {`category:account`: {YYYY-MM: 금액}} — 계정 · 달이 처음 생길 때 자동값으로 채움(`Model.fixMmOverheads`), MM · 기준금액이 바뀌어도 그대로, [변경계획 불러오기]로 고른 달만 새 자동값으로(`Model.loadMmPlan`) |
+| mm_overhead_overrides | 인비례 수기 값 {`category:account`: {YYYY-MM: 금액}} — 계획값보다 먼저 |
 | estimate | estimate_no · estimate_date · note · applied_to_revenue · labor[{role, level, mm(견적 MM), unit_price(비우면 제안 단가), memo}] · items[{item_name, spec, qty, unit_price, memo}] (SW · HW 등) · discount_rate(%) · round_unit(절사 단위, 1 = 안 함) |
 
 ## settings
@@ -36,6 +39,9 @@ expense_accounts[{account, category, unit_amount, desc}] — category: `general`
 - 내부 인건비 = MM × 그 달 단가, 외주 인건비 = MM × 그 달 단가
 - 내부 그 달 단가 = 매입단가(base_rate, 비우면 직급 단가) → 직급의 1차 변경월부터 1차 단가 → 2차 변경월부터 2차 단가 (매입단가를 넣은 사람도 — `Calc.resolveInternalRate`)
 - 분할계약(phases) = 회차 원가(cost — 별도 원가가 있으면 그 값, calc_cost 는 계산값)와 그 기간의 internal_labor · external_labor · expense(일반 + 인비례 + 기타)
+  - 경계 달(`Calc.phaseSplit`): 회차 i 의 끝 달 = 회차 i+1 의 시작 달이고 end_share 가 있으면 그 달의 모든 원가 · MM 을 나눔 — 금액은 앞 회차 몫을 원 단위로 반올림하고 나머지를 뒤 회차에, MM 은 소수 2자리. 회차 원가 · 부서별 회차 손익 · 회차 원가 구성(phaseMatrix) · 투입현황 회차 축이 같은 몫을 씀. 기본 몫은 끝나는 날 ÷ 그 달 날수(`Calc.defaultEndShare`, 3/10 → 0.32)
+  - 회차별 금액 경비(by_phase): 회차 금액을 그 회차 달에 똑같이 나누고(경계 달은 두 회차 몫을 더함), 회차 원가에는 입력한 금액 그대로 (경계 몫 비율을 쓰지 않음)
+  - 점검(`Calc.phaseCheck`): 겹침 · 한 달에 경계 둘 이상 · 경계 몫 미입력 · 빈 달 · 일자 틈 · 일자 겹침
 - 부서별 손익(Calc.deptSummary) = 인건비 · 인비례(계정마다 그 사람 MM × 기준금액)는 인력의 dept, 일반 · 기타경비는 항목의 dept(비거나 목록에 없으면 공통 → dept_common_basis 로 나눔), 매출은 dept_revenue(회차는 phases[i].dept_revenue — Calc.phaseDeptSummary). 인비례 · 공통경비는 달마다 나눠 더함(회차 합 = 전체). 회차에 별도 원가가 있으면 부서 비율대로 맞춤. 부서를 고르지 않은 인력은 '(미지정)' 줄. 끝수는 가장 큰 부서에 → 합계 = 통합
 - 기준정보 순서(Calc.rankOf · orderRows) = 목록에 있는 값은 그 순서, 없는 값은 뒤, 빈 값은 맨 뒤. 투입 현황 · 원가 구성 경비 항목 · [기준정보 순서로] 줄 세우기에 씀
 - 외주 그 달 단가 = 적용단가(비우면 업체 · 등급 단가) → 업체 · 등급의 1차 · 2차 변경월부터 그 단가
@@ -43,7 +49,7 @@ expense_accounts[{account, category, unit_amount, desc}] — category: `general`
 - 사번별 보기(`Calc.byEmp`) = 같은 사번/ID 의 줄(승진으로 나눈 줄 · 외주 한 사람의 여러 업무)을 한 사람으로: 직급(업체 · 등급) · 역할 · 기간별 줄, 달별 MM · 금액 합, 한 달 MM 합이 1 을 넘는 달(over) — 읽기 전용 화면
 - 버전 비교(Calc.compareVersions) = 두 계산 결과의 요약(매출 · 인건비 · 경비 · 기타경비 · 총 원가 · 이익 · 이익률 · MM)과 사람별(내부/외주 + 이름) MM · 인건비 차이
 - 예전 자료 변환(Model.normalize): 사람별 승진(promotions, v4) · 인상(rate_changes, v0.9.1)은 지움(열 때 Model.legacyNote 로 알림), 외주 rate_changes 는 그 업체 · 등급 단가의 인상(비어 있을 때), settings.default_promotion_month 지움, target_mm = 달별 MM 합
-- 인비례 경비 = 계정마다 (내부: 인비례 대상 인력 MM 합 / 외주: 외주 인력 MM 합) × 기준금액 — 달마다
+- 인비례 경비 = 계정마다 (내부: 인비례 대상 인력 MM 합 / 외주: 외주 인력 MM 합) × 기준금액 — 달마다. 달 값 = 수기(mm_overhead_overrides) → 계획값(mm_overhead_fixed) → 자동값. 계획값과 자동값이 다른 달은 `Calc.mmOverheadPending` 으로 알림. 시뮬레이션은 MM 변화만큼 계획값도 움직임
 - 원가 구성(summary.composition) = internal_labor · external_labor · expense(일반경비 이름별 + 인비례 계정별) · custom_cost(기타경비 이름별)의 금액 · 총 원가 대비 비중
 - 투입 현황(Calc.staffStats) = 인력 계획을 area · grade · role · vendor · kind 로 묶은 인원 · 달별 MM · 인건비 (months 를 주면 그 달만 — 분할계약 기간)
 - 이익률 = (매출 − 총 원가) ÷ 매출 × 100. 반올림은 파이썬 round(…, 2) 와 같음 (한가운데는 짝수 쪽)

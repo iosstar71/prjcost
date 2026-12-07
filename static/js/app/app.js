@@ -106,6 +106,7 @@
     if (M.ensureRateSnapshots) M.ensureRateSnapshots(S.proj);
     S.calc = Calc.calculateProjectCost(S.proj, S.master);
     S.calcRev = S.rev;
+    M.fixMmOverheads(S.proj, S.calc);   // 새 인비례 계정 · 새 달만 계획값으로 (금액은 그대로)
     const focus = storm ? null : focusBind ? { attr: "bind", val: focusBind } : captureFocus();
     renderKpis();
     renderTabs();
@@ -411,6 +412,19 @@
     } else if ((m = /^(internal_labor|external_labor)\.(\d+)\.mm\./.exec(path))) {   // 달별 MM 을 고치면 총 MM 은 그 합
       syncTotal(p[m[1]][+m[2]]);
 
+    } else if ((m = /^phases\.(\d+)\.(start_date|end_date)$/.exec(path))) {   // 회차 일자 → 계산에 쓰는 월, 끝나는 날로 경계 몫 기본값
+      const ph = p.phases[+m[1]], v = String(value || "");
+      if (ph && v.length >= 7) {
+        if (m[2] === "start_date") ph.start_ym = v.slice(0, 7);
+        else { ph.end_ym = v.slice(0, 7); ph.end_share = PC.Calc.defaultEndShare(v); }
+      }
+    } else if ((m = /^phases\.(\d+)\.(start_ym|end_ym)$/.exec(path))) {   // 월로 고치면 그 회차 일자도 그 달 첫날 · 말일로
+      const ph = p.phases[+m[1]], v = String(value || "");
+      if (ph && m[2] === "start_ym" && ph.start_date && ph.start_date.slice(0, 7) !== v) ph.start_date = v ? `${v}-01` : "";
+      if (ph && m[2] === "end_ym" && ph.end_date && ph.end_date.slice(0, 7) !== v) ph.end_date = v ? PC.lastDayYm(v) : "";
+    } else if ((m = /^phases\.(\d+)\.end_share$/.exec(path)) && !PC.isBlank(value)) {
+      const ph = p.phases[+m[1]];
+      if (ph) ph.end_share = Math.min(1, Math.max(0, PC.pyRound(num(value), 2)));
     } else if (path === "start_date" || path === "end_date") {
       const mSet = new Set(PC.monthRange(p.start_date, p.end_date));
       let outCnt = 0;
@@ -427,6 +441,11 @@
       const toDate = (v, end) => (String(v || "").length === 7 ? `${v}-${end ? "28" : "01"}` : v);
       p.start_date = value === "date" ? toDate(p.start_date, false) : String(p.start_date || "").slice(0, 7);
       p.end_date = value === "date" ? toDate(p.end_date, true) : String(p.end_date || "").slice(0, 7);
+      (p.phases || []).forEach(ph => {   // 회차 일자는 월과 어긋나면 월에 맞춤 (첫날 · 말일)
+        if (value !== "date") return;
+        if (String(ph.start_date || "").slice(0, 7) !== ph.start_ym) ph.start_date = ph.start_ym ? `${ph.start_ym}-01` : "";
+        if (String(ph.end_date || "").slice(0, 7) !== ph.end_ym) ph.end_date = ph.end_ym ? PC.lastDayYm(ph.end_ym) : "";
+      });
     }
   }
   // 기준정보의 담당 영역 · 부서 이름을 바꾸면 그 이름을 쓰던 인력 · 경비 · 부서 매출도 함께
@@ -455,13 +474,13 @@
     if (/^settings\.external_grades\.\d+$/.test(path)) { p.external_labor.forEach(r => { if (r.grade === oldV) r.grade = newV; }); p.internal_labor.forEach(r => { if (r.tech_grade === oldV) r.tech_grade = newV; }); return (p.settings.vendor_rates || []).forEach(v => { if (v.grade === oldV) v.grade = newV; }); }
     if (/^settings\.expense_accounts\.\d+\.account$/.test(path)) {
       p.general_expenses.concat(p.custom_costs).forEach(e => { if (e.name === oldV) e.name = newV; });
-      const ovs = p.mm_overhead_overrides;
-      if (ovs && oldV && newV && oldV !== newV) {
+      if (oldV && newV && oldV !== newV) [p.mm_overhead_overrides, p.mm_overhead_fixed].forEach(ovs => {
+        if (!ovs) return;
         ["mm_internal", "mm_external"].forEach(cat => {
           const ok = `${cat}:${oldV}`, nk = `${cat}:${newV}`;
           if (ok in ovs) { ovs[nk] = Object.assign({}, ovs[ok], ovs[nk] || {}); delete ovs[ok]; }
         });
-      }
+      });
       return;
     }
     const mmCatM = /^settings\.expense_accounts\.(\d+)\.category$/.exec(path);
@@ -469,6 +488,8 @@
       const ovs = p.mm_overhead_overrides;
       const accObj = (p.settings.expense_accounts || [])[Number(mmCatM[1])];
       const accName = accObj ? String(accObj.account || "") : "";
+      // 대상 인력이 바뀌면 계획값은 새 대상의 MM 으로 처음부터 (새 계정처럼)
+      if (p.mm_overhead_fixed && accName && oldV !== newV) delete p.mm_overhead_fixed[`${oldV}:${accName}`];
       if (ovs && accName && oldV && oldV !== newV && (oldV === "mm_internal" || oldV === "mm_external")) {
         const ok = `${oldV}:${accName}`;
         if (ok in ovs) {
@@ -519,8 +540,17 @@
         const srcMap = prev ? (prev.orig_monthly || prev.calc_monthly || {}) : {};
         r.monthly = Object.assign({}, srcMap);
         r.dist_mode = "manual";
+        delete r.phase_amounts;
         clearTimeout(onInput.t);
         onInput.t = setTimeout(render, 0);
+        return;
+      }
+      if (v === "by_phase") {   // 회차별 금액: 지금 달별 금액을 회차마다 모아 시작값으로 (금액 그대로)
+        pushUndo();
+        r.phase_amounts = PC.Calc.phaseAmountsOf(S.proj, prev ? (prev.orig_monthly || prev.calc_monthly) : {});
+        r.dist_mode = "by_phase";
+        if (!(S.proj.phases || []).length) UI.toast("분할계약 회차가 없습니다 — [분할계약]에서 회차를 먼저 등록하세요.", "warn");
+        render();
         return;
       }
       const hasVal = num(r.total_input) > 0 || num(r.unit_input) > 0 || num(r.rate_input) > 0 || num(r.amount) > 0
@@ -528,7 +558,7 @@
         || (prev && num(prev.total_cost) > 0);
       const applyReset = () => {
         pushUndo();
-        r.monthly = {}; r.total_input = 0; r.unit_input = 0; r.rate_input = 0;
+        r.monthly = {}; r.total_input = 0; r.unit_input = 0; r.rate_input = 0; delete r.phase_amounts;
         if (listKey === "materials") r.amount = 0;
         if (v === "pct_revenue" || v === "pct_cost") { delete r.currency; delete r.fx_rate; }
         r.dist_mode = v;
@@ -907,7 +937,18 @@
       pushUndo();
       delete ovs[ovKey];
       render();
-      UI.toast("인비례경비 월별 수기 조정을 초기화하고 자동 계산으로 복원했습니다.", "ok");
+      UI.toast("인비례 경비의 월별 수기 조정을 지우고 계획값으로 되돌렸습니다.", "ok");
+    },
+    // 인비례 경비 [변경계획 불러오기] — key 를 주면 그 계정만
+    async loadMmPlan(key) {
+      const pending = Calc.mmOverheadPending(S.proj, curCalc()).filter(g => !key || g.key === key);
+      if (!pending.length) return UI.toast("인비례 경비 계획값이 지금 MM 으로 계산한 값과 같습니다.", "info");
+      const picks = await PC.AppModals.openMmPlanModal(pending);
+      if (!picks) return;
+      pushUndo();
+      const n = M.loadMmPlan(S.proj, curCalc(), picks);
+      render();
+      UI.toast(`인비례 경비 ${n}개월을 지금 MM 기준으로 반영했습니다. Ctrl+Z 로 되돌릴 수 있습니다.`, "ok");
     },
     toggleCompGroup(scope, key) {
       const sc = scope || "info";
@@ -965,7 +1006,7 @@
       render();
       UI.toast(`${label} ${n}명의 기준단가를 최신 [기준정보]로 반영했습니다.`, "ok");
     },
-    openRateOverrideModal(i) { PC.AppModals.openRateOverrideModal(modCtx(), i); },
+    openRateOverrideModal(i, list) { PC.AppModals.openRateOverrideModal(modCtx(), i, list); },
     openFxEditor(list, i) { PC.AppModals.openFxEditor(modCtx(), list, i); },
     async removeVersion(i) {
       const v = S.proj.versions[i];
@@ -984,6 +1025,15 @@
     // 단가변경 1차 · 2차 변경월을 단가표(내부 직급 · 외주업체 단가)의 모든 줄에 한 번에 — 단가는 줄마다 넣음
     // 인력 표 ↔ 사번별 보기 (사번/ID 로 합친 읽기 전용 표)
     goInfo() { S.tab = "info"; render(); },
+    setExpByPhase(list, i) {   // [분할계약 > 회차별 경비]: 그 경비를 회차별 금액으로 (지금 금액을 회차마다 모아)
+      const r = (S.proj[list] || [])[i], d = ((S.calc.details || {})[list] || [])[i];
+      if (!r) return;
+      pushUndo();
+      r.phase_amounts = PC.Calc.phaseAmountsOf(S.proj, d ? (d.orig_monthly || d.calc_monthly) : {});
+      r.dist_mode = "by_phase";
+      render();
+      UI.toast(`${r.name || "경비"} — 회차별 금액으로 바꿨습니다. (Ctrl+Z 되돌리기)`, "info");
+    },
     goVersions() {
       S.tab = "versions";
       render();
@@ -1092,9 +1142,12 @@
       const arr = listAt(list);
       const removed = arr[i];
       arr.splice(i, 1);
-      if (list === "phases") S.phaseHidden = {};
-      if (list === "settings.expense_accounts" && removed && (removed.category === "mm_internal" || removed.category === "mm_external") && S.proj.mm_overhead_overrides) {
-        delete S.proj.mm_overhead_overrides[`${removed.category}:${removed.account || ""}`];
+      if (list === "phases") {
+        S.phaseHidden = {};
+        ["general_expenses", "custom_costs"].forEach(k => (S.proj[k] || []).forEach(e => { if (Array.isArray(e.phase_amounts)) e.phase_amounts.splice(i, 1); }));   // 회차별 금액도 같은 칸을 지움
+      }
+      if (list === "settings.expense_accounts" && removed && (removed.category === "mm_internal" || removed.category === "mm_external")) {
+        [S.proj.mm_overhead_overrides, S.proj.mm_overhead_fixed].forEach(st => { if (st) delete st[`${removed.category}:${removed.account || ""}`]; });
       }
       if ((list === "general_expenses" || list === "custom_costs" || list === "materials") && S.sim && S.sim.expense_overrides) {
         const nextOv = {};
@@ -1813,7 +1866,7 @@
           return;
         }
         const r = listAt(list)[row];
-        if (b === "@amount") { if (r.dist_mode === "manual") return; b = list === "materials" ? "amount" : (r.dist_mode === "pct_revenue" || r.dist_mode === "pct_cost") ? "rate_input" : r.dist_mode === "fill_all" ? "unit_input" : "total_input"; }
+        if (b === "@amount") { if (r.dist_mode === "manual" || r.dist_mode === "by_phase") return; b = list === "materials" ? "amount" : (r.dist_mode === "pct_revenue" || r.dist_mode === "pct_cost") ? "rate_input" : r.dist_mode === "fill_all" ? "unit_input" : "total_input"; }
         if (/^monthly\./.test(b) && r.dist_mode !== "manual") {
           const det = (curCalc().details[list] || [])[row];
           r.monthly = Object.assign({}, (det && (det.orig_monthly || det.calc_monthly)) || {});

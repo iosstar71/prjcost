@@ -251,6 +251,44 @@ const FIX = JSON.parse(fs.readFileSync(path.join(load.TESTS, "fixtures/sample_v1
     const tw2 = (await firstTh().boundingBox()).width;
     check("Column width: drag the header edge to widen (kept after redraw), double-click for the default", tw1 > tw0 + 60 && Math.abs(tw2 - tw0) < 2, JSON.stringify({ tw0, tw1, tw2 }));
 
+    // 분할계약 경계 달: 두 회차가 같은 달에 만나면 '경계 몫' 칸이 나오고, 넣으면 회차 원가 합 = 전체 원가
+    const keepProj = await page.evaluate(() => JSON.stringify(PC.App.S.proj));   // 아래 세 시험이 바꾼 자료는 끝에 되돌림
+    await page.evaluate(() => {
+      const S = PC.App.S, ms = S.calc.months;
+      S.proj.phases = [{ title: "1차", start_ym: ms[0], end_ym: ms[2], revenue: 0, override_cost: "" }, { title: "2차", start_ym: ms[2], end_ym: ms[ms.length - 1], revenue: 0, override_cost: "" }];
+      PC.App.render();
+    });
+    await page.click('[data-act="showTab"][data-args*="phase"]');
+    const warnShare = await page.locator("#panel .phase-chips .tag.warn", { hasText: "경계 달 몫" }).count();
+    await page.fill('input[data-bind="phases.0.end_share"]', "0.3"); await page.keyboard.press("Tab");
+    await page.waitForFunction(() => { const c = PC.App.S.calc; return PC.App.S.proj.phases[0].end_share === 0.3 && PC.pyRound(c.phases[0].cost + c.phases[1].cost, 2) === c.summary.total_cost; }, null, { timeout: 3000 }).catch(() => {});   // 다시 그린 뒤
+    const shareOk = await page.evaluate(() => { const c = PC.App.S.calc; return PC.pyRound(c.phases[0].cost + c.phases[1].cost, 2) === c.summary.total_cost; });
+    const warnShare2 = await page.locator("#panel .phase-chips .tag", { hasText: "경계 달 몫" }).count();
+    check("Split contract: a shared boundary month asks for a share; with it the contract costs add up to the total", warnShare === 1 && shareOk && warnShare2 === 0, JSON.stringify({ warnShare, shareOk, warnShare2, ph: await page.evaluate(() => [PC.App.S.proj.phases, PC.App.S.calc.phases.map(x => x.cost), PC.App.S.calc.summary.total_cost, PC.App.S.tab]) }));
+    // 회차별 경비: [회차별로] 는 금액 그대로 바꾸고, 회차 칸에 넣으면 그 회차 원가로
+    const tot0 = await page.evaluate(() => PC.App.S.calc.summary.total_cost);
+    await page.locator('#panel [data-act="setExpByPhase"]').first().click();
+    const bp = await page.evaluate(() => { const e = PC.App.S.proj.general_expenses.concat(PC.App.S.proj.custom_costs).find(x => x.dist_mode === "by_phase"); return e ? e.phase_amounts.length : -1; });
+    const tot1 = await page.evaluate(() => PC.App.S.calc.summary.total_cost);
+    const amtInp = page.locator('#panel table.phase-exp input[data-bind$="phase_amounts.0"]').first();
+    const before0 = await page.evaluate(() => PC.App.S.calc.phases[0].cost);
+    await amtInp.fill("1000000"); await page.keyboard.press("Tab");
+    await page.waitForFunction(b => PC.App.S.calc.phases[0].cost !== b, before0, { timeout: 3000 }).catch(() => {});
+    const after0 = await page.evaluate(() => PC.App.S.calc.phases[0].cost);
+    const amt0 = await page.evaluate(() => PC.App.S.proj.general_expenses.concat(PC.App.S.proj.custom_costs).find(x => x.dist_mode === "by_phase").phase_amounts[0]);
+    check("Expense by contract: switching keeps the amount; an entered contract amount goes to that contract", bp === 2 && Math.abs(tot1 - tot0) < 2 && amt0 === 1000000 && after0 !== before0, JSON.stringify({ bp, tot0, tot1, amt0, before0, after0 }));
+    // 인비례 계획값: MM 을 바꾸면 금액은 그대로 · [변경계획 불러오기] 창에서 고른 달만 반영
+    await page.click('[data-act="showTab"][data-args*="expense"]');
+    const oh = () => page.evaluate(() => PC.App.S.calc.details.mm_overheads.reduce((t, o) => t + o.total_cost, 0));
+    const oh0 = await oh();
+    await page.evaluate(() => { const S = PC.App.S, r = S.proj.internal_labor.find(x => x.overhead_eligible !== false) || S.proj.internal_labor[0], m = S.calc.months[1]; r.mm[m] = PC.num(r.mm[m]) + 1; PC.App.render(); });
+    const oh1 = await oh(), loadBtn = page.locator('#panel [data-act="loadMmPlan"]').first(), hasBtn = await loadBtn.count();
+    if (hasBtn) { await loadBtn.click(); await page.waitForSelector("#mmpOk", { timeout: 3000 }).catch(() => {}); if (await page.$("#mmpOk")) await page.click("#mmpOk"); }
+    await page.waitForTimeout(200);
+    const oh2 = await oh(), pend = await page.evaluate(() => PC.Calc.mmOverheadPending(PC.App.S.proj, PC.App.S.calc).length);
+    check("MM overhead plan: an MM change keeps the amount until the change plan is loaded from the dialog", oh1 === oh0 && hasBtn > 0 && oh2 > oh1 && pend === 0, JSON.stringify({ oh0, oh1, oh2, hasBtn, pend }));
+    await page.evaluate(j => { PC.App.S.proj = JSON.parse(j); PC.App.render(); }, keepProj);
+
     // 기준정보: 작은 탭 · 담당 영역 목록도 엑셀처럼 (새 줄에 이름)
     await page.click('[data-act="showTab"][data-args*="settings"]');
     await page.evaluate(id => PC.App.A.showSettings(id), "areas");

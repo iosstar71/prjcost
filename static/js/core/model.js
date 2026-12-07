@@ -146,7 +146,7 @@
       settings: st,
       internal_labor: [], external_labor: [], general_expenses: [], custom_costs: [], phases: [], estimate: emptyEstimate(), versions: [], scenarios: [], dept_revenue: {},
       project_type: "", ot_cost: 0, materials: [],
-      mm_overhead_overrides: {},
+      mm_overhead_overrides: {}, mm_overhead_fixed: {},
       fx_enabled: false, base_currency: "KRW", fx_rates: Object.assign({}, PC.DEFAULT_FX_RATES || { KRW: 1, USD: 1400, EUR: 1520, JPY: 9.5, CNY: 195 })
     };
   }
@@ -404,6 +404,10 @@
     out.estimate.labor.forEach(l => { if (l && l.site === undefined) l.site = ""; });
     out.estimate.items.forEach(it => { if (it && it.no_discount === undefined) it.no_discount = false; });
     if (!out.mm_overhead_overrides || typeof out.mm_overhead_overrides !== "object") out.mm_overhead_overrides = {};
+    if (!out.mm_overhead_fixed || typeof out.mm_overhead_fixed !== "object") out.mm_overhead_fixed = {};
+    ["general_expenses", "custom_costs"].forEach(k => (out[k] || []).forEach(e => {   // 회차별 금액은 회차 순서의 배열
+      if (e && e.dist_mode === "by_phase" && !Array.isArray(e.phase_amounts)) e.phase_amounts = [];
+    }));
     out.fx_enabled = !!out.fx_enabled;
     out.base_currency = out.base_currency || "KRW";
     out.fx_rates = Object.assign({ KRW: 1, USD: 1400, EUR: 1520, JPY: 9.5, CNY: 195 }, out.fx_rates || {});
@@ -584,7 +588,7 @@
     list.forEach(r => {
       if (!r || !r.rate_snapshot) return;
       const m = masterSnapshotOf(project.settings, isExternal, r);
-      if (isExternal && r.rate_overridden) { ovCnt++; return; }
+      if (r.rate_overridden) { ovCnt++; return; }
       if (snapDiffers(r.rate_snapshot, m)) diffCnt++;
     });
     return { diffCnt, ovCnt };
@@ -594,13 +598,41 @@
     let updated = 0;
     list.forEach(r => {
       if (!r) return;
-      if (isExternal && r.rate_overridden && !includeOverridden) return;
+      if (r.rate_overridden && !includeOverridden) return;   // 개별 단가(외주 협의 · 내부 승진 등)는 기본으로 지킴
       r.rate_snapshot = masterSnapshotOf(project.settings, isExternal, r);
       if (!isExternal) r.base_rate = r.rate_snapshot.base;
-      else if (includeOverridden) { r.rate_overridden = false; r.override_memo = ""; r.custom_rate = ""; }
+      if (includeOverridden) { r.rate_overridden = false; r.override_memo = ""; if (isExternal) r.custom_rate = ""; }
       updated++;
     });
     return updated;
+  }
+  // 인비례 경비 계획값: 계정 · 달이 처음 나타날 때만 그때의 자동값(MM × 기준금액)을 넣어 둠 — 그 뒤로는 [변경계획 불러오기]로만 바뀜
+  //  없어진 계정의 계획값은 지움. 넣은 칸 수를 돌려줌 (계산 결과는 그대로 — 비어 있던 칸은 계산도 자동값을 썼음)
+  function fixMmOverheads(project, calc) {
+    if (!project || !calc || !calc.details) return 0;
+    const fixed = project.mm_overhead_fixed && typeof project.mm_overhead_fixed === "object" ? project.mm_overhead_fixed : (project.mm_overhead_fixed = {});
+    const live = new Set();
+    let n = 0;
+    (calc.details.mm_overheads || []).forEach(o => {
+      const key = `${o.category}:${o.account}`, auto = o.auto_monthly || {};
+      live.add(key);
+      const map = fixed[key] || (fixed[key] = {});
+      (calc.months || []).forEach(m => { if (isBlank(map[m])) { map[m] = num(auto[m]); n++; } });
+    });
+    Object.keys(fixed).forEach(k => { if (!live.has(k)) delete fixed[k]; });
+    return n;
+  }
+  // [변경계획 불러오기]: 고른 계정 · 달의 계획값을 지금 자동값으로 — picks = { "구분:계정": ["2026-03", …] }
+  function loadMmPlan(project, calc, picks) {
+    const fixed = project.mm_overhead_fixed || (project.mm_overhead_fixed = {});
+    let n = 0;
+    (calc.details.mm_overheads || []).forEach(o => {
+      const key = `${o.category}:${o.account}`, months = (picks || {})[key];
+      if (!months || !months.length) return;
+      const map = fixed[key] || (fixed[key] = {});
+      months.forEach(m => { if (o.auto_monthly && m in o.auto_monthly) { map[m] = num(o.auto_monthly[m]); n++; } });
+    });
+    return n;
   }
   function ensureRateSnapshots(project) {
     if (!project) return;
@@ -620,6 +652,6 @@
     });
   }
 
-  PC.Model = { normalizeSnap, masterSnapshotOf, snapDiffers, countRateSyncDiffs, syncRateSnapshots, ensureRateSnapshots, changeMonths, ensureStaffIds, isTempEmp, isPlaceholderName, renameTempEmp, empNameConflicts, splitRow, masterGap, PROJECT_ONLY, masterOf, masterChanges, mergeMaster, multiDept, VERSION_NAMES, SCENARIO_NAMES, snapshot, nextVersionName, nextScenarioName, restoreVersion, restoreScenario, CATEGORIES, isMmCategory, defaultSettings, newProject, sampleProject, normalize, fromTemplateRows, emptyEstimate, legacyNote };
+  PC.Model = { fixMmOverheads, loadMmPlan, normalizeSnap, masterSnapshotOf, snapDiffers, countRateSyncDiffs, syncRateSnapshots, ensureRateSnapshots, changeMonths, ensureStaffIds, isTempEmp, isPlaceholderName, renameTempEmp, empNameConflicts, splitRow, masterGap, PROJECT_ONLY, masterOf, masterChanges, mergeMaster, multiDept, VERSION_NAMES, SCENARIO_NAMES, snapshot, nextVersionName, nextScenarioName, restoreVersion, restoreScenario, CATEGORIES, isMmCategory, defaultSettings, newProject, sampleProject, normalize, fromTemplateRows, emptyEstimate, legacyNote };
   if (typeof module !== "undefined" && module.exports) module.exports = PC.Model;
 })(typeof window !== "undefined" ? window : globalThis);

@@ -467,6 +467,64 @@ eq("monthRange reversed → start month only", PC.monthRange("2026-05", "2026-02
     eq("rate snapshot: staff keep their rate when the settings change; counted as a difference; sync applies the new rate",
       [r0, r1, diffs.diffCnt, rate()], [8500000, 8500000, 1, 9999000]);
   }
+  {
+    // 인비례 계획값: 처음 들어올 때의 자동값을 지키고, MM 을 바꿔도 금액은 그대로 → 불러오기로 고른 달만 반영
+    const C = PC.Calc, M = PC.Model, p = SAMPLE();
+    const calc = () => C.calculateProjectCost(p, FIX.settings);
+    const ohTot = c => c.details.mm_overheads.reduce((t, o) => t + o.total_cost, 0);
+    let c = calc();
+    const t0 = ohTot(c), filled = M.fixMmOverheads(p, c);
+    p.internal_labor[0].mm["2026-03"] = PC.num(p.internal_labor[0].mm["2026-03"]) + 1;
+    c = calc();
+    const t1 = ohTot(c), pend = C.mmOverheadPending(p, c), unfixed = (() => { const q = JSON.parse(JSON.stringify(p)); q.mm_overhead_fixed = {}; return ohTot(C.calculateProjectCost(q, FIX.settings)); })();
+    const picks = Object.fromEntries(pend.map(g => [g.key, g.months.map(r => r.ym)]));
+    M.loadMmPlan(p, c, picks);
+    const t2 = ohTot(calc()), pend2 = C.mmOverheadPending(p, calc()).length;
+    eq("MM overhead plan: filled once; an MM change keeps the amount and shows as pending; loading the plan gives the recalculated amount",
+      [filled > 0, t1 === t0, pend.length > 0, pend.every(g => g.months.length === 1 && g.months[0].ym === "2026-03"), t2 === unfixed, pend2], [true, true, true, true, true, 0]);
+    // 시뮬레이션: MM 을 줄이면 계획값도 그 변화만큼 줄어듦 (계획값이 없을 때와 같은 차이)
+    const q = SAMPLE(); M.fixMmOverheads(q, C.calculateProjectCost(q, FIX.settings));
+    const sim = { mm_mode: "tail", internal_mm_pct: -20, vendor_grade_deltas: {}, staff_overrides: {}, expense_overrides: {}, virtual_internal: [], virtual_external: [], virtual_expenses: [], studio: { vendor_replaces: {}, virtual_vendor_edits: {}, swaps: {}, ai_cuts: {}, ai_license_won: 0, est_mm_overrides: {} } };
+    const simF = C.simulateProject(q, sim, FIX.settings), q2 = SAMPLE(); q2.mm_overhead_fixed = {};
+    const simA = C.simulateProject(q2, sim, FIX.settings);
+    const dF = Math.round(ohTot(simF.simCalc) - ohTot(simF.baselineCalc)), dA = Math.round(ohTot(simA.simCalc) - ohTot(simA.baselineCalc));
+    eq("MM overhead plan in simulation: the change follows MM like the automatic amount", [dF, dA < 0], [dA, true]);
+  }
+  {
+    // 분할계약 경계 달: 3월을 1회차 0.3 · 2회차 0.7 로 나누면 회차 원가 합 = 전체, MM · 부서 · 피벗도 같은 몫
+    const C = PC.Calc, p = SAMPLE();
+    p.phases = [{ title: "1차", start_ym: "2026-01", end_ym: "2026-03", end_share: 0.3, revenue: 0, override_cost: "" },
+      { title: "2차", start_ym: "2026-03", end_ym: "2026-06", revenue: 0, override_cost: "" }];
+    const c = C.calculateProjectCost(p, FIX.settings), ph = c.phases;
+    const pm = C.phaseMatrix(p, c), pd = C.phaseDeptSummary(p, c);
+    const pv = C.olapPivot(p, c, { r1: "area", c1: "phase", metric: "mm" });
+    const m3 = c.details.internal_labor.concat(c.details.external_labor).reduce((t, r) => t + PC.num((r.calc["2026-03"] || {}).mm), 0);
+    const ck = C.phaseCheck(p), q = JSON.parse(JSON.stringify(p)); q.phases[0].end_share = "";
+    eq("phase boundary share: phase costs add up to the total; MM, departments and pivot use the same share; checks",
+      [PC.pyRound(ph[0].cost + ph[1].cost, 2) === c.summary.total_cost,
+        Math.abs(pm.phases[0].total_mm + pm.phases[1].total_mm - c.summary.internal_ratio.total_mm) < 0.011,
+        Math.abs(pd[0].total.cost + pd[1].total.cost - C.deptSummary(p, c).total.cost) <= 2,
+        Math.abs(pv.grandTotal - c.summary.internal_ratio.total_mm) < 0.011,
+        Math.abs(pm.phases[1].total_mm - pm.phases[0].total_mm - (C.phaseMatrix(q, C.calculateProjectCost(q, FIX.settings)).phases[1].total_mm - C.phaseMatrix(q, C.calculateProjectCost(q, FIX.settings)).phases[0].total_mm) - 0.4 * m3) < 0.02,
+        ck.overlap.length + ck.noShare.length + ck.multi.length, C.phaseCheck(q).noShare.join(), C.defaultEndShare("2026-03-10"), C.defaultEndShare("2026-03-31")],
+      [true, true, true, true, true, 0, "2026-03", 0.32, ""]);
+  }
+  {
+    // 회차별 금액 경비: 회차마다 넣은 금액을 그 회차 달에 똑같이, 경계 달은 두 회차 몫을 더함, 합계 = 회차 금액 합
+    const C = PC.Calc, p = SAMPLE();
+    p.phases = [{ title: "1차", start_ym: "2026-01", end_ym: "2026-03", end_share: 0.5, revenue: 0, override_cost: "" },
+      { title: "2차", start_ym: "2026-03", end_ym: "2026-06", revenue: 0, override_cost: "" }];
+    p.settings.departments = ["A", "B"];
+    p.general_expenses.push({ name: "회차경비", dist_mode: "by_phase", phase_amounts: [3000000, 1000001], dept: "A", total_input: 0, unit_input: 0, rate_input: 0, monthly: {} });
+    const c = C.calculateProjectCost(p, FIX.settings), e = c.details.general_expenses[c.details.general_expenses.length - 1];
+    const q = JSON.parse(JSON.stringify(p)); q.general_expenses.pop();
+    const cq = C.calculateProjectCost(q, FIX.settings), pm = C.phaseMatrix(p, c), pd = C.phaseDeptSummary(p, c), pdq = C.phaseDeptSummary(q, cq);
+    eq("expense by phase: spread over each phase's months; the boundary month holds both parts; each phase gets exactly its amount",
+      [e.calc_monthly["2026-01"], e.calc_monthly["2026-03"], e.calc_monthly["2026-06"], e.total_cost,
+        c.phases[0].cost - cq.phases[0].cost, c.phases[1].cost - cq.phases[1].cost, pm.phases[0].comp.expense.items["회차경비"], pm.phases[1].comp.expense.items["회차경비"],
+        PC.pyRound(pd[0].total.cost - pdq[0].total.cost, 0), PC.pyRound(pd[1].total.cost - pdq[1].total.cost, 0)],
+      [1000000, 1000000 + 250000, 250001, 4000001, 3000000, 1000001, 3000000, 1000001, 3000000, 1000001]);
+  }
   console.log(`\nUnit: ${pass} / ${pass + fail} passed`);
   process.exit(fail ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });
