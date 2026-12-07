@@ -94,7 +94,7 @@ const has = c => { try { execFileSync("which", [c], { stdio: "ignore" }); return
 
     // 2) 화면 구성
     await mark([["#folderChip", "1", "tl"], ["#projectSelect", "2", "tl"], ['[data-act="newProject"]', "3", "tl"], [".file-btn", "4", "tl"], ['[data-act="exportProject"]', "5", "tl"], ["#btnUndo", "6", "tl"],
-      ['[data-act="exportReport"]', "7", "tl"], ['[data-act="exportTemplate"]', "8", "tl"], ['header [data-act="saveVersion"]', "9", "tl"], ['header [data-act="save"]', "10", "tl"], ["#btnManual", "11", "tl"],
+      ["#projVerBadge", "7", "tl"], ['[data-act="exportTemplate"]', "8", "tl"], ['header [data-act="saveVersion"]', "9", "tl"], ['header [data-act="save"]', "10", "tl"], ["#btnManual", "11", "tl"],
       [".kpis", "12", "tl"], ["#tabs", "13", "tl"]]);
     await shot("02_layout", { clip: { x: 0, y: 0, width: W, height: 330 } });
     await unmark();
@@ -132,16 +132,19 @@ const has = c => { try { execFileSync("which", [c], { stdio: "ignore" }); return
 
     // 4) 사업검토서 출력: 양식 고르기 → 만든 뒤 알림 (검증 결과)
     await tab("info");
-    await page.click('[data-act="exportTemplate"]');
-    await page.waitForSelector(".dialog-form");
-    await page.selectOption(".dialog-form select", "Offline사업검토서_단가변경.xlsx");   // 샘플은 단가가 바뀌는 사람이 있어 _단가변경 양식으로
+    await page.click("#btnReview");
+    await page.waitForSelector("#revOk");
+    await page.check('input[name="revOpt"][value="template"]');
+    await page.selectOption("#revTplSel", "Offline사업검토서_단가변경.xlsx");   // 샘플은 단가가 바뀌는 사람이 있어 _단가변경 양식으로
     await shot("15_template_dialog", { el: ".dialog" });
-    const [dl] = await Promise.all([page.waitForEvent("download"), page.click('.dialog button[data-id="ok"]')]);
+    const [dl] = await Promise.all([page.waitForEvent("download"), page.click("#revOk")]);
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "manual-"));
     const tfile = path.join(tmp, "review.xlsx"); await dl.saveAs(tfile);
-    await page.waitForSelector(".toast");
+    await page.waitForSelector("#toasts .notice-box");
     await shot("16_template_toast", { el: "#toasts", keepToast: true });
-    const [dl2] = await Promise.all([page.waitForEvent("download"), page.click('[data-act="exportReport"]')]);
+    await page.click("#btnReview"); await page.waitForSelector("#revOk");
+    await page.check('input[name="revOpt"][value="report"]');
+    const [dl2] = await Promise.all([page.waitForEvent("download"), page.click("#revOk")]);
     const rfile = path.join(tmp, "report.xlsx"); await dl2.saveAs(rfile);
 
     // 5) 저장 상태: 고치면 "저장 안 됨"

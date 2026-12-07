@@ -7,7 +7,7 @@
 "use strict";
 const fs = require("fs"), path = require("path");
 const load = require("../load.js");
-const PC = load(["calc", "xlsx", "model", "formula", "template", "workbook"]);
+const PC = load(["calc", "calc-sim", "xlsx", "model", "formula", "template", "workbook"]);
 
 let pass = 0, fail = 0;
 const eq = (name, got, want) => {
@@ -386,6 +386,86 @@ eq("monthRange reversed → start month only", PC.monthRange("2026-05", "2026-02
     eq("master version: merge keeps the project's, fills when blank; gap shown and older detected",
       [M.mergeMaster(a, b).master_version.name, M.mergeMaster(blank, b).master_version.name, M.masterGap(a, b), M.masterGap(b, a).older, M.masterGap(a, a), M.masterGap(blank, b)],
       ["2024 전사 기준정보", "2026 전사 기준정보", { project: "2024 전사 기준정보 (2024-01-02)", master: "2026 전사 기준정보 (2026-01-02)", older: true }, false, null, null]);
+  }
+
+  // ================= v1.3.x 기능: 시뮬레이션 · 목표 역산 · 외화 · 분배 방식 · 피벗 · 단가 스냅샷 =================
+  {
+    const C = PC.Calc, base = SAMPLE(), bc = C.calculateProjectCost(base, FIX.settings);
+    const emptySim = () => ({ mm_mode: "tail", revenue_delta_pct: 0, revenue_delta_won: 0, internal_mm_pct: 0, internal_rate_pct: 0, external_mm_pct: 0, external_rate_pct: 0, expense_pct: 0, expense_delta_won: 0, vendor_grade_deltas: {}, staff_overrides: {}, expense_overrides: {}, virtual_internal: [], virtual_external: [], virtual_expenses: [], studio: { vendor_replaces: {}, virtual_vendor_edits: {}, swaps: {}, ai_cuts: {}, ai_license_won: 0, est_mm_overrides: {} } });
+    const sim = over => C.simulateProject(base, Object.assign(emptySim(), over), FIX.settings).simCalc.summary;
+    const s0 = C.simulateProject(base, emptySim(), FIX.settings);
+    eq("simulation: no change gives the same totals and a zero delta; revenue +10M and internal rate +10% move only their part",
+      [s0.simCalc.summary.total_cost === bc.summary.total_cost, s0.delta.total_cost, s0.delta.revenue, sim({ revenue_delta_won: 10000000 }).revenue, sim({ revenue_delta_won: 10000000 }).total_cost === bc.summary.total_cost, sim({ internal_rate_pct: 10 }).breakdown.internal_labor, sim({ internal_rate_pct: 10 }).breakdown.external_labor],
+      [true, 0, 0, 250000000, true, 88220000, bc.summary.breakdown.external_labor]);
+    // 목표 역산: 결과 시나리오를 다시 시뮬레이션하면 목표에 닿음 (닿지 못하면 경고 표시)
+    const seek = (goal, target) => { const g = C.solveSimGoalSeek(base, bc, goal, target, FIX.settings, null); return { g, s: C.simulateProject(base, g.sim, FIX.settings).simCalc.summary }; };
+    const m55 = seek("margin", 55), rv = seek("rev"), ra = seek("ratio"), vd = seek("vendor"), fr = seek("free");
+    eq("goal seek: margin 55% / revenue +10% / internal ratio +10%p are reached when re-simulated; vendor cut beyond the registered rates warns; free leaves the scenario empty",
+      [m55.g.seekBanner.cls, m55.s.margin_rate >= 55, rv.s.revenue, ra.s.internal_ratio.actual >= 82, vd.g.seekBanner.cls, fr.g.tab, JSON.stringify(fr.g.sim.studio.ai_cuts)],
+      ["ok", true, 264000000, true, "warn", null, "{}"]);
+  }
+  {
+    // 외화: 경비 USD 1,000 → 기본 환율(1,400) 또는 줄마다 정한 환율, 꺼 두면 환산 안 함
+    const C = PC.Calc, p = SAMPLE();
+    p.general_expenses = [{ name: "해외 SW", dist_mode: "equal_total", total_input: 1000, currency: "USD" }, { name: "해외 출장", dist_mode: "equal_total", total_input: 1000, currency: "USD", fx_rate: 1300 }];
+    const off = C.calculateProjectCost(p, FIX.settings);
+    p.fx_enabled = true; p.base_currency = "KRW";
+    const on = C.calculateProjectCost(p, FIX.settings), ge = on.details.general_expenses;
+    p.fx_rates = { USD: 1500 };
+    const on2 = C.calculateProjectCost(p, FIX.settings);
+    eq("FX: off = no conversion; on = default rate 1,400 or the row's own rate; project rate table overrides the default; summary lists the currency",
+      [off.details.general_expenses[0].total_cost, ge[0].total_cost, ge[0].orig_total_cost, ge[1].total_cost, on2.details.general_expenses[0].total_cost, C.fxRateBetween(p, "USD", "KRW"), C.fxSummary(p, on2).used_currencies.includes("USD")],
+      [1000, 1400000, 1000, 1300000, 1500000, 1500, true]);
+  }
+  {
+    // 분배 방식 6가지: 합계는 넣은 금액 그대로, 원화 달별 값은 원 단위(남는 원 미만은 마지막 달)
+    const C = PC.Calc, p = SAMPLE(), months = ["2026-01", "2026-02", "2026-03", "2026-04", "2026-05", "2026-06"];
+    p.general_expenses = [
+      { name: "a", dist_mode: "equal_total", total_input: 1000000 },
+      { name: "b", dist_mode: "equal_active", total_input: 1000000 },
+      { name: "c", dist_mode: "mm_prop", total_input: 1000000 },
+      { name: "d", dist_mode: "fill_all", unit_input: 123456 },
+      { name: "e", dist_mode: "manual", monthly: { "2026-02": 500, "2026-05": 700 } },
+      { name: "f", dist_mode: "pct_revenue", rate_input: 1 },
+      { name: "g", dist_mode: "pct_cost", rate_input: 1 }
+    ];
+    const ge = C.calculateProjectCost(p, FIX.settings).details.general_expenses;
+    const whole = r => months.slice(0, -1).every(m => Number.isInteger(r.calc_monthly[m]));
+    eq("expense split modes: totals kept (equal · active months · MM share · every month · manual · % of revenue · % of direct cost); months in whole won",
+      [ge[0].total_cost, ge[0].calc_monthly["2026-01"], ge[0].calc_monthly["2026-06"], ge[1].total_cost, ge[2].total_cost, ge[3].total_cost, ge[4].total_cost, ge[4].calc_monthly["2026-01"], ge[5].total_cost, ge[5].auto_total, ge[6].total_cost === ge[6].auto_total, ge.every(whole)],
+      [1000000, 166666, 166670, 1000000, 1000000, 740736, 1200, 0, 2400000, 2400000, true, true]);
+    // 인비례(MM 당 금액) 경비: 달별은 원 단위로 넘기고 합계는 MM × 단가 합 그대로
+    const q = SAMPLE();
+    const acc = (q.settings.expense_accounts || []).find(a => a.category === "mm_internal");
+    if (acc) acc.unit_amount = 123457.7;
+    const ov = C.calculateProjectCost(q, FIX.settings).details.mm_overheads.find(o => o.category === "mm_internal");
+    const raw = Object.values(ov.mm_monthly).reduce((s, v) => s + v * 123457.7, 0);
+    eq("MM-based overhead: months in whole won, total = Σ MM × unit amount", [!!acc, months.slice(0, -1).every(m => Number.isInteger(ov.calc_monthly[m])), Math.abs(ov.total_cost - raw) < 0.01], [true, true, true]);
+  }
+  {
+    // 투입현황 피벗: 합계 = 전체 MM, 행 순서는 기준정보 순서(영역을 바꾸면 따라감), 기간은 시간 순
+    const C = PC.Calc, p = SAMPLE();
+    let c = C.calculateProjectCost(p, FIX.settings);
+    const pv = C.olapPivot(p, c, { r1: "area", c1: "q", metric: "mm" });
+    p.settings.areas = p.settings.areas.slice().reverse();
+    c = C.calculateProjectCost(p, FIX.settings);
+    const pv2 = C.olapPivot(p, c, { r1: "area", c1: "month", metric: "people" });
+    const bad = C.olapPivot(p, c, { r1: "q", c1: "month" });
+    eq("OLAP pivot: grand total = total MM; rows follow the settings order; months in time order; people count; time on both axes is refused",
+      [pv.grandTotal, pv.rowTree.map(r => r.k1).join(), pv2.rowTree.map(r => r.k1).join(), pv2.colSpecs.map(x => x.key).join(), pv2.grandTotal, bad.valid, bad.error.code],
+      [c.summary.internal_ratio.total_mm, "PMO,분석 · 설계,개발", "개발,분석 · 설계,PMO", "26.01,26.02,26.03,26.04,26.05,26.06", 3, false, "both_time"]);
+  }
+  {
+    // 단가 스냅샷: 인력 줄은 만들 때의 단가를 들고 있어 기준정보를 바꿔도 그대로 → 불러오기(sync)로 맞춤
+    const C = PC.Calc, M = PC.Model, p = SAMPLE();
+    M.ensureRateSnapshots(p);   // 화면이 프로젝트를 열 때 하는 일
+    const rate = () => C.calculateProjectCost(p, FIX.settings).details.internal_labor[0].calc["2026-01"].rate;
+    const r0 = rate();
+    p.settings.internal_grades[0].rate = 9999000;
+    const r1 = rate(), diffs = M.countRateSyncDiffs(p, false);
+    M.syncRateSnapshots(p, false, false);
+    eq("rate snapshot: staff keep their rate when the settings change; counted as a difference; sync applies the new rate",
+      [r0, r1, diffs.diffCnt, rate()], [8500000, 8500000, 1, 9999000]);
   }
   console.log(`\nUnit: ${pass} / ${pass + fail} passed`);
   process.exit(fail ? 1 : 0);

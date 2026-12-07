@@ -70,7 +70,7 @@ function cases() {
       if (ck.failed.length || ck.problems.length) { fail++; console.log(`  [FAIL] ${name}: Report.check`, JSON.stringify(ck.failed.slice(0, 5)), JSON.stringify(ck.problems.slice(0, 3))); }
       blob = PC.Xlsx.build(sheets);
     } else {
-      const src = fs.readFileSync(path.join(__dirname, "..", "data", "templates", `Offline사업검토서_${tpl}.xlsx`));
+      const src = fs.readFileSync(path.join(load.ROOT, "data", "templates", `Offline사업검토서_${tpl}.xlsx`));
       const r = await T.fill(src, T.values(p, calc, {}));
       if (r.check.failed.length || r.check.problems.length) { fail++; console.log(`  [FAIL] ${name}: built-in check`, JSON.stringify(r.check.failed), JSON.stringify(r.check.problems)); }
       blob = r.blob;
