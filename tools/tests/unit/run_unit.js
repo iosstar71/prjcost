@@ -542,6 +542,18 @@ eq("monthRange reversed → start month only", PC.monthRange("2026-05", "2026-02
       [true, true, 1, 0, true]);
   }
   {
+    // 일자 입력: 마지막 회차가 프로젝트 끝 달 안에서 먼저 끝남(6/4, 프로젝트 6/28) → 끝 달 몫, 기본값은 프로젝트가 있는 날까지(4/28)
+    const C = PC.Calc, p = SAMPLE();
+    p.date_mode = "date"; p.start_date = "2026-01-01"; p.end_date = "2026-06-28";
+    p.phases = [{ title: "1차", start_ym: "2026-01", end_ym: "2026-06", start_date: "2026-01-01", end_date: "2026-06-04", end_share: 0.14, revenue: 0, override_cost: "" }];
+    const c = C.calculateProjectCost(p, FIX.settings), all = C.phaseMatrix(p, c).phases[0].total_mm;
+    const m6 = c.details.internal_labor.concat(c.details.external_labor).reduce((t, r) => t + PC.num((r.calc["2026-06"] || {}).mm), 0);
+    const q = JSON.parse(JSON.stringify(p)); q.phases[0].end_date = "2026-06-28";
+    eq("date mode: last contract ending before the project in the same month gets an end share; default counts project days; tail gap shown",
+      [C.phaseTailOpen(p, p.phases[0]), C.phaseTailOpen(q, q.phases[0]), Math.abs(c.summary.internal_ratio.total_mm - all - 0.86 * m6) < 0.02, C.defaultEndShare("2026-06-04", "2026-06-28"), C.defaultEndShare("2026-06-28", "2026-06-28"), C.phaseCheck(p).tail.join()],
+      [true, false, true, 0.14, "", "2026-06-05 ~ 2026-06-28"]);
+  }
+  {
     // 분배 방식을 바꿀 때 지금 합계를 새 방식의 입력값으로
     const C = PC.Calc, p = SAMPLE(), c = C.calculateProjectCost(p, FIX.settings);
     const i = p.general_expenses.findIndex((e, k) => PC.num(c.details.general_expenses[k].total_cost) > 0), tot = c.details.general_expenses[i].total_cost;

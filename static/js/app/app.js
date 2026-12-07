@@ -420,7 +420,7 @@
       const ph = p.phases[+m[1]], v = String(value || "");
       if (ph && v.length >= 7) {
         if (m[2] === "start_date") ph.start_ym = v.slice(0, 7);
-        else { ph.end_ym = v.slice(0, 7); ph.end_share = PC.Calc.defaultEndShare(v); }
+        else { ph.end_ym = v.slice(0, 7); ph.end_share = PC.Calc.defaultEndShare(v, p.end_date); }
       }
     } else if ((m = /^phases\.(\d+)\.(start_ym|end_ym)$/.exec(path))) {   // 월로 고치면 그 회차 일자도 그 달 첫날 · 말일로
       const ph = p.phases[+m[1]], v = String(value || "");
@@ -531,22 +531,6 @@
     const v = valueOf(el);
     const cur = path.split(".").reduce((o, k) => (o === undefined || o === null ? undefined : o[k]), S.proj);
 
-    // 0) 저장한 프로젝트의 ID 변경: 새 파일로 복사 / 파일 이름도 바꾸기 / 취소 (ID 와 파일 이름이 어긋나지 않게)
-    if (path === "project_id" && S.file && String(v).trim() && v !== cur) {
-      const newFile = Store.fileFor({ project_id: v });
-      if (newFile === S.file) { pushUndo(); S.proj.project_id = v; render(); return; }
-      UI.choose("프로젝트 ID 변경", `ID 를 ${cur} → ${v} 로 바꿉니다. 파일은 어떻게 할까요?\n· 새 파일로 복사: 저장하면 projects/${newFile} 로 새로 저장, 지금 파일(${S.file})은 그대로\n· 파일 이름도 바꾸기: 저장하면 projects/${newFile} 로 저장하고 지금 파일은 backups 로 옮김 (ID 오타를 고칠 때)`,
-        [{ id: "cancel", label: "취소" }, { id: "copy", label: "새 파일로 복사" }, { id: "rename", label: "파일 이름도 바꾸기", cls: "primary" }]).then(c => {
-        if (c !== "copy" && c !== "rename") { el.value = cur; return; }
-        pushUndo();
-        S.proj.project_id = v;
-        S.renameFrom = c === "rename" ? S.file : null;
-        S.file = null; S.mtime = null;
-        render();
-        UI.toast(c === "rename" ? `저장하면 ${newFile} 로 저장하고 예전 파일은 backups 로 옮깁니다.` : `저장하면 새 파일 ${newFile} 로 저장합니다 (예전 파일은 그대로).`, "info");
-      });
-      return;
-    }
     // 1) 일반·기타경비·재료비 분배 방식 변경: 수기(manual) 전환은 직전 자동분배 값 승계, 그 외 변경은 기존 배분 금액 초기화 경고
     let dm = /^(general_expenses|custom_costs|materials)\.(\d+)\.dist_mode$/.exec(path);
     if (dm) {
@@ -1066,6 +1050,33 @@
       r.dist_mode = "by_phase";
       render();
       UI.toast(`${r.name || "경비"} — 회차별 금액배정으로 바꿨습니다. 해제는 [경비] 탭의 분배 방식에서 (지금은 Ctrl+Z 로 되돌림).`, "info");
+    },
+    // 저장한 프로젝트의 ID 변경: 새 ID · 파일 처리(이름 바꾸기 / 새 파일로 복사)를 고르면 바로 저장 — 파일 이름과 ID 가 어긋나지 않게
+    async changeProjectId() {
+      if (!S.file) return;
+      const cur = S.proj.project_id, taken = new Set((S.list || []).map(x => x.file));
+      const r = await UI.form("프로젝트 ID 변경", `지금 ID: ${cur} (파일 ${S.file})\n고르면 바로 저장합니다. 임시 사번/ID(${cur}-I01 …)도 새 ID 로 바뀝니다.`, [
+        { key: "id", label: "새 ID", value: cur },
+        { key: "mode", label: "파일", value: "rename", choices: [{ v: "rename", t: "파일 이름도 바꾸기 — ID 오타 고침 (예전 파일은 backups/renamed 로)" }, { v: "copy", t: "새 파일로 복사 — 지금 파일은 그대로 두고 새 프로젝트로" }] }
+      ], "바꾸고 저장", {
+        validate: o => {
+          if (!o.id) return "새 ID 를 넣으세요.";
+          if (o.id === cur) return "지금 ID 와 같습니다.";
+          if (safeId(o.id) !== o.id) return "파일 이름에 쓸 수 없는 글자(\\ / : * ? \" < > | 등)가 있습니다.";
+          const f = Store.fileFor({ project_id: o.id });
+          return f !== S.file && taken.has(f) ? `이미 있는 프로젝트입니다: ${f}` : "";
+        }
+      });
+      if (!r) return;
+      const oldFile = S.file;
+      pushUndo();
+      S.proj.project_id = r.id;
+      M.renameTempEmp(S.proj, cur);
+      const newFile = Store.fileFor(S.proj);
+      S.renameFrom = r.mode === "rename" && newFile !== oldFile ? oldFile : null;
+      S.file = null; S.mtime = null;
+      render();
+      if (await save(false)) UI.toast(r.mode === "rename" ? `${newFile} 로 저장하고 예전 파일은 backups/renamed 로 옮겼습니다.` : `새 파일 ${newFile} 로 저장했습니다 (${oldFile} 은 그대로).`, "ok");
     },
     goVersions() {
       S.tab = "versions";

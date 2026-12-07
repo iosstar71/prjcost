@@ -104,7 +104,8 @@
     (await choose(title, message, [{ id: "cancel", label: "취소" }, { id: "ok", label: okLabel || "확인", cls: danger ? "danger" : "primary" }])) === "ok";
 
   // 입력 칸이 있는 창 → { key: 값 } (취소 = null). fields: [{ key, label, value, ph, options(골라 쓰는 값), choices([{v, t}] 고르기), multiline }]
-  function form(title, message, fields, okLabel) {
+  //  o.validate(값) → 오류 글(있으면 창을 닫지 않고 빨간 글로 보임)
+  function form(title, message, fields, okLabel, o = {}) {
     return new Promise(resolve => {
       const tid = `dlgTitle_${++_dlgSeq}`;
       const ov = document.createElement("div");
@@ -115,12 +116,14 @@
         ? `<textarea rows="3" data-key="${esc(f.key)}" placeholder="${esc(f.ph || "")}">${esc(f.value || "")}</textarea>`
         : `<input type="text" data-key="${esc(f.key)}" value="${esc(f.value || "")}" placeholder="${esc(f.ph || "")}"${f.options ? ` list="dlgList${_dlgSeq}_${i}"` : ""}>${f.options ? `<datalist id="dlgList${_dlgSeq}_${i}">${f.options.map(o => `<option value="${esc(o)}"></option>`).join("")}</datalist>` : ""}`;
       ov.innerHTML = `<div class="dialog" role="dialog" aria-modal="true" aria-labelledby="${tid}"><h3 id="${tid}">${esc(title)}</h3>${message ? `<p>${esc(message)}</p>` : ""}
-        <div class="dialog-form">${fields.map((f, i) => `<label class="field"><span>${esc(f.label)}</span>${ctl(f, i)}</label>`).join("")}</div>
+        <div class="dialog-form">${fields.map((f, i) => `<label class="field"><span>${esc(f.label)}</span>${ctl(f, i)}</label>`).join("")}</div><p class="form-err" role="alert"></p>
         <div class="actions"><button type="button" class="btn" data-id="cancel">취소</button><button type="button" class="btn primary" data-id="ok">${esc(okLabel || "확인")}</button></div></div>`;
       let release = () => {};
       const done = ok => {
         const out = {};
         ov.querySelectorAll("[data-key]").forEach(el => { out[el.dataset.key] = el.value.trim(); });
+        const err = ok && o.validate ? o.validate(out) : "";
+        if (err) { const p = ov.querySelector(".form-err"); p.textContent = err; return; }
         document.removeEventListener("keydown", onKey, true); release(); ov.remove();
         resolve(ok ? out : null);
       };

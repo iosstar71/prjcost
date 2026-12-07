@@ -541,7 +541,7 @@ table.grid.mm-oh-grid td .cell-cost { position: absolute; right: 8px; bottom: 4p
 .phase-matrix .phase-th-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 5px; font-size: var(--fs-sm); }
 .phase-matrix .phase-ym-stack { display: flex; flex-direction: column; gap: 4px; }
 .phase-matrix .phase-ym-line { display: flex; align-items: center; gap: 5px; font-weight: 600; font-size: var(--fs-xs); color: var(--muted); }
-.phase-matrix .phase-ym-line span { flex: 0 0 26px; text-align: left; }
+.phase-matrix .phase-ym-line > span:not(.dp-wrap) { flex: 0 0 58px; text-align: left; white-space: nowrap; }   /* 시작 · 종료 · 끝 달 몫 · 시작 달 몫 — 이름 칸을 같은 너비로 → 입력칸 시작점 · 너비가 모든 회차에서 같음 */
 .phase-matrix .phase-ym-inp { flex: 1 1 auto; width: 100%; min-width: 0; padding: 2px 6px; font-size: var(--fs-sm); height: 26px; border: 1px solid var(--line-strong); border-radius: var(--radius-sm); background: var(--card); color: var(--text); }
 .phase-matrix .phase-edit-cell { padding: 5px 8px; background: var(--ok-bg); }
 .phase-matrix .phase-rev-inp { width: 100%; min-width: 130px; height: 28px; text-align: right; font-size: var(--fs-sm); font-weight: 700; border: 1px solid var(--ok); border-radius: var(--radius-sm); padding: 3px 8px; background: var(--card); color: var(--text); font-variant-numeric: tabular-nums; }
@@ -1354,7 +1354,7 @@ table.grid tr.labor-amt-row.row-selected > td {
   background: var(--primary-tint);
   color: var(--primary);
 }
-.phase-ym-line .dp-wrap { flex: 1; min-width: 96px; }
+.phase-ym-line .dp-wrap { flex: 1 1 0; min-width: 0; }
 .phase-ym-line .dp-inp { padding-right: 24px; font-size: var(--fs-xs); height: 26px; }
 .phase-ym-line .dp-btn { width: 20px; height: 20px; right: 2px; }
 .dp-pop {
@@ -1575,8 +1575,7 @@ body.col-resizing, body.col-resizing * { cursor: col-resize; user-select: none; 
 .mmp-tbl tr.mmp-acc td { background: var(--sub); }
 .dialog .actions #mmpSum { margin-right: auto; align-self: center; }
 .mm-plan-pend { display: inline-flex; align-items: center; gap: 6px; margin-top: 3px; font-size: var(--fs-xs); color: var(--warn); font-weight: 700; }
-.phase-matrix .phase-share-inp { flex: 1 1 auto; width: 100%; min-width: 0; padding: 2px 6px; font-size: var(--fs-sm); height: 26px; text-align: right; border: 1px solid var(--line-strong); border-radius: var(--radius-sm); background: var(--card); color: var(--text); }
-.phase-matrix .phase-ym-line span.phase-share-lbl, .phase-matrix .phase-ym-line span.phase-start-lbl { flex: 0 0 auto; }
+.phase-matrix .phase-share-inp { flex: 1 1 auto; width: 100%; min-width: 0; padding: 2px 6px; font-size: var(--fs-xs); height: 26px; text-align: right; border: 1px solid var(--line-strong); border-radius: var(--radius-sm); background: var(--card); color: var(--text); }
 button.tag-link { border: 0; cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
 button.tag-link:hover { color: var(--primary); }
 .phase-exp .phase-rev-inp { width: 100%; min-width: var(--w-cost); text-align: right; }
@@ -1595,3 +1594,8 @@ button.tag-link:hover { color: var(--primary); }
 .sio-src { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 @media (max-width: 640px) { .sio-grid { grid-template-columns: 1fr; } }
 .phase-exp-note { margin: 4px 0 8px; padding: 6px 10px; border-radius: var(--radius-sm); background: var(--warn-bg); color: var(--warn); font-size: var(--fs-sm); display: flex; gap: 6px; align-items: center; }
+
+/* 입력 창의 오류 글 (UI.form validate) · 읽기 전용 입력칸 (저장한 프로젝트의 ID) */
+.dialog .form-err { margin: 6px 0 0; color: var(--bad); font-weight: 600; min-height: 1em; }
+.dialog .form-err:empty { display: none; }
+.readonly-inp { background: var(--sub); color: var(--muted); }

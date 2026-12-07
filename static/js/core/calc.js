@@ -484,7 +484,7 @@
     const bpByPhase = [{}, {}, {}, {}, {}], bpAll = {};   // 회차별 금액 경비: 회차마다 제 몫 · 달 합
     const pass1 = (list, monthly) => (list || []).map(exp => {
       if (isPctMode(exp)) return null;
-      const origMap = distributeMonthly(exp, months, undefined, totalLaborMmByMonth, phaseSplit(project.phases, normalizeYm(project.end_date, "")).months);
+      const origMap = distributeMonthly(exp, months, undefined, totalLaborMmByMonth, phaseSplit(project.phases, project).months);
       const fxF = fxOn ? fxRateBetween(project, exp.currency, baseCur, exp.fx_rate) : 1;
       const mMap = fxOn && fxF !== 1 ? Object.fromEntries(months.map(m => [m, pyRound(origMap[m] * fxF, 2)])) : origMap;
       months.forEach(m => { monthly[m] = pyRound(monthly[m] + mMap[m], 2); });
@@ -620,7 +620,7 @@
 
     // 4. 분할계약 (최대 5회차): 별도 원가를 넣지 않으면 그 기간 달의 원가 합 — 내부 · 외주 인건비 · 경비(일반 · 인비례 · 기타)로도 나눔
     let cumRev = 0, cumCost = 0;
-    const split = phaseSplit(project.phases, normalizeYm(project.end_date, ""));
+    const split = phaseSplit(project.phases, project);
     const phases = (project.phases || []).slice(0, 5).map((ph, i) => {
       const idx = i + 1;
       const ps = normalizeYm(ph.start_ym, ""), pe = normalizeYm(ph.end_ym, "");
@@ -755,8 +755,16 @@
   //       override: 회차에 별도 원가를 넣었으면 그 금액 — 계산한 부서 비율대로 맞춤, target_revenue: 비교할 매출 (회차 매출) }
   // 분할계약 회차의 달과 경계 달 나누기: 회차 i 가 다음 회차 시작 달에 끝나고 end_share(0~1)가 있으면
   // 그 달 값의 end_share 만큼은 회차 i, 나머지는 회차 i+1 (금액은 앞 회차를 반올림, 나머지를 뒤 회차에)
-// 마지막 회차가 프로젝트 끝 달보다 앞선 달 중간에 끝나면(end_share) 그 달 나머지는 어느 회차에도 넣지 않음 → 잔액(미배정)
-  function phaseSplit(rawPhases, projEndYm) {
+// 마지막 회차가 프로젝트보다 먼저 끝나면(끝 달이 앞서거나, 일자 입력에서 같은 달의 앞선 날) end_share 만큼만 그 회차, 나머지는 어느 회차에도 넣지 않음 → 잔액(미배정)
+  // 마지막 회차가 끝 달 몫을 가질 수 있는가 — 프로젝트보다 먼저 끝날 때
+  function phaseTailOpen(project, ph) {
+    const endYm = normalizeYm((project || {}).end_date, ""), e = normalizeYm((ph || {}).end_ym, "");
+    if (!endYm || !e) return false;
+    if (e < endYm) return true;
+    const pe = String(project.end_date || ""), d = String(ph.end_date || "");
+    return e === endYm && project.date_mode === "date" && pe.length === 10 && d.length === 10 && d < pe;
+  }
+  function phaseSplit(rawPhases, project) {
     const list = (rawPhases || []).slice(0, 5);
     const rng = list.map(ph => {
       const s = normalizeYm(ph.start_ym, ""), e = normalizeYm(ph.end_ym, "");
@@ -765,7 +773,7 @@
     const bounds = {};   // 달 → { s, i }
     list.forEach((ph, i) => {
       const a = rng[i], b = rng[i + 1];
-      if (!b && a.length && !isBlank(ph.end_share) && projEndYm && a[a.length - 1] < projEndYm) {
+      if (!b && a.length && !isBlank(ph.end_share) && phaseTailOpen(project, ph)) {
         const sh = num(ph.end_share), m = a[a.length - 1];
         if (sh >= 0 && sh <= 1 && !bounds[m]) bounds[m] = { s: sh, i, last: true };
         return;
@@ -800,12 +808,12 @@
   }
   // 달별 금액을 회차별로 모음 (경계 달은 회차 몫으로) — 회차별 금액(by_phase)으로 바꿀 때의 시작값 · 화면 표시
   function phaseAmountsOf(project, monthly) {
-    const sp = phaseSplit(project.phases, normalizeYm(project.end_date, ""));
+    const sp = phaseSplit(project.phases, project);
     return sp.months.map((ms, i) => { const part = sp.part(i); return pyRound(ms.reduce((a, m) => a + part(m, num((monthly || {})[m])), 0), 2); });
   }
   // 회차 기간 점검: 겹침(경계 달 몫 없이 두 회차) · 한 달에 경계 둘 이상 · 경계 몫 미입력 · 빈 달 · 일자 틈/겹침
   function phaseCheck(project) {
-    const list = (project.phases || []).slice(0, 5), sp = phaseSplit(list, normalizeYm(project.end_date, ""));
+    const list = (project.phases || []).slice(0, 5), sp = phaseSplit(list, project);
     const cnt = {};
     sp.months.forEach(ms => ms.forEach(m => { cnt[m] = (cnt[m] || 0) + 1; }));
     const noShare = [], gaps = [], dateGaps = [], dateOverlaps = [];
@@ -821,15 +829,24 @@
         else if (st < next) dateOverlaps.push(`${st} ~ ${e}`);
       }
     });
+    // 마지막 회차 뒤 프로젝트 끝까지 빈 기간 — 그 원가는 미배정(잔액)
+    const tail = [], last = list[list.length - 1];
+    if (last && phaseTailOpen(project, last)) {
+      const de = String(last.end_date || ""), pe = String(project.end_date || "");
+      if (project.date_mode === "date" && de.length === 10 && pe.length === 10) tail.push(`${new Date(Date.UTC(+de.slice(0, 4), +de.slice(5, 7) - 1, +de.slice(8, 10) + 1)).toISOString().slice(0, 10)} ~ ${pe}`);
+      else tail.push(`${monthRange(last.end_ym, normalizeYm(pe, ""))[1] || ""} ~ ${normalizeYm(pe, "")}`);
+    }
     const multi = Object.keys(cnt).filter(m => cnt[m] > 2).sort();
     const overlap = Object.keys(cnt).filter(m => cnt[m] === 2 && !sp.bounds[m] && !noShare.includes(m)).sort();
-    return { overlap, multi, noShare, gaps, dateGaps, dateOverlaps };
+    return { overlap, multi, noShare, gaps, dateGaps, dateOverlaps, tail };
   }
   // 경계 달 몫 기본값: 회차가 끝나는 날까지의 날수 ÷ 그 달 날수 (3/10 → 10/31 = 0.32)
-  function defaultEndShare(dateStr) {
-    const d = String(dateStr || "");
+  //  capDate: 프로젝트 종료일 — 같은 달이면 그 날까지만 센다 (12/4 종료 · 프로젝트 12/28 → 4/28 = 0.14)
+  function defaultEndShare(dateStr, capDate) {
+    const d = String(dateStr || ""), cap = String(capDate || "");
     if (d.length !== 10) return "";
-    const y = +d.slice(0, 4), m = +d.slice(5, 7), day = +d.slice(8, 10), len = new Date(Date.UTC(y, m, 0)).getUTCDate();
+    const y = +d.slice(0, 4), m = +d.slice(5, 7), day = +d.slice(8, 10);
+    const len = cap.length === 10 && cap.slice(0, 7) === d.slice(0, 7) ? +cap.slice(8, 10) : new Date(Date.UTC(y, m, 0)).getUTCDate();
     return day >= len ? "" : pyRound(day / len, 2);
   }
 
@@ -927,7 +944,7 @@
   }
   // 분할계약 회차마다 부서별 손익 (기간은 회차 기간 그대로, 매출은 회차 × 부서로 입력: phases[i].dept_revenue)
   function phaseDeptSummary(project, calc) {
-    const split = phaseSplit(project.phases, normalizeYm(project.end_date, ""));
+    const split = phaseSplit(project.phases, project);
     return calc.phases.map((ph, i) => Object.assign({ phase: ph }, deptSummary(project, calc, {
       months: split.months[i] || [], part: split.part(i), phaseIdx: i,
       revenue: ((project.phases || [])[i] || {}).dept_revenue || {},
@@ -991,7 +1008,7 @@
       const labels = { internal_labor: "내부 인건비", external_labor: "외주 인건비", material: "재료비", expense: "경비", custom_cost: "기타경비" };
       return { key: k, label: labels[k], amount: 0, share: 0, items: [] };
     });
-    const split = phaseSplit(project.phases, normalizeYm(project.end_date, ""));
+    const split = phaseSplit(project.phases, project);
     const phaseData = (calc.phases || []).map((x, i) => {
       const phMonths = split.months[i] || [], part = split.part(i);
       const sumM = fn => pyRound(phMonths.reduce((a, m) => a + part(m, fn(m)), 0), 2);
@@ -1083,7 +1100,7 @@
       const hit = phases.find(ph => ph.start_ym && ph.end_ym && m >= ph.start_ym && m <= ph.end_ym);
       return hit ? `${hit.phase_no}회차` : "미배정";
     };
-    const bounds = phaseSplit(project.phases, normalizeYm(project.end_date, "")).bounds;   // 경계 달은 두 회차로 나눠 담음
+    const bounds = phaseSplit(project.phases, project).bounds;   // 경계 달은 두 회차로 나눠 담음
     const quarterOf = m => {
       const [yy, mm] = String(m || "").split("-");
       if (!yy || !mm) return "-";
@@ -1195,7 +1212,7 @@
   PC.Calc = Object.assign(PC.Calc || {}, {
     OLAP_DIMS, validateOlapAxes, olapPivot, phaseMatrix, fxRateBetween, fxSummary,
     byEmp, rateChange, siteRateFactor, proposalRate, estimateFromPlan, DEPT_BASIS,
-    deptSummary, phaseDeptSummary, phaseSplit, phaseCheck, defaultEndShare, phaseAmountsOf, carryDistInput, orderRows, rankOf, compareVersions,
+    deptSummary, phaseDeptSummary, phaseSplit, phaseTailOpen, phaseCheck, defaultEndShare, phaseAmountsOf, carryDistInput, orderRows, rankOf, compareVersions,
     calculateProjectCost, calculateEstimate, resolveInternalRate, rateSteps, mmOverheadPending,
     rateStepIssue, distributeMonthly, staffStats
   });

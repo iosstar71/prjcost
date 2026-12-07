@@ -68,7 +68,9 @@
     return head("info", "프로젝트 개요", fileText,
       ctx.file ? btn("프로젝트 지우기", "deleteProject", [], "sm danger", "파일은 backups/deleted 로 옮겨집니다", "trash") : "")
       + `<div class="info-layout"><div class="form-grid">
-      ${field("프로젝트 ID", inp("project_id", p.project_id), { help: ctx.file ? "바꾸면 새 파일로 복사할지 · 파일 이름도 바꿀지 묻습니다" : "" })}
+      ${ctx.file
+        ? field("프로젝트 ID", `<div class="cell-flex"><input type="text" value="${esc(p.project_id)}" readonly aria-label="프로젝트 ID" class="readonly-inp">${btn("ID 변경", "changeProjectId", [], "sm", "새 파일로 복사하거나 파일 이름도 바꿔 바로 저장")}</div>`, { help: "저장한 프로젝트는 [ID 변경]으로 — 파일 이름과 함께 바뀝니다" })
+        : field("프로젝트 ID", inp("project_id", p.project_id))}
       ${field("프로젝트명", inp("project_name", p.project_name))}
       ${field("고객사", inp("client_name", p.client_name))}
       ${field("프로젝트 PM", inp("pm_name", p.pm_name, { ph: "예: 김철수 PM" }))}
@@ -351,18 +353,18 @@
           ck.noShare.length ? `<span class="tag warn">경계 달 몫 미입력 (${list(ck.noShare)}) — 그 달 원가가 두 회차에 모두 합산됩니다</span>` : "",
           ck.gaps.length ? `<span class="tag warn">회차 사이 빈 달 ${ck.gaps.length}개월 (${list(ck.gaps)})</span>` : "",
           ck.dateGaps.length ? `<span class="tag warn">회차 사이 빈 날 (${list(ck.dateGaps, 2)})</span>` : "",
-          ck.dateOverlaps.length ? `<span class="tag bad">회차 일자 겹침 (${list(ck.dateOverlaps, 2)})</span>` : ""
+          ck.dateOverlaps.length ? `<span class="tag bad">회차 일자 겹침 (${list(ck.dateOverlaps, 2)})</span>` : "",
+          ck.tail.length ? `<span class="tag warn">마지막 회차 뒤 프로젝트 끝까지 빈 기간 (${esc(ck.tail[0])}) — 그 원가는 잔액(미배정)</span>` : ""
         ].join("");
       })()}
     </div>` : "";
 
     const byDate = p.date_mode === "date";
-    const projEndYm = PC.normalizeYm(p.end_date, "");
     // 끝 달 몫: 다음 회차와 같은 달에 끝날 때, 또는 마지막 회차가 프로젝트 끝 달보다 앞서 끝날 때 (일자 입력에서 그 달 말일에 끝나면 나눌 것이 없음)
     const shareShown = i => {
       const ph = phases[i], nx = phases[i + 1];
       if (!ph.end_ym) return false;
-      if (nx ? ph.end_ym !== nx.start_ym : !(projEndYm && ph.end_ym < projEndYm)) return false;
+      if (nx ? ph.end_ym !== nx.start_ym : !PC.Calc.phaseTailOpen(p, ph)) return false;
       return !(byDate && String(ph.end_date || "").length === 10 && ph.end_date === PC.lastDayYm(ph.end_ym));
     };
     const phHeadCols = visIdx.map(i => {
