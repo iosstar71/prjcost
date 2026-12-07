@@ -21,7 +21,8 @@
       { id: "areas", label: "영역", count: st => (st.areas || []).length },
       { id: "systems", label: "시스템", count: st => (st.systems || []).length },
       { id: "fx", label: "외환 · 통화" },
-      { id: "forms", label: "보고서 양식 · 샘플" }] },
+      { id: "forms", label: "보고서 양식 · 샘플" },
+      { id: "transfer", label: "설정 주고받기" }] },
     { id: "master", label: "마스터 (전사 공통)", desc: "전사가 같이 쓰는 목록 — 금액 없음. 고친 뒤 [마스터 파일 > 마스터로 저장]으로 배포", tabs: [
       { id: "grades", label: "직급 · 기술등급", count: st => (st.internal_grades || []).length + (st.external_grades || []).length },
       { id: "proposal", label: "제안 직무 · 등급", count: st => (st.proposal_roles || []).length },
@@ -111,6 +112,15 @@
         text("desc", "설명", "w-xl")] });
     else if (sub === "depts") body = narrow(subHead("부서", "부서를 2개 이상 넣으면 인력 · 경비에 부서 칸과 [부서별] 탭이 나타납니다. 하나 이하면 지금 화면 그대로입니다")
       + gridTable({ order: true, list: "settings.departments", rows: st.departments || [], newLabel: "부서 입력", cols: [text("", "부서")] }));
+    else if (sub === "transfer") {
+      const srcs = (ctx.settingsSources || []);
+      body = narrow(`<section class="sub-card">${subHead("다른 프로젝트에서 설정 가져오기", "폴더의 프로젝트 파일 · 설정 파일에서 고른 묶음(단가 · 경비 계정 · 조직 등)을 이 프로젝트에 넣습니다 — 바뀌는 것을 먼저 보여 줌")}
+        <div class="sio-src"><select id="sioSource" aria-label="가져올 곳"><option value="">가져올 곳 고르기</option>${srcs.map(f => `<option value="${esc(f)}">${esc(f)}</option>`).join("")}</select>
+        ${btn("가져오기", "importSettingsFrom", [], "primary", "고른 파일의 설정을 이 프로젝트에", "download")}${srcs.length ? "" : `<span class="muted fs-sm">폴더를 연결하면 projects 폴더의 파일이 보입니다</span>`}</div></section>
+        <section class="sub-card mt">${subHead("설정 엑셀", "엑셀에서 고쳐 올릴 수 있는 설정 파일 — 프로젝트 파일과 같은 폴더(projects)에 <프로젝트ID>_설정.xlsx 로 저장")}
+        <div class="bar-group">${btn("설정 엑셀 저장", "exportSettingsXlsx", [], "", "이 프로젝트 설정을 엑셀로 (폴더가 없으면 내려받기)", "report")}
+          <label class="btn file-btn" title="설정 엑셀(또는 다른 프로젝트 파일)을 골라 이 프로젝트에 넣습니다">${icon("upload")}설정 엑셀 올리기<input type="file" accept=".xlsx" id="settingsInput"></label></div></section>`);
+    }
     else if (sub === "approvers") body = narrow(`<section class="sub-card">${subHead("결재자", "보고서 양식의 {{결재1}} … {{결재5}} — 인사이동이 있을 때만 바꿈")}<div class="approvers">${APPROVER_TITLES.map((t, i) => `<label><small>${esc(t)}</small>${inp(`settings.approvers.${i}`, (st.approvers || [])[i], { ph: "이름", label: t })}</label>`).join("")}</div></section>`);
     else {
       const mv = (ctx.master && ctx.master.master_version) || {}, pv = st.master_version || {};

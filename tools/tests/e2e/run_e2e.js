@@ -265,6 +265,22 @@ const FIX = JSON.parse(fs.readFileSync(path.join(load.TESTS, "fixtures/sample_v1
     const shareOk = await page.evaluate(() => { const c = PC.App.S.calc; return PC.pyRound(c.phases[0].cost + c.phases[1].cost, 2) === c.summary.total_cost; });
     const warnShare2 = await page.locator("#panel .phase-chips .tag", { hasText: "경계 달 몫" }).count();
     check("Split contract: a shared boundary month asks for a share; with it the contract costs add up to the total", warnShare === 1 && shareOk && warnShare2 === 0, JSON.stringify({ warnShare, shareOk, warnShare2, ph: await page.evaluate(() => [PC.App.S.proj.phases, PC.App.S.calc.phases.map(x => x.cost), PC.App.S.calc.summary.total_cost, PC.App.S.tab]) }));
+    // 뒤 회차의 '시작 달 몫' = 1 − 앞 회차 끝 달 몫 (고치면 앞 회차가 바뀜) · 잔액(미배정) 열은 오른쪽 끝
+    const startShare = await page.inputValue('input[data-bind="phases.1.start_share"]').catch(() => "none");
+    await page.fill('input[data-bind="phases.1.start_share"]', "0.6"); await page.keyboard.press("Tab");
+    await page.waitForFunction(() => PC.App.S.proj.phases[0].end_share === 0.4, null, { timeout: 3000 }).catch(() => {});
+    const endShare = await page.evaluate(() => PC.App.S.proj.phases[0].end_share);
+    const lastTh = await page.evaluate(() => { const th = [...document.querySelectorAll("#panel table.phase-matrix thead th")]; return th.length ? th[th.length - 1].textContent : ""; });
+    check("Split contract: the next contract shows the start share (1 − end share), editing it updates the earlier one; balance column at the right end",
+      startShare === "0.7" && endShare === 0.4 && /잔액 \(미배정\)/.test(lastTh), JSON.stringify({ startShare, endShare, lastTh }));
+    // 달력: 월 ◀ ▶ 를 눌러도 닫히지 않고 해가 바뀜
+    await page.click('input[data-bind="phases.0.start_ym"]');
+    await page.waitForSelector(".dp-nav", { timeout: 3000 }).catch(() => {});
+    const y0 = await page.locator(".dp-title").textContent().catch(() => "");
+    await page.click('[data-dp-nav="1"]').catch(() => {});
+    const y1 = await page.locator(".dp-title").textContent().catch(() => "");
+    check("Date picker: the prev/next buttons change the year and keep the picker open", !!y0 && !!y1 && y0 !== y1, JSON.stringify({ y0, y1 }));
+    await page.keyboard.press("Escape"); await page.mouse.click(5, 5);
     // 회차별 경비: [회차별로] 는 금액 그대로 바꾸고, 회차 칸에 넣으면 그 회차 원가로
     const tot0 = await page.evaluate(() => PC.App.S.calc.summary.total_cost);
     await page.locator('#panel [data-act="setExpByPhase"]').first().click();
@@ -287,6 +303,41 @@ const FIX = JSON.parse(fs.readFileSync(path.join(load.TESTS, "fixtures/sample_v1
     await page.waitForTimeout(200);
     const oh2 = await oh(), pend = await page.evaluate(() => PC.Calc.mmOverheadPending(PC.App.S.proj, PC.App.S.calc).length);
     check("MM overhead plan: an MM change keeps the amount until the change plan is loaded from the dialog", oh1 === oh0 && hasBtn > 0 && oh2 > oh1 && pend === 0, JSON.stringify({ oh0, oh1, oh2, hasBtn, pend }));
+    await page.evaluate(j => { PC.App.S.proj = JSON.parse(j); PC.App.render(); }, keepProj);
+
+    // 분배 방식을 바꾸면 지금 합계를 새 규칙으로 다시 나눔 (0 이 되지 않음)
+    await page.click('[data-act="showTab"][data-args*="expense"]');
+    const dm = await page.evaluate(() => { const S = PC.App.S, i = S.proj.general_expenses.findIndex((e, k) => e.dist_mode !== "fill_all" && e.dist_mode !== "by_phase" && S.calc.details.general_expenses[k].total_cost > 0); return { i, tot: i < 0 ? 0 : S.calc.details.general_expenses[i].total_cost }; });
+    await page.selectOption(`select[data-bind="general_expenses.${dm.i}.dist_mode"]`, "fill_all");
+    await page.click('.overlay button[data-id="ok"]', { timeout: 3000 }).catch(() => {});
+    await page.waitForFunction(i => PC.App.S.proj.general_expenses[i].dist_mode === "fill_all", dm.i, { timeout: 3000 }).catch(() => {});
+    const dmAfter = await page.evaluate(i => PC.App.S.calc.details.general_expenses[i].total_cost, dm.i);
+    check("Expense distribution change re-spreads the current total by the new rule", dm.i >= 0 && dmAfter > 0 && Math.abs(dmAfter - dm.tot) <= 12, JSON.stringify({ dm, dmAfter }));
+    await page.keyboard.press("Control+z");
+
+    // 표 영역: Shift+화살표로 고르고 Ctrl+C = 엑셀용 탭 글, Delete = 영역 지우기 (Ctrl+Z 되돌림), 글자 끌어 놓기는 막음
+    await page.click('[data-act="showTab"][data-args*="internal"]');
+    const mm0 = page.locator('#panel table.grid input[data-bind^="internal_labor.0.mm."]').first();
+    await mm0.click();
+    for (const k of ["Shift+ArrowRight", "Shift+ArrowRight", "Shift+ArrowDown"]) await page.keyboard.press(k);
+    const tsv = await page.evaluate(() => PC.Grid.rangeTsv());
+    const selCnt = await page.locator("#panel td.cell-sel").count();
+    const mmBefore = await page.evaluate(() => { const r = PC.App.S.proj.internal_labor; return [r[0], r[1]].map(x => Object.values(x.mm || {}).reduce((a, v) => a + PC.num(v), 0)); });
+    await page.keyboard.press("Delete");
+    await page.waitForTimeout(150);
+    const mmAfter = await page.evaluate(() => { const r = PC.App.S.proj.internal_labor; return [r[0], r[1]].map(x => Object.values(x.mm || {}).reduce((a, v) => a + PC.num(v), 0)); });
+    await page.keyboard.press("Control+z");
+    const dragBlocked = await page.evaluate(() => { const el = document.querySelector('#panel table.grid input[data-bind]'); const ev = new DragEvent("dragstart", { bubbles: true, cancelable: true }); el.dispatchEvent(ev); return ev.defaultPrevented; });
+    check("Grid range: Shift+arrows select, copy gives tab text, Delete clears the range, text drag is blocked",
+      tsv.split("\r\n").length === 2 && tsv.split("\r\n")[0].split("\t").length === 3 && selCnt === 6 && mmAfter[0] < mmBefore[0] && dragBlocked, JSON.stringify({ tsv, selCnt, mmBefore, mmAfter, dragBlocked }));
+
+    // 목록에 없는 값: 빨간 칸, 저장할 때 비우기 · 기준정보에 더하기 · 취소를 물음
+    await page.evaluate(() => { PC.App.S.proj.internal_labor[0].area = "없는영역"; PC.App.render(); });
+    const redCell = await page.locator('#panel select.invalid[data-bind="internal_labor.0.area"]').count();
+    await page.keyboard.press("Control+s");
+    const askTxt = await page.locator(".overlay .dialog").textContent({ timeout: 3000 }).catch(() => "");
+    await page.click('.overlay button[data-id="cancel"]').catch(() => {});
+    check("Values not in a list are red and saving asks to blank them or add them to the settings", redCell === 1 && /목록에 없는 값/.test(askTxt) && /기준정보에 추가하고 저장/.test(askTxt), JSON.stringify({ redCell, askTxt: askTxt.slice(0, 80) }));
     await page.evaluate(j => { PC.App.S.proj = JSON.parse(j); PC.App.render(); }, keepProj);
 
     // 기준정보: 작은 탭 · 담당 영역 목록도 엑셀처럼 (새 줄에 이름)

@@ -321,7 +321,7 @@
         if (inp) open(inp);
         return;
       }
-      if (pop && !pop.contains(e.target) && e.target !== activeInput) {
+      if (pop && e.target.isConnected && !pop.contains(e.target) && e.target !== activeInput) {   // 달력 안 단추는 누르면 다시 그려져 문서에서 빠짐 → 바깥 클릭이 아님
         close();
       }
     });

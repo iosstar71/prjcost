@@ -315,7 +315,7 @@
 
     const grpBtns = `<span class="fold-group" role="group" aria-label="항목 접기/펼치기"><span class="fold-lbl">표시</span>`
       + foldChip("소속·역할", "toggleColGroup", [list, "orgRole"], showOrg, "영역 · 시스템 · 역할(· 부서) 열 접기/펼치기")
-      + foldChip("제안·부가정보", "toggleColGroup", [list, "propMeta"], showProp, "제안직무 · 제안등급 · 근무지 · 사번 등 부가 열 접기/펼치기")
+      + foldChip("제안·부가정보", "toggleColGroup", [list, "propMeta"], showProp, "제안 직무 · 제안 등급 · 근무지 · 인비례 · 사번 열 접기/펴기 (기술등급 다음에 표시 · 브라우저에 기억)")
       + foldChip("기준단가", "toggleColGroup", [list, "rateCols"], showRates, "최초 단가 및 1·2차 변경 단가 열 접기/펼치기")
       + foldChip("월별 금액", "toggleColGroup", [list, "monthlyAmt"], showMa, "각 인력 아래 2번째 행으로 월별 금액(읽기 전용)을 펼치거나 접습니다")
       + `</span>`;
@@ -372,8 +372,11 @@
       if (hasStep2) rateCols.push({ b: "@rate2", t: "skip", l: "기준단가(변경2)", th: `<th>기준단가(변경2)</th>`, cell: (r, _b, i) => makeRateCell(r, i, 2) });
     }
 
-    const leadCols = (showOrg ? cfg.orgCols : []).concat(cfg.coreCols, costCols, rateCols);
-    const tailCols = showProp ? cfg.propCols : [];
+    // 제안 · 부가정보 열은 기술등급 다음(총 MM 앞) — 달별 열 뒤에 있으면 찾기 어려움
+    //  붙여넣기에서는 건너뜀(ps) — 엑셀 원가상세 순서(… 성명 · 직급 · 총 MM …)를 그대로 붙여 넣게
+    const propShown = showProp ? cfg.propCols.map(x => Object.assign({}, x, { ps: true })) : [];
+    const coreCols = cfg.coreCols.slice(0, -1).concat(propShown, cfg.coreCols.slice(-1));
+    const leadCols = (showOrg ? cfg.orgCols : []).concat(coreCols, costCols, rateCols);
 
     // 월별 MM 열 — 헤더에는 변경선 없음; tbody 셀에만 인력별 실제 변경월 4px 연한 색띠 적용
     const stepClassOf = (r, m) => {
@@ -392,7 +395,7 @@
       return `<td${stCls ? ` class="${stCls}" title="${esc(title)}"` : ""}>${mmInp(`${base}.mm.${m}`, r.calc[m].mm || "", `${m} MM`)}</td>`;
     }).map(mc => Object.assign(mc, { noRowspan: true }));
 
-    const all = leadCols.concat(mCols, tailCols);
+    const all = leadCols.concat(mCols);
 
     const isSb = !!(o.sandbox && o.sandbox.active);
     const diffSet = isSb ? sandboxDiffSet(list, p, o.sandbox) : new Set();
@@ -417,7 +420,7 @@
     const totalMm = sumBy(rows, r => r.total_mm);
     const totalBaseCost = sumBy(rows, r => r.base_total_cost);
     const totalAvgRate = totalMm > 0 ? PC.pyRound(totalBaseCost / totalMm, 0) : 0;
-    const preCostSpan = (showOrg ? cfg.orgCols.length : 0) + cfg.coreCols.length;
+    const preCostSpan = (showOrg ? cfg.orgCols.length : 0) + coreCols.length;
     const foot = rows.length
       ? `<tr class="total"><td></td><td colspan="${preCostSpan}" class="l">합계 · ${mmFmt(totalMm)} MM${list === "internal_labor" && num(p.ot_cost) ? ` (OT비용 ${won(p.ot_cost)} 포함${showMa ? " · 월별 금액은 OT 제외" : ""})` : ""}</td>`
         + `<td class="num">${won(o.total)}${list === "internal_labor" && num(p.ot_cost) ? `<span class="cell-cost">OT 포함</span>` : ""}</td>`
@@ -431,7 +434,6 @@
           const costSub = showMa ? `<span class="cell-cost">${mCost ? won(mCost) : "-"}</span>` : "";
           return `<td class="num">${mmTxt}${costSub}</td>`;
         }).join("")
-        + (tailCols.length ? `<td colspan="${tailCols.length}"></td>` : "")
         + `</tr>`
       : "";
 

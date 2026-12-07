@@ -183,6 +183,13 @@
       return `backups/deleted/${dest}`;
     },
 
+    // ID 를 바꿔 새 이름으로 저장한 뒤 예전 파일을 backups/renamed 로 옮김
+    async retireFile(file) {
+      const dir = await this._sub("projects"), f = await this._file(dir, file);
+      if (!f) return;
+      await this._write(await (await this._sub("backups")).getDirectoryHandle("renamed", { create: true }), `${file.replace(/\.xlsx$/i, "")}_${stamp()}.xlsx`, f);
+      await dir.removeEntry(file);
+    },
     async saveReport(blob, name) { await this._write(await this._sub("reports"), name, blob); },
 
     // ---- 보고서 양식 (templates/*.xlsx, 업로드 양식 제외) ----

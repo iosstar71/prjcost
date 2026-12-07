@@ -335,6 +335,9 @@ table.grid td.c.nowrap .btn.ins:hover { color: var(--primary); background: var(-
 .admin-tag { background: var(--warn-bg); color: var(--warn); font-weight: 700; margin-left: 8px; }
 .steps-list { margin: 6px 0 8px; padding-left: 20px; }
 
+/* 고른 영역 (Shift+화살표 · 끌기) — Ctrl+C 로 엑셀용 복사, Delete 로 지우기 */
+table.grid td.cell-sel { background: var(--primary-tint); box-shadow: inset 0 0 0 1px var(--primary); }
+
 /* ---------- 왼쪽 열 고정 (인력: 성명까지 · 경비: 항목까지 — Grid.freeze 가 칸마다 fzN 과 위치 변수) ---------- */
 table[data-freeze] .fz { position: sticky; z-index: var(--z-cell); background: var(--card); }
 table[data-freeze] th.fz { z-index: var(--z-cell); background: var(--sub); }
@@ -532,8 +535,8 @@ table.grid.mm-oh-grid td .cell-cost { position: absolute; right: 8px; bottom: 4p
 .phase-matrix thead th { background: var(--sub); color: var(--text-sub); font-weight: 800; text-align: center; position: sticky; top: 0; z-index: var(--z-head); }
 .phase-matrix .phase-item-th, .phase-matrix tbody tr:not(.sec-divider) td:nth-child(1) { width: 176px; min-width: 176px; max-width: 176px; overflow: hidden; text-overflow: ellipsis; text-align: left; }
 .phase-matrix .phase-num-th, .phase-matrix tbody tr:not(.sec-divider) td:nth-child(2) { width: 192px; min-width: 192px; max-width: 192px; }
-.phase-matrix .phase-bal-th, .phase-matrix tbody tr:not(.sec-divider) td:nth-child(3) { width: 140px; min-width: 140px; max-width: 140px; }
-.phase-matrix .phase-col-th, .phase-matrix tbody tr:not(.sec-divider) td:nth-child(n+4) { width: 196px; min-width: 196px; max-width: 196px; }
+.phase-matrix .phase-bal-th, .phase-matrix td.phase-bal { width: 140px; min-width: 140px; max-width: 140px; }
+.phase-matrix .phase-col-th, .phase-matrix tbody tr:not(.sec-divider) td:nth-child(n+3):not(.phase-bal) { width: 196px; min-width: 196px; max-width: 196px; }
 .phase-matrix .phase-col-th { vertical-align: top; padding: 7px 10px; }
 .phase-matrix .phase-th-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 5px; font-size: var(--fs-sm); }
 .phase-matrix .phase-ym-stack { display: flex; flex-direction: column; gap: 4px; }
@@ -553,16 +556,15 @@ table.grid.mm-oh-grid td .cell-cost { position: absolute; right: 8px; bottom: 4p
 
 /* Desktop: sticky first 3 columns (항목 176 | 전체 예산 192 | 잔액 140) */
 .phase-matrix th:nth-child(1), .phase-matrix tbody tr:not(.sec-divider) td:nth-child(1) { position: sticky; left: 0; z-index: var(--z-cell); background: var(--card); }
-.phase-matrix th:nth-child(2), .phase-matrix tbody tr:not(.sec-divider) td:nth-child(2) { position: sticky; left: 176px; z-index: var(--z-cell); background: var(--card); }
-.phase-matrix th:nth-child(3), .phase-matrix tbody tr:not(.sec-divider) td:nth-child(3) { position: sticky; left: 368px; z-index: var(--z-cell); background: var(--sub); box-shadow: var(--shadow-sticky-r); }
-.phase-matrix thead th:nth-child(1), .phase-matrix thead th:nth-child(2), .phase-matrix thead th:nth-child(3) { z-index: var(--z-head); background: var(--sub); }
+.phase-matrix th:nth-child(2), .phase-matrix tbody tr:not(.sec-divider) td:nth-child(2) { position: sticky; left: 176px; z-index: var(--z-cell); background: var(--card); box-shadow: var(--shadow-sticky-r); }
+.phase-matrix .phase-bal-th { border-left: 2px solid var(--line); }
+.phase-matrix td.phase-bal { border-left: 2px solid var(--line); }
+.phase-matrix thead th:nth-child(1), .phase-matrix thead th:nth-child(2) { z-index: var(--z-head); background: var(--sub); }
 
 /* Tablet & smaller: sticky first column only (항목) — keep thead th vertically sticky */
 @media (max-width: 1024px) {
-  .phase-matrix tbody tr:not(.sec-divider) td:nth-child(2),
-  .phase-matrix tbody tr:not(.sec-divider) td:nth-child(3) { position: static; left: auto; z-index: auto; box-shadow: none; }
-  .phase-matrix thead th:nth-child(2),
-  .phase-matrix thead th:nth-child(3) { left: auto; z-index: var(--z-head); box-shadow: none; }
+  .phase-matrix tbody tr:not(.sec-divider) td:nth-child(2) { position: static; left: auto; z-index: auto; box-shadow: none; }
+  .phase-matrix thead th:nth-child(2) { left: auto; z-index: var(--z-head); box-shadow: none; }
 }
 
 /* 버전 · 시뮬레이션 비교표 세부 항목 접기/펼치기 */
@@ -1574,7 +1576,7 @@ body.col-resizing, body.col-resizing * { cursor: col-resize; user-select: none; 
 .dialog .actions #mmpSum { margin-right: auto; align-self: center; }
 .mm-plan-pend { display: inline-flex; align-items: center; gap: 6px; margin-top: 3px; font-size: var(--fs-xs); color: var(--warn); font-weight: 700; }
 .phase-matrix .phase-share-inp { flex: 1 1 auto; width: 100%; min-width: 0; padding: 2px 6px; font-size: var(--fs-sm); height: 26px; text-align: right; border: 1px solid var(--line-strong); border-radius: var(--radius-sm); background: var(--card); color: var(--text); }
-.phase-matrix .phase-ym-line span.phase-share-lbl { flex: 0 0 auto; }
+.phase-matrix .phase-ym-line span.phase-share-lbl, .phase-matrix .phase-ym-line span.phase-start-lbl { flex: 0 0 auto; }
 button.tag-link { border: 0; cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
 button.tag-link:hover { color: var(--primary); }
 .phase-exp .phase-rev-inp { width: 100%; min-width: var(--w-cost); text-align: right; }
@@ -1592,3 +1594,4 @@ button.tag-link:hover { color: var(--primary); }
 .sio-warn ul { margin: 4px 0 0; padding-left: 18px; }
 .sio-src { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 @media (max-width: 640px) { .sio-grid { grid-template-columns: 1fr; } }
+.phase-exp-note { margin: 4px 0 8px; padding: 6px 10px; border-radius: var(--radius-sm); background: var(--warn-bg); color: var(--warn); font-size: var(--fs-sm); display: flex; gap: 6px; align-items: center; }

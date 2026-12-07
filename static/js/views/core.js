@@ -68,7 +68,7 @@
     return head("info", "프로젝트 개요", fileText,
       ctx.file ? btn("프로젝트 지우기", "deleteProject", [], "sm danger", "파일은 backups/deleted 로 옮겨집니다", "trash") : "")
       + `<div class="info-layout"><div class="form-grid">
-      ${field("프로젝트 ID", inp("project_id", p.project_id), { help: ctx.file ? "이미 저장한 프로젝트는 ID 를 바꿔도 같은 파일에 저장됩니다" : "" })}
+      ${field("프로젝트 ID", inp("project_id", p.project_id), { help: ctx.file ? "바꾸면 새 파일로 복사할지 · 파일 이름도 바꿀지 묻습니다" : "" })}
       ${field("프로젝트명", inp("project_name", p.project_name))}
       ${field("고객사", inp("client_name", p.client_name))}
       ${field("프로젝트 PM", inp("pm_name", p.pm_name, { ph: "예: 김철수 PM" }))}
@@ -357,9 +357,12 @@
     </div>` : "";
 
     const byDate = p.date_mode === "date";
-    const shareShown = i => {   // 다음 회차와 같은 달에 끝날 때만 (일자 입력에서 그 달 말일에 끝나면 나눌 것이 없음)
+    const projEndYm = PC.normalizeYm(p.end_date, "");
+    // 끝 달 몫: 다음 회차와 같은 달에 끝날 때, 또는 마지막 회차가 프로젝트 끝 달보다 앞서 끝날 때 (일자 입력에서 그 달 말일에 끝나면 나눌 것이 없음)
+    const shareShown = i => {
       const ph = phases[i], nx = phases[i + 1];
-      if (!nx || !ph.end_ym || ph.end_ym !== nx.start_ym) return false;
+      if (!ph.end_ym) return false;
+      if (nx ? ph.end_ym !== nx.start_ym : !(projEndYm && ph.end_ym < projEndYm)) return false;
       return !(byDate && String(ph.end_date || "").length === 10 && ph.end_date === PC.lastDayYm(ph.end_ym));
     };
     const phHeadCols = visIdx.map(i => {
@@ -370,16 +373,17 @@
           <div class="phase-ym-line"><span>종료</span>${inp(`phases.${i}.end_date`, ph.end_date || (ph.end_ym ? PC.lastDayYm(ph.end_ym) : ""), { type: "date", cls: "phase-ym-inp", label: `${i + 1}회차 종료일` })}</div>`
           : `<div class="phase-ym-line"><span>시작</span>${inp(`phases.${i}.start_ym`, ph.start_ym, { type: "month", cls: "phase-ym-inp", label: `${i + 1}회차 시작월` })}</div>
           <div class="phase-ym-line"><span>종료</span>${inp(`phases.${i}.end_ym`, ph.end_ym, { type: "month", cls: "phase-ym-inp", label: `${i + 1}회차 종료월` })}</div>`}
-          ${shareShown(i) ? `<div class="phase-ym-line" title="${esc(`${ph.end_ym} 한 달 원가·MM 중 ${i + 1}회차 몫 (0~1). 나머지는 ${i + 2}회차로 — 금액은 원 단위로 반올림하고 끝수는 다음 회차에`)}"><span class="phase-share-lbl">경계 몫</span>${inp(`phases.${i}.end_share`, ph.end_share, { type: "number", step: "0.01", kind: "blank-num", cls: "phase-share-inp", ph: "0.00", label: `${i + 1}회차 경계 달 몫` })}</div>` : ""}
+          ${i > 0 && shareShown(i - 1) ? `<div class="phase-ym-line" title="${esc(`${phases[i - 1].end_ym} 한 달 원가·MM 중 ${i + 1}회차 몫 = 1 − ${i}회차 끝 달 몫. 고치면 ${i}회차 몫도 함께 바뀝니다`)}"><span class="phase-start-lbl">시작 달 몫</span>${inp(`phases.${i}.start_share`, PC.isBlank(phases[i - 1].end_share) ? "" : PC.pyRound(1 - num(phases[i - 1].end_share), 2), { type: "number", step: "0.01", kind: "blank-num", cls: "phase-share-inp", ph: "0.00", label: `${i + 1}회차 시작 달 몫` })}</div>` : ""}
+          ${shareShown(i) ? `<div class="phase-ym-line" title="${esc(`${ph.end_ym} 한 달 원가·MM 중 ${i + 1}회차 몫 (0~1). 나머지는 ${phases[i + 1] ? `${i + 2}회차로` : "미배정 — 잔액 열에 표시"} — 금액은 원 단위로 반올림하고 끝수는 뒤쪽에`)}"><span class="phase-share-lbl">끝 달 몫</span>${inp(`phases.${i}.end_share`, ph.end_share, { type: "number", step: "0.01", kind: "blank-num", cls: "phase-share-inp", ph: "0.00", label: `${i + 1}회차 끝 달 몫` })}</div>` : ""}
         </div></th>`;
     }).join("");
 
     const revRow = `<tr class="rev-row">
       <td class="l"><b>계약 매출</b></td>
       <td class="num col-base">${amtPct(`<b>${baseAmt(s.revenue, p)}</b>`)}</td>
-      ${balCell(revBal, false)}
+      
       ${visIdx.map(i => `<td class="phase-edit-cell">${inp(`phases.${i}.revenue`, phases[i].revenue, { money: true, cls: "phase-rev-inp", label: `${i + 1}회차 매출` })}</td>`).join("")}
-    </tr>`;
+    ${balCell(revBal, false)}</tr>`;
 
     const compRows = compList.map(g => {
       const isOpen = !!compOpen[g.key];
@@ -392,35 +396,35 @@
       const mainRow = `<tr${rowAttr}>
         <td class="l">${chev}<b>${esc(g.label)}</b>${cntTag}</td>
         <td class="num col-base"><b>${baseAmt(g.amount, p)}</b></td>
-        ${balCell(gBal, false)}
+        
         ${visIdx.map(i => {
           const v = num((((pmPhases[i] || {}).comp || {})[g.key] || {}).amount);
           return `<td class="num">${v ? baseAmt(v, p) : '<span class="muted">0</span>'}</td>`;
         }).join("")}
-      </tr>`;
+      ${balCell(gBal, false)}</tr>`;
       const childRows = isOpen ? g.items.map(it => {
         const itSum = pmPhases.reduce((a, x) => a + num((((x.comp || {})[g.key] || {}).items || {})[it.name]), 0);
         const itBal = PC.pyRound(it.amount - itSum, 2);
         return `<tr class="ci">
           <td class="l">${esc(it.name)}</td>
           <td class="num col-base">${baseAmt(it.amount, p)}</td>
-          ${balCell(itBal, false)}
+          
           ${visIdx.map(i => {
             const v = num(((((pmPhases[i] || {}).comp || {})[g.key] || {}).items || {})[it.name]);
             return `<td class="num">${v ? baseAmt(v, p) : '<span class="muted">0</span>'}</td>`;
           }).join("")}
-        </tr>`;
+        ${balCell(itBal, false)}</tr>`;
       }).join("") : "";
       return mainRow + childRows;
     }).join("");
 
     const topSummaryRows = `
-      <tr class="em"><td class="l"><b>총 원가</b></td><td class="num col-base">${amtPct(`<b>${baseAmt(s.total_cost, p)}</b>`)}</td>${balCell(costBal, false)}${visIdx.map(i => `<td class="num"><b>${baseAmt((c.phases[i] || {}).cost || 0, p)}</b></td>`).join("")}</tr>
-      <tr class="profit-row"><td class="l"><b>예상 이익 · 이익률</b></td><td class="num col-base">${amtPct(baseAmt(s.profit, p), s.revenue > 0 ? `(${s.margin_rate.toFixed(1)}%)` : "-", s.revenue > 0 ? (s.hurdle_met ? "ok" : "bad") : "")}</td>${balCell(profBal, false)}${visIdx.map(i => {
+      <tr class="em"><td class="l"><b>총 원가</b></td><td class="num col-base">${amtPct(`<b>${baseAmt(s.total_cost, p)}</b>`)}</td>${visIdx.map(i => `<td class="num"><b>${baseAmt((c.phases[i] || {}).cost || 0, p)}</b></td>`).join("")}${balCell(costBal, false)}</tr>
+      <tr class="profit-row"><td class="l"><b>예상 이익 · 이익률</b></td><td class="num col-base">${amtPct(baseAmt(s.profit, p), s.revenue > 0 ? `(${s.margin_rate.toFixed(1)}%)` : "-", s.revenue > 0 ? (s.hurdle_met ? "ok" : "bad") : "")}</td>${visIdx.map(i => {
         const x = c.phases[i] || { profit: 0, margin_rate: 0, revenue: 0 };
         const pCls = x.revenue > 0 && s.hurdle_rate > 0 ? (x.hurdle_met ? "ok" : "bad") : "";
         return `<td class="num">${amtPct(baseAmt(x.profit, p), x.revenue > 0 ? `(${x.margin_rate.toFixed(1)}%)` : "-", pCls)}</td>`;
-      }).join("")}</tr>
+      }).join("")}${balCell(profBal, false)}</tr>
       <tr><td class="l">목표 허들률 (${s.hurdle_rate.toFixed(1)}%)</td><td class="num col-base">${s.revenue > 0 && s.hurdle_rate > 0 ? `<span class="tag ${s.hurdle_met ? "ok" : "bad"}">${s.hurdle_met ? "달성" : "미달"}</span>` : "-"}</td><td class="num phase-bal muted">-</td>${visIdx.map(i => {
         const x = c.phases[i] || { margin_rate: 0, revenue: 0 };
         return `<td class="num">${x.revenue > 0 && s.hurdle_rate > 0 ? `<span class="tag ${x.margin_rate >= s.hurdle_rate ? "ok" : "bad"}">${x.margin_rate >= s.hurdle_rate ? "달성" : "미달"}</span>` : '<span class="muted">-</span>'}</td>`;
@@ -433,14 +437,14 @@
       <tr class="sec-divider"><td colspan="${visIdx.length + 3}">원가 세부 내역</td></tr>`;
     const staffFootRows = `
       <tr class="sec-divider"><td colspan="${visIdx.length + 3}">인력 구성 (공수 MM)</td></tr>
-      <tr class="em"><td class="l"><b>총 투입</b></td><td class="num col-base"><b>${mmFmt(pm.total_mm || 0)} MM</b></td>${balCell(mmBal, true)}${visIdx.map(i => `<td class="num"><b>${mmFmt((pmPhases[i] || {}).total_mm || 0)} MM</b></td>`).join("")}</tr>`;
+      <tr class="em"><td class="l"><b>총 투입</b></td><td class="num col-base"><b>${mmFmt(pm.total_mm || 0)} MM</b></td>${visIdx.map(i => `<td class="num"><b>${mmFmt((pmPhases[i] || {}).total_mm || 0)} MM</b></td>`).join("")}${balCell(mmBal, true)}</tr>`;
     const periodSummary = c.months.length ? `${c.months[0].slice(2).replace("-", ".")}~${c.months[c.months.length - 1].slice(2).replace("-", ".")} (${c.months.length}개월)` : "-";
     const matrixHtml = phases.length
       ? `<div class="tbl-wrap"><table class="phase-matrix"><thead><tr>
           <th class="l phase-item-th">항목 <span class="th-sub">원가 구성 계층</span></th>
           <th class="col-base phase-num-th">전체 예산<br><span class="th-sub">${esc(periodSummary)}</span></th>
-          <th class="phase-bal-th">잔액<br><span class="th-sub">전체 − 합계</span></th>
           ${phHeadCols}
+          <th class="phase-bal-th">잔액 (미배정)<br><span class="th-sub">전체 − 회차 합계</span></th>
         </tr></thead><tbody>${revRow}${topSummaryRows}${compRows}${staffFootRows}</tbody></table></div>`
       : `<div class="tbl-wrap"><table class="phase-matrix"><tbody>${empty(3, "우측 상단 [+ 회차 추가]를 눌러 1~5회차 분할계약을 등록하세요. 시작월·종료월 기준으로 경비·인건비가 자동 집계됩니다.")}</tbody></table></div>`;
 
@@ -453,17 +457,18 @@
       const amts = byPh ? null : PC.Calc.phaseAmountsOf(p, d.orig_monthly || d.calc_monthly);
       const tot = isFx && d.orig_total_cost !== undefined ? d.orig_total_cost : d.total_cost;
       return `<tr><td class="l">${esc(e.name || "(이름 없음)")} <span class="muted fs-xs">${kind}${isFx ? ` · ${esc(e.currency)}` : ""}</span></td>
-        <td class="c">${byPh ? '<span class="tag ok">회차별</span>' : btn("회차별로", "setExpByPhase", [list, i], "sm ghost", `지금 금액(${esc(PC.DIST_MODE_LABEL[e.dist_mode || "equal_total"] || "")})을 회차마다 모아 회차별 금액으로 바꿉니다`)}</td>
+        <td class="c">${byPh ? `<button type="button" class="tag ok tag-link" data-act="showTab" data-args="${args("expense")}" title="해제는 [경비] 탭에서 이 경비의 분배 방식을 바꿉니다">회차별</button>` : btn("회차별 금액배정", "setExpByPhase", [list, i], "sm ghost", `지금 금액(${esc(PC.DIST_MODE_LABEL[e.dist_mode || "equal_total"] || "")})을 회차마다 모아 회차별 금액으로 바꿉니다 — 해제는 [경비] 탭의 분배 방식에서`)}</td>
         <td class="num">${isFx ? fxAmt(tot, e.currency) : won(tot)}</td>
         ${phases.map((_, k) => `<td class="${byPh ? "phase-edit-cell" : "num muted"}">${byPh ? inp(`${list}.${i}.phase_amounts.${k}`, (e.phase_amounts || [])[k] || "", { money: true, kind: "blank-num", cls: "phase-rev-inp", ph: "0", label: `${e.name || ""} ${k + 1}회차 금액` }) : (isFx ? fxAmt(amts[k], e.currency) : won(amts[k]))}</td>`).join("")}</tr>`;
     }).join("");
     const expTable = phases.length && expRows.length ? `<section class="mt">${subHead("회차별 경비", "분배 방식이 '회차별 금액'인 경비는 회차마다 금액을 넣으면 그 회차의 달에 똑같이 나눕니다 (인비례 · 비율 경비 제외)")}
+      <p class="phase-exp-note">${icon("info")}<b>회차별 금액배정을 해제하려면 [경비] 탭에서 그 경비의 분배 방식을 바꾸세요.</b> 이 화면에서는 해제할 수 없습니다.</p>
       <div class="tbl-wrap"><table class="phase-exp"><thead><tr><th class="l">경비</th><th>분배</th><th>합계</th>${phases.map((_, k) => `<th>${k + 1}회차</th>`).join("")}</tr></thead><tbody>${expBody}</tbody></table></div></section>` : "";
 
     const actions = (hasDetails && phases.length ? foldChip(anyOpen ? "모두 접기" : "모두 펼치기", "toggleCompAll", ["phase"], anyOpen, "원가 구성 세부 항목 전체 펼치기/접기") : "")
       + (full ? `<button class="btn primary sm" disabled title="최대 5회차">${icon("plus")}회차 추가</button>` : btn("회차 추가", "addRow", ["phases"], "primary sm", "", "plus"));
 
-    return head("split", "분할계약", revBal && phases.length ? `회차 매출 합이 계약 매출보다 ${baseAmt(Math.abs(revBal), p)} ${revBal > 0 ? "적습니다" : "많습니다"}` : "최대 5회차 · 원가 구성 계층 × [전체 예산 | 잔액 | 회차별] 자동 연동 (경비 수기 조정·이월은 [경비] 탭 반영)", actions)
+    return head("split", "분할계약", revBal && phases.length ? `회차 매출 합이 계약 매출보다 ${baseAmt(Math.abs(revBal), p)} ${revBal > 0 ? "적습니다" : "많습니다"}` : "최대 5회차 · 원가 구성 계층 × [전체 예산 | 회차별 | 잔액(미배정)] 자동 연동 (경비 수기 조정·이월은 [경비] 탭 반영)", actions)
       + `<div class="stack">${chipsHtml}${matrixHtml}${expTable}${V.phaseDepts(p, c)}</div>`;
   }
 

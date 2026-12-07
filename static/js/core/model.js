@@ -652,6 +652,38 @@
     });
   }
 
-  PC.Model = { fixMmOverheads, loadMmPlan, normalizeSnap, masterSnapshotOf, snapDiffers, countRateSyncDiffs, syncRateSnapshots, ensureRateSnapshots, changeMonths, ensureStaffIds, isTempEmp, isPlaceholderName, renameTempEmp, empNameConflicts, splitRow, masterGap, PROJECT_ONLY, masterOf, masterChanges, mergeMaster, multiDept, VERSION_NAMES, SCENARIO_NAMES, snapshot, nextVersionName, nextScenarioName, restoreVersion, restoreScenario, CATEGORIES, isMmCategory, defaultSettings, newProject, sampleProject, normalize, fromTemplateRows, emptyEstimate, legacyNote };
+  // 인력 표에서 고르는 칸(드롭다운)에 기준정보 목록에 없는 값 — 붙여넣기 · 예전 파일에서 들어옴. 저장 전에 비우거나 목록에 더함
+  //  add: 이름만 있는 목록(영역 · 시스템 · 부서 · 근무지 · 기술등급 · 제안 등급)은 더할 수 있음, 단가가 따르는 목록(직급 · 업체 · 제안 직무)은 비우기만
+  const REF_FIELDS = [
+    { key: "area", label: "영역", list: st => st.areas, add: true, set: "areas" },
+    { key: "system", label: "시스템", list: st => st.systems, add: true, set: "systems" },
+    { key: "dept", label: "부서", list: st => st.departments, add: true, set: "departments" },
+    { key: "site", label: "근무지", list: st => st.work_sites, add: true, set: "work_sites" },
+    { key: "tech_grade", label: "기술등급", list: st => st.external_grades, add: true, set: "external_grades", only: "internal_labor" },
+    { key: "grade", label: "직급", list: st => (st.internal_grades || []).map(g => g.grade), only: "internal_labor" },
+    { key: "grade", label: "기술등급", list: st => st.external_grades, add: true, set: "external_grades", only: "external_labor" },
+    { key: "vendor", label: "협력사", list: st => (st.vendor_rates || []).map(r => r.vendor), only: "external_labor" },
+    { key: "prop_role", label: "제안 직무", list: st => (st.proposal_roles || []).map(r => r.role) },
+    { key: "prop_level", label: "제안 등급", list: st => st.proposal_levels, add: true, set: "proposal_levels" }
+  ];
+  function unknownRefs(p) {
+    const st = p.settings || {}, out = [];
+    ["internal_labor", "external_labor"].forEach(list => (p[list] || []).forEach((r, i) => REF_FIELDS.forEach(f => {
+      if (f.only && f.only !== list) return;
+      const v = String(r[f.key] === undefined || r[f.key] === null ? "" : r[f.key]).trim();
+      if (v && !(f.list(st) || []).map(String).includes(v)) out.push({ list, i, key: f.key, label: f.label, value: v, add: !!f.add, set: f.set });
+    })));
+    return out;
+  }
+  // mode: "blank" 모두 비움 · "add" 더할 수 있는 것은 기준정보에 더하고 나머지는 비움
+  function fixUnknownRefs(p, refs, mode) {
+    const st = p.settings || (p.settings = {});
+    refs.forEach(x => {
+      if (mode === "add" && x.add) { const arr = st[x.set] || (st[x.set] = []); if (!arr.map(String).includes(x.value)) arr.push(x.value); }
+      else p[x.list][x.i][x.key] = "";
+    });
+  }
+
+  PC.Model = { unknownRefs, fixUnknownRefs, fixMmOverheads, loadMmPlan, normalizeSnap, masterSnapshotOf, snapDiffers, countRateSyncDiffs, syncRateSnapshots, ensureRateSnapshots, changeMonths, ensureStaffIds, isTempEmp, isPlaceholderName, renameTempEmp, empNameConflicts, splitRow, masterGap, PROJECT_ONLY, masterOf, masterChanges, mergeMaster, multiDept, VERSION_NAMES, SCENARIO_NAMES, snapshot, nextVersionName, nextScenarioName, restoreVersion, restoreScenario, CATEGORIES, isMmCategory, defaultSettings, newProject, sampleProject, normalize, fromTemplateRows, emptyEstimate, legacyNote };
   if (typeof module !== "undefined" && module.exports) module.exports = PC.Model;
 })(typeof window !== "undefined" ? window : globalThis);

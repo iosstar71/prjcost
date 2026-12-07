@@ -70,6 +70,13 @@
         if (el.closest && el.closest("table.grid") && el.tagName === "INPUT" && /^(text|number)$/.test(el.type)) setTimeout(() => { try { el.select(); } catch (er) { /* 이미 다시 그려짐 */ } }, 0);
       });
       document.addEventListener("change", e => this.onNewRow(e), true);
+      // 칸 글자를 끌어 다른 칸에 놓는 브라우저 기본 동작은 막음 (잘못 끌면 값이 바뀜)
+      ["dragstart", "drop"].forEach(t => document.addEventListener(t, e => { if (this.table(e.target)) e.preventDefault(); }, true));
+      // 영역 고르기: Shift+화살표 · Shift+클릭 · 마우스로 끌기 → Ctrl+C 는 엑셀용 탭 글, Delete 는 영역 지우기
+      document.addEventListener("pointerdown", e => this.onDown(e), true);
+      document.addEventListener("pointerover", e => this.onOver(e));
+      document.addEventListener("pointerup", () => { this.dragging = false; });
+      document.addEventListener("copy", e => this.onCopy(e));
     },
     table: el => (el && el.closest ? el.closest("table.grid") : null),
     rows: tbl => [...tbl.tBodies[0].rows].filter(r => (r.dataset.row !== undefined && !r.classList.contains("labor-amt-row")) || r.classList.contains("new-row")),
@@ -92,6 +99,78 @@
       return false;
     },
 
+    // ---- 영역 (sel: 같은 표 안의 시작 칸 a · 끝 칸 b, 줄 r · 열 c) ----
+    sel: null,
+    dragging: false,
+    cellAt(e) {
+      const td = e.target && e.target.closest ? e.target.closest("td") : null, tbl = this.table(td);
+      if (!td || !tbl || td.cellIndex < 1) return null;
+      const r = this.rows(tbl).indexOf(td.parentElement);
+      return r < 0 ? null : { tbl, r, c: td.cellIndex - 1 };
+    },
+    paint() {
+      document.querySelectorAll("table.grid td.cell-sel").forEach(td => td.classList.remove("cell-sel"));
+      const s = this.sel;
+      if (!s || !s.tbl.isConnected || this.single()) return;
+      const rows = this.rows(s.tbl), [r0, r1, c0, c1] = this.box();
+      for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) { const td = rows[r] && rows[r].cells[c + 1]; if (td) td.classList.add("cell-sel"); }
+    },
+    box() { const { a, b } = this.sel; return [Math.min(a.r, b.r), Math.max(a.r, b.r), Math.min(a.c, b.c), Math.max(a.c, b.c)]; },
+    single() { const s = this.sel; return !s || (s.a.r === s.b.r && s.a.c === s.b.c); },
+    onDown(e) {
+      const at = this.cellAt(e);
+      if (!at) { if (this.sel && !(e.target.closest && e.target.closest(".modal, .toast"))) { this.sel = null; this.paint(); } return; }
+      if (e.target.closest("button")) return;
+      if (e.shiftKey && this.sel && this.sel.tbl === at.tbl) { this.sel.b = at; e.preventDefault(); this.paint(); return; }
+      this.sel = { tbl: at.tbl, a: at, b: at };
+      this.dragging = e.button === 0;
+      this.paint();
+    },
+    onOver(e) {
+      if (!this.dragging || !this.sel) return;
+      const at = this.cellAt(e);
+      if (!at || at.tbl !== this.sel.tbl || (at.r === this.sel.b.r && at.c === this.sel.b.c)) return;
+      this.sel.b = at;
+      this.paint();
+    },
+    cellText(td) {
+      const el = this.ctrl(td);
+      if (!el) return (td ? td.textContent : "").replace(/\s+/g, " ").trim();
+      if (el.type === "checkbox") return el.checked ? "Y" : "";
+      return String(el.value === undefined ? "" : el.value);
+    },
+    rangeTsv() {
+      const rows = this.rows(this.sel.tbl), [r0, r1, c0, c1] = this.box(), out = [];
+      for (let r = r0; r <= r1; r++) {
+        if (!rows[r] || rows[r].classList.contains("new-row")) continue;
+        const line = [];
+        for (let c = c0; c <= c1; c++) line.push(this.cellText(rows[r].cells[c + 1]).replace(/[\t\r\n]+/g, " "));
+        out.push(line.join("\t"));
+      }
+      return out.join("\r\n");
+    },
+    onCopy(e) {
+      if (this.single() || !this.sel.tbl.isConnected) return;
+      e.preventDefault();
+      e.clipboardData.setData("text/plain", this.rangeTsv());
+      const [r0, r1, c0, c1] = this.box();
+      PC.UI.toast(`${r1 - r0 + 1}줄 × ${c1 - c0 + 1}칸을 복사했습니다 — 엑셀이나 다른 칸에 붙여 넣으세요.`);
+    },
+    clearRange() {
+      const tbl = this.sel.tbl, cols = this.cols(tbl), list = tbl.dataset.list, n = this.h.listAt(list).length, [r0, r1, c0, c1] = this.box();
+      let cells = 0;
+      this.h.pushUndo();
+      for (let r = r0; r <= Math.min(r1, n - 1); r++) for (let c = c0; c <= c1; c++) {
+        const col = cols[c];
+        if (!col || ["skip", "mode", "cat"].includes(col.t)) continue;   // 읽기 칸 · 고르는 방식은 그대로
+        this.h.setCell(list, r, col.b, parse(col.t, ""));
+        cells++;
+      }
+      this.sel = null;
+      this.h.render();
+      PC.UI.toast(`${cells}칸을 지웠습니다. Ctrl+Z 로 되돌릴 수 있습니다.`);
+    },
+
     onKey(e) {
       if (e.isComposing || e.keyCode === 229) return;   // 한글 조합 중: 칸을 옮기면 글자가 두 번 들어가고 화면이 깜빡임
       const el = e.target, tbl = this.table(el);
@@ -100,6 +179,18 @@
       if (r < 0 || c < 0) return;
       const caretAt = (end) => { try { return el.selectionStart === el.selectionEnd && el.selectionStart === (end ? el.value.length : 0); } catch (er) { return true; } };
       const textLike = el.tagName === "INPUT" && /^(text|number)$/.test(el.type);
+      const allSel = () => { try { return el.selectionStart === 0 && el.selectionEnd === el.value.length; } catch (er) { return true; } };
+      if ((e.key === "Delete" || e.key === "Backspace") && !this.single() && this.sel.tbl === tbl) { e.preventDefault(); e.stopPropagation(); return this.clearRange(); }
+      if (e.shiftKey && /^Arrow/.test(e.key) && (!textLike || /Up|Down/.test(e.key) || allSel() || el.type === "number")) {   // 영역 넓히기
+        if (!this.sel || this.sel.tbl !== tbl) this.sel = { tbl, a: { tbl, r, c }, b: { tbl, r, c } };
+        const b = this.sel.b, max = this.rows(tbl).length - 1;
+        const d = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] }[e.key];
+        this.sel.b = { tbl, r: Math.max(0, Math.min(max, b.r + d[0])), c: Math.max(0, Math.min(this.cols(tbl).length - 1, b.c + d[1])) };
+        e.preventDefault(); e.stopPropagation();
+        this.paint();
+        return;
+      }
+      if (!e.shiftKey && !e.ctrlKey && !e.metaKey && this.sel && !/^(Shift|Control|Meta|Alt)$/.test(e.key)) { this.sel = null; this.paint(); }
       let to = null;
       const nextVisRow = (from, step) => {
         const allRows = this.rows(tbl);

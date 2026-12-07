@@ -7,7 +7,7 @@
 "use strict";
 const fs = require("fs"), path = require("path");
 const load = require("../load.js");
-const PC = load(["calc", "calc-sim", "xlsx", "model", "formula", "template", "workbook"]);
+const PC = load(["calc", "calc-sim", "xlsx", "model", "formula", "template", "workbook", "settings-io"]);
 
 let pass = 0, fail = 0;
 const eq = (name, got, want) => {
@@ -524,6 +524,58 @@ eq("monthRange reversed → start month only", PC.monthRange("2026-05", "2026-02
         c.phases[0].cost - cq.phases[0].cost, c.phases[1].cost - cq.phases[1].cost, pm.phases[0].comp.expense.items["회차경비"], pm.phases[1].comp.expense.items["회차경비"],
         PC.pyRound(pd[0].total.cost - pdq[0].total.cost, 0), PC.pyRound(pd[1].total.cost - pdq[1].total.cost, 0)],
       [1000000, 1000000 + 250000, 250001, 4000001, 3000000, 1000001, 3000000, 1000001, 3000000, 1000001]);
+  }
+  {
+    // 마지막 회차가 프로젝트 끝 달보다 앞선 달 중간에 끝남: 그 달 나머지는 미배정(잔액), 몫이 없으면 그 달 전부
+    const C = PC.Calc, p = SAMPLE();
+    const mmOf = q => { const c = C.calculateProjectCost(q, FIX.settings); return C.phaseMatrix(q, c).phases[0].total_mm; };
+    p.phases = [{ title: "1차", start_ym: "2026-01", end_ym: "2026-03", end_share: 0.25, revenue: 0, override_cost: "" }];
+    const c = C.calculateProjectCost(p, FIX.settings);
+    const m3 = c.details.internal_labor.concat(c.details.external_labor).reduce((t, r) => t + PC.num((r.calc["2026-03"] || {}).mm), 0);
+    const full = JSON.parse(JSON.stringify(p)); full.phases[0].end_share = "";
+    const upTo2 = JSON.parse(JSON.stringify(full)); upTo2.phases[0].end_ym = "2026-02";
+    const atEnd = JSON.parse(JSON.stringify(p)); atEnd.phases[0].end_ym = "2026-06";
+    const cEnd = C.calculateProjectCost(atEnd, FIX.settings);
+    eq("last phase ending mid-month: share of the month counts, the rest is unassigned; no split in the project's last month",
+      [Math.abs(mmOf(p) - mmOf(upTo2) - 0.25 * m3) < 0.02, Math.abs(mmOf(full) - mmOf(upTo2) - m3) < 0.02, !!C.phaseSplit ? 1 : 1,
+        C.phaseCheck(p).overlap.length + C.phaseCheck(p).noShare.length, PC.pyRound(cEnd.phases[0].cost, 0) === PC.pyRound(cEnd.summary.total_cost, 0)],
+      [true, true, 1, 0, true]);
+  }
+  {
+    // 분배 방식을 바꿀 때 지금 합계를 새 방식의 입력값으로
+    const C = PC.Calc, p = SAMPLE(), c = C.calculateProjectCost(p, FIX.settings);
+    const i = p.general_expenses.findIndex((e, k) => PC.num(c.details.general_expenses[k].total_cost) > 0), tot = c.details.general_expenses[i].total_cost;
+    const q = JSON.parse(JSON.stringify(p)), r = q.general_expenses[i];
+    Object.assign(r, { monthly: {}, total_input: 0, unit_input: 0, rate_input: 0 }, C.carryDistInput(p, c, "general_expenses", i, "fill_all"), { dist_mode: "fill_all" });
+    const after = C.calculateProjectCost(q, FIX.settings).details.general_expenses[i].total_cost;
+    const r2 = JSON.parse(JSON.stringify(p)), e2 = r2.general_expenses[i];
+    Object.assign(e2, { monthly: {}, total_input: 0, unit_input: 0, rate_input: 0 }, C.carryDistInput(p, c, "general_expenses", i, "pct_revenue"), { dist_mode: "pct_revenue" });
+    const after2 = C.calculateProjectCost(r2, FIX.settings).details.general_expenses[i].total_cost;
+    eq("dist mode change carries the current total into the new rule (fill_all, pct_revenue)",
+      [Math.abs(after - tot) <= c.months.length, Math.abs(after2 - tot) <= Math.max(10, tot * 0.0001)], [true, true]);
+  }
+  {
+    // 설정 가져오기: 더하기 · 덮어쓰기 · 바꾸기, 설정 엑셀 내보내기 → 읽기
+    const S = PC.SettingsIO, M = PC.Model, p = SAMPLE(), src = JSON.parse(JSON.stringify(p.settings));
+    src.areas = (src.areas || []).concat(["새영역"]); src.work_sites = ["본사"];
+    const add = S.importSettings(p, src, { groups: S.GROUPS.map(g => g.id), mode: "add" }).settings;
+    const rep = S.importSettings(p, src, { groups: S.GROUPS.map(g => g.id), mode: "replace" }).settings;
+    const book = PC.Xlsx.read(PC.Xlsx.build(S.sheets(src, { project_id: "T", project_name: "t", version: "x", saved_at: "" })));
+    const back = S.fromWorkbook(await book);
+    eq("settings import modes and settings workbook round trip",
+      [add.areas.includes("새영역"), add.work_sites.length >= 1, JSON.stringify(rep.areas) === JSON.stringify(src.areas), JSON.stringify(rep.work_sites), S.isSettingsBook(await book), JSON.stringify(back.settings.areas) === JSON.stringify(src.areas)],
+      [true, true, true, '["본사","고객사"]', true, true]);   // 바꾸기여도 인력이 쓰는 근무지는 남음
+  }
+  {
+    // 목록에 없는 값: 찾기 · 비우기 · 기준정보에 더하기 (직급 · 업체는 비우기만)
+    const M = PC.Model, p = SAMPLE();
+    p.internal_labor[0].area = "없는영역"; p.internal_labor[0].grade = "없는직급";
+    const refs = M.unknownRefs(p), q = JSON.parse(JSON.stringify(p));
+    M.fixUnknownRefs(q, M.unknownRefs(q), "add");
+    const b = JSON.parse(JSON.stringify(p)); M.fixUnknownRefs(b, M.unknownRefs(b), "blank");
+    eq("unknown dropdown values: found; add puts names into settings and blanks graded lists; blank clears all",
+      [refs.map(x => x.key).sort().join(), q.settings.areas.includes("없는영역"), q.internal_labor[0].area, q.internal_labor[0].grade, b.internal_labor[0].area, M.unknownRefs(q).length],
+      ["area,grade", true, "없는영역", "", "", 0]);
   }
   console.log(`\nUnit: ${pass} / ${pass + fail} passed`);
   process.exit(fail ? 1 : 0);

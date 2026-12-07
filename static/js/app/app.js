@@ -41,7 +41,11 @@
     compOpen: { info: {}, phase: {}, ver: {}, sim: {} },
     phaseHidden: {},
     kpiCollapsed: (() => { try { return localStorage.getItem("prjcost.kpiCollapsed") === "1"; } catch (e) { return false; } })(),
-    colGroups: { internal_labor: { orgRole: true, propMeta: false, rateCols: false, monthlyAmt: false }, external_labor: { orgRole: true, propMeta: false, rateCols: false, monthlyAmt: false } },
+    colGroups: (() => {   // 인력 표 열 묶음 접기/펴기 — 브라우저에 기억
+      const def = { internal_labor: { orgRole: true, propMeta: false, rateCols: false, monthlyAmt: false }, external_labor: { orgRole: true, propMeta: false, rateCols: false, monthlyAmt: false } };
+      try { const saved = JSON.parse(localStorage.getItem("prjcost.colGroups") || "{}"); Object.keys(def).forEach(k => Object.assign(def[k], saved[k] || {})); } catch (e) {}
+      return def;
+    })(),
     selRow: { internal_labor: 0, external_labor: 0 },
     syncDismissed: { internal_labor: false, external_labor: false },
     masterChanged: false,
@@ -111,7 +115,7 @@
     renderKpis();
     renderTabs();
     const tab = shownTabs().find(t => t.id === S.tab) || Views.TABS[0];
-    $("panel").innerHTML = tab.view(S.proj, S.calc, { file: S.file, sub: S.settingsTab, stats: S.stats, olap: S.olap, olapSaved: S.olapSaved, cmp: S.cmp, deptPhase: S.deptPhase, master: S.master, empView: S.empView, compactCols: S.compactCols, colGroups: S.colGroups, compOpen: S.compOpen, phaseHidden: S.phaseHidden, selRow: S.selRow, syncDismissed: S.syncDismissed, sim: S.sim, simCmp: S.simCmp, sandbox: S.sandbox, sbDiffOnly: S.sbDiffOnly });
+    $("panel").innerHTML = tab.view(S.proj, S.calc, { file: S.file, sub: S.settingsTab, stats: S.stats, olap: S.olap, olapSaved: S.olapSaved, cmp: S.cmp, deptPhase: S.deptPhase, master: S.master, settingsSources: (S.list || []).map(x => x.file).filter(f => f !== S.file).concat(S.settingsFiles || []), empView: S.empView, compactCols: S.compactCols, colGroups: S.colGroups, compOpen: S.compOpen, phaseHidden: S.phaseHidden, selRow: S.selRow, syncDismissed: S.syncDismissed, sim: S.sim, simCmp: S.simCmp, sandbox: S.sandbox, sbDiffOnly: S.sbDiffOnly });
     $("panel").querySelectorAll("input.mm-unit-inp, input.mm-ov-inp, input.sim-money-inp").forEach(el => { if (el.value.length > 15) el.style.minWidth = `${el.value.length + 2}ch`; });
     syncSandboxUI();
     renderProjVerBadge();
@@ -527,6 +531,22 @@
     const v = valueOf(el);
     const cur = path.split(".").reduce((o, k) => (o === undefined || o === null ? undefined : o[k]), S.proj);
 
+    // 0) 저장한 프로젝트의 ID 변경: 새 파일로 복사 / 파일 이름도 바꾸기 / 취소 (ID 와 파일 이름이 어긋나지 않게)
+    if (path === "project_id" && S.file && String(v).trim() && v !== cur) {
+      const newFile = Store.fileFor({ project_id: v });
+      if (newFile === S.file) { pushUndo(); S.proj.project_id = v; render(); return; }
+      UI.choose("프로젝트 ID 변경", `ID 를 ${cur} → ${v} 로 바꿉니다. 파일은 어떻게 할까요?\n· 새 파일로 복사: 저장하면 projects/${newFile} 로 새로 저장, 지금 파일(${S.file})은 그대로\n· 파일 이름도 바꾸기: 저장하면 projects/${newFile} 로 저장하고 지금 파일은 backups 로 옮김 (ID 오타를 고칠 때)`,
+        [{ id: "cancel", label: "취소" }, { id: "copy", label: "새 파일로 복사" }, { id: "rename", label: "파일 이름도 바꾸기", cls: "primary" }]).then(c => {
+        if (c !== "copy" && c !== "rename") { el.value = cur; return; }
+        pushUndo();
+        S.proj.project_id = v;
+        S.renameFrom = c === "rename" ? S.file : null;
+        S.file = null; S.mtime = null;
+        render();
+        UI.toast(c === "rename" ? `저장하면 ${newFile} 로 저장하고 예전 파일은 backups 로 옮깁니다.` : `저장하면 새 파일 ${newFile} 로 저장합니다 (예전 파일은 그대로).`, "info");
+      });
+      return;
+    }
     // 1) 일반·기타경비·재료비 분배 방식 변경: 수기(manual) 전환은 직전 자동분배 값 승계, 그 외 변경은 기존 배분 금액 초기화 경고
     let dm = /^(general_expenses|custom_costs|materials)\.(\d+)\.dist_mode$/.exec(path);
     if (dm) {
@@ -553,22 +573,35 @@
         render();
         return;
       }
-      const hasVal = num(r.total_input) > 0 || num(r.unit_input) > 0 || num(r.rate_input) > 0 || num(r.amount) > 0
-        || Object.values(r.monthly || {}).some(x => num(x) > 0)
-        || (prev && num(prev.total_cost) > 0);
-      const applyReset = () => {
+      const hasVal = prev && num(prev.total_cost) > 0;
+      const label = (PC.DIST_MODE_LABEL || {})[v] || v;
+      const apply = () => {   // 지금 합계를 새 방식의 규칙으로 다시 나눔
         pushUndo();
+        const carry = hasVal ? PC.Calc.carryDistInput(S.proj, S.calc, listKey, idx, v) : {};
         r.monthly = {}; r.total_input = 0; r.unit_input = 0; r.rate_input = 0; delete r.phase_amounts;
         if (listKey === "materials") r.amount = 0;
         if (v === "pct_revenue" || v === "pct_cost") { delete r.currency; delete r.fx_rate; }
+        Object.assign(r, carry);
         r.dist_mode = v;
         render();
       };
-      if (!hasVal) { applyReset(); return; }
-      UI.confirm("분배 방식 변경", "분배 방식을 변경하면 기존에 입력·배분된 금액이 모두 초기화됩니다.\n계속하시겠습니까?", "초기화 후 변경").then(ok => {
-        if (ok) applyReset();
+      if (!hasVal) { apply(); return; }
+      UI.confirm("분배 방식 변경", `분배 방식을 '${label}'(으)로 바꾸면 지금 합계 ${PC.won(prev.orig_total_cost !== undefined ? prev.orig_total_cost : prev.total_cost)}을(를) 그 규칙으로 다시 나눕니다.\n달별 금액이 바뀝니다 (Ctrl+Z 로 되돌림).`, "바꾸기").then(ok => {
+        if (ok) apply();
         else { el.value = prevMode; render(); }
       });
+      return;
+    }
+
+    // 1-1) 뒤 회차의 '시작 달 몫'은 앞 회차 끝 달 몫의 나머지 — 앞 회차 end_share 하나만 저장
+    const ss = /^phases\.(\d+)\.start_share$/.exec(path);
+    if (ss) {
+      const prevPh = (S.proj.phases || [])[+ss[1] - 1];
+      if (prevPh) {
+        pushUndo();
+        prevPh.end_share = PC.isBlank(v) ? "" : PC.pyRound(1 - Math.min(1, Math.max(0, num(v))), 2);
+        render();
+      }
       return;
     }
 
@@ -1032,7 +1065,7 @@
       r.phase_amounts = PC.Calc.phaseAmountsOf(S.proj, d ? (d.orig_monthly || d.calc_monthly) : {});
       r.dist_mode = "by_phase";
       render();
-      UI.toast(`${r.name || "경비"} — 회차별 금액으로 바꿨습니다. (Ctrl+Z 되돌리기)`, "info");
+      UI.toast(`${r.name || "경비"} — 회차별 금액배정으로 바꿨습니다. 해제는 [경비] 탭의 분배 방식에서 (지금은 Ctrl+Z 로 되돌림).`, "info");
     },
     goVersions() {
       S.tab = "versions";
@@ -1042,6 +1075,7 @@
       const cg = S.colGroups || (S.colGroups = { internal_labor: { orgRole: true, propMeta: false }, external_labor: { orgRole: true, propMeta: false } });
       if (!cg[list]) cg[list] = { orgRole: true, propMeta: false };
       cg[list][grp] = !cg[list][grp];
+      try { localStorage.setItem("prjcost.colGroups", JSON.stringify(cg)); } catch (e) {}
       render();
     },
     async removePhase(i) {
@@ -1468,7 +1502,43 @@
     async newProject() {
       if (!guardSandbox()) return;
       if (!(await guardDirty())) return;
-      setProject(M.newProject(S.master), null, null);
+      const srcs = (S.list || []).map(x => x.file).concat(S.settingsFiles || []);
+      let from = "";
+      if (srcs.length) {
+        const r = await UI.form("새 프로젝트", "다른 프로젝트의 설정(단가 · 경비 계정 · 조직 · 결재자)을 복사해 시작할 수 있습니다. 비우면 마스터 기본값으로 시작합니다.",
+          [{ key: "from", label: "설정 복사할 프로젝트", value: "", choices: [{ v: "", t: "복사 안 함 (기본값)" }].concat(srcs.map(f => ({ v: f, t: f })) ) }], "만들기");
+        if (!r) return;
+        from = r.from;
+      }
+      const p = M.newProject(S.master);
+      if (from) {
+        try {
+          const src = await Store.readSettingsSource(from);
+          p.settings = PC.SettingsIO.importSettings(p, src.settings, { mode: "replace", groups: src.groups }).settings;
+        } catch (e) { UI.toast(`설정을 읽지 못해 기본값으로 시작합니다: ${e.message}`, "error"); from = ""; }
+      }
+      setProject(p, null, null);
+      if (from) UI.toast(`${from} 의 설정을 복사해 새 프로젝트를 만들었습니다.`, "ok");
+    },
+    // [기준정보 > 설정 주고받기]
+    async importSettingsFrom() {
+      if (!guardSandbox()) return;
+      const f = ($("sioSource") || {}).value;
+      if (!f) return UI.toast("가져올 파일을 고르세요.", "error");
+      try { await applySettingsSource(await Store.readSettingsSource(f)); } catch (e) { UI.toast(e.message, "error"); }
+    },
+    async exportSettingsXlsx() {
+      const p = S.proj, blob = X.build(PC.SettingsIO.sheets(p.settings, { project_id: p.project_id, project_name: p.project_name, version: PC.CONFIG.VERSION, saved_at: PC.nowText ? PC.nowText() : new Date().toISOString() }));
+      const name = Store.settingsFileFor(p);
+      if (Store.dir) {
+        try { await Store.saveSettingsFile(name, blob); await refreshList(); render(); return UI.toast(`설정 엑셀을 저장했습니다 — projects/${name}`, "ok"); }
+        catch (e) { UI.toast(`폴더에 저장하지 못해 내려받습니다: ${e.message}`, "error"); }
+      }
+      UI.download(blob, name);
+    },
+    async uploadSettings(fileObj) {
+      if (!guardSandbox()) return;
+      try { await applySettingsSource(await Store.settingsFromFile(fileObj)); } catch (e) { UI.toast(`설정 파일을 읽지 못했습니다: ${e.message}`, "error"); }
     },
     async openSelected() {
       if (!guardSandbox()) { const sel = $("projectSelect"); if (sel) sel.value = S.file || ""; return; }
@@ -1524,8 +1594,21 @@
       else UI.toast(`${r.project.project_id} 을(를) 열었습니다.${gap ? ` ${masterGapText(gap)}` : ""}`);
     } catch (e) { UI.toast(e.message, "error"); await refreshList(); }
   }
+  // 가져온 설정 → 고르기 창 → 적용 (단가가 바뀌면 [단가 불러오기] 알림)
+  async function applySettingsSource(src) {
+    const pick = await PC.AppModals.openSettingsImportModal(S.proj, src);
+    if (!pick) return;
+    const r = PC.SettingsIO.importSettings(S.proj, src.settings, pick);
+    pushUndo();
+    S.proj.settings = r.settings;
+    S.masterChanged = true;
+    S.syncDismissed = { internal_labor: false, external_labor: false };
+    render();
+    UI.toast(`설정을 가져왔습니다 — ${r.changes.filter(c => c.kind !== "keep").length}가지 바뀜 (Ctrl+Z 로 되돌림)`, "ok");
+  }
   async function refreshList() {
     S.list = Store.dir ? await Store.listProjects() : [];
+    S.settingsFiles = Store.dir ? await Store.listSettingsFiles() : [];
     renderList();
   }
   // 바뀐 내용이 있으면 먼저 묻기: 저장 / 버리기 / 취소 → 계속해도 되면 true
@@ -1561,6 +1644,18 @@
         return false;
       }
     }
+    // 기준정보 목록에 없는 값(붙여넣기 등): 비우고 저장 / 기준정보에 더하고 저장 / 취소
+    const refs = M.unknownRefs(S.proj);
+    if (refs.length) {
+      const addable = refs.filter(x => x.add).length;
+      const sample = [...new Set(refs.map(x => `${x.label} '${x.value}'`))].slice(0, 6).join(", ");
+      const pick = await UI.choose("목록에 없는 값", `인력 표에 기준정보 목록에 없는 값이 ${refs.length}칸 있습니다 (빨간 칸).\n${sample}${refs.length > 6 ? " …" : ""}\n\n기준정보에 더할 수 있는 것: ${addable}칸 (영역 · 시스템 · 부서 · 근무지 · 기술등급 · 제안 등급). 직급 · 협력사 · 제안 직무는 단가가 따르므로 비웁니다.`,
+        [{ id: "cancel", label: "취소" }, { id: "blank", label: "빈값으로 저장" }].concat(addable ? [{ id: "add", label: "기준정보에 추가하고 저장", cls: "primary" }] : []));
+      if (pick !== "blank" && pick !== "add") return false;
+      pushUndo();
+      M.fixUnknownRefs(S.proj, refs, pick);
+      render();
+    }
     if (!Store.dir && !Store.supported) {   // 폴더를 못 쓰는 브라우저: 파일로 내려받기
       UI.download(X.build(W.projectSheets(S.proj, curCalc(), [])), `${safeId(S.proj.project_id)}.xlsx`);
       markSaved(); renderSaveState();
@@ -1584,6 +1679,10 @@
       return c === "force" ? save(true) : false;
     }
     S.file = file;
+    if (S.renameFrom && S.renameFrom !== file) {   // ID 를 바꾸며 '파일 이름도 바꾸기'를 고른 경우: 예전 파일은 backups 로
+      try { await Store.retireFile(S.renameFrom); } catch (e) { console.warn("[App] old file move", e); UI.toast(`예전 파일을 옮기지 못했습니다: ${e.message}`, "error"); }
+    }
+    S.renameFrom = null;
     markSaved();
     await refreshList();
     render();
@@ -1651,6 +1750,7 @@
       if (e.target.dataset.act === "openSelected") return A.openSelected();
       if (e.target.type === "checkbox" && e.target.dataset.act && A[e.target.dataset.act]) { A[e.target.dataset.act].apply(null, e.target.dataset.args ? JSON.parse(e.target.dataset.args) : []); return; }
       if (e.target.dataset.changeAct) return A[e.target.dataset.changeAct](e.target.dataset.key, e.target.value);
+      if (e.target.id === "settingsInput") { const f = e.target.files && e.target.files[0]; e.target.value = ""; if (f) A.uploadSettings(f); return; }
       if (e.target.id === "masterInput") { const f = e.target.files && e.target.files[0]; e.target.value = ""; if (f) A.uploadMaster(f); return; }
       if (e.target.dataset && e.target.dataset.mmOv) {
         const raw = e.target.dataset.mmOv;
