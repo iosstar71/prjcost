@@ -61,7 +61,7 @@
   // ---------- 마스터 (전사에서 같이 쓰는 기준정보 — master/master_rates.xlsx 로 배포) ----------
   //  마스터 = 전사 공통 목록(이름)뿐 — 금액(직급 단가 · 변경 단가 · 제안 단가 · 인비례 기준금액)과 프로젝트마다 다른 것(외주업체 단가 · 시스템 · 공통경비 기준)은 넣지 않음
   //  raise_month 는 예전 마스터에 남아 있을 수 있어 지울 목록에 둠
-  const PROJECT_ONLY = ["vendor_rates", "external_rates", "systems", "dept_common_basis", "raise_month", "site_rate_factors"];
+  const PROJECT_ONLY = ["vendor_rates", "external_rates", "systems", "areas", "dept_common_basis", "raise_month", "site_rate_factors"];
   function masterOf(settings) {
     const m = clone(settings || {});
     PROJECT_ONLY.forEach(k => { delete m[k]; });

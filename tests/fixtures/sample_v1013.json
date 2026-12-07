@@ -1,0 +1,521 @@
+{
+ "settings": {
+  "departments": [],
+  "dept_common_basis": "cost",
+  "approvers": [
+   "",
+   "",
+   "",
+   "",
+   ""
+  ],
+  "areas": [
+   "PMO",
+   "분석 · 설계",
+   "개발",
+   "테스트",
+   "인프라"
+  ],
+  "systems": [],
+  "work_sites": [
+   "본사",
+   "고객사",
+   "원격"
+  ],
+  "proposal_levels": [
+   "Lvl1",
+   "Lvl2",
+   "Lvl3",
+   "Lvl4",
+   "Lvl5"
+  ],
+  "proposal_roles": [
+   {
+    "role": "프로젝트관리",
+    "rates": {
+     "Lvl1": 13000000,
+     "Lvl2": 11500000,
+     "Lvl3": 10000000,
+     "Lvl4": 8500000,
+     "Lvl5": 7000000
+    }
+   },
+   {
+    "role": "컨설팅",
+    "rates": {
+     "Lvl1": 14000000,
+     "Lvl2": 12000000,
+     "Lvl3": 10500000,
+     "Lvl4": 9000000,
+     "Lvl5": 7500000
+    }
+   },
+   {
+    "role": "개발",
+    "rates": {
+     "Lvl1": 11000000,
+     "Lvl2": 9500000,
+     "Lvl3": 8000000,
+     "Lvl4": 6500000,
+     "Lvl5": 5500000
+    }
+   },
+   {
+    "role": "테스트",
+    "rates": {
+     "Lvl1": 9000000,
+     "Lvl2": 8000000,
+     "Lvl3": 7000000,
+     "Lvl4": 6000000,
+     "Lvl5": 5000000
+    }
+   }
+  ],
+  "master_version": {
+   "name": "",
+   "date": ""
+  },
+  "internal_grades": [
+   {
+    "grade": "수석",
+    "rate": 8500000
+   },
+   {
+    "grade": "책임",
+    "rate": 7200000
+   },
+   {
+    "grade": "선임",
+    "rate": 6000000
+   },
+   {
+    "grade": "전임",
+    "rate": 4800000
+   }
+  ],
+  "external_grades": [
+   "특급",
+   "고급",
+   "중급",
+   "초급"
+  ],
+  "vendor_rates": [
+   {
+    "vendor": "파트너A",
+    "grade": "특급",
+    "rate": 9500000
+   },
+   {
+    "vendor": "파트너A",
+    "grade": "고급",
+    "rate": 7800000
+   },
+   {
+    "vendor": "파트너A",
+    "grade": "중급",
+    "rate": 6200000
+   },
+   {
+    "vendor": "파트너B",
+    "grade": "특급",
+    "rate": 9200000
+   },
+   {
+    "vendor": "파트너B",
+    "grade": "고급",
+    "rate": 7500000
+   },
+   {
+    "vendor": "파트너B",
+    "grade": "중급",
+    "rate": 6000000
+   }
+  ],
+  "expense_accounts": [
+   {
+    "account": "출장비",
+    "category": "general",
+    "desc": "국내/외 출장 경비"
+   },
+   {
+    "account": "회의·식대",
+    "category": "general",
+    "desc": "프로젝트 회의 및 업무추진비"
+   },
+   {
+    "account": "장비·SW임차",
+    "category": "general",
+    "desc": "개발장비 및 라이선스"
+   },
+   {
+    "account": "사전심의·인증비",
+    "category": "custom",
+    "desc": "외부 심의 및 보안인증 수수료"
+   },
+   {
+    "account": "예비비",
+    "category": "custom",
+    "desc": "리스크 대응 예비 비용"
+   },
+   {
+    "account": "복리후생비",
+    "category": "mm_internal",
+    "unit_amount": 0,
+    "desc": "인비례 대상 내부 인력 MM × 기준금액"
+   },
+   {
+    "account": "외주 관리비",
+    "category": "mm_external",
+    "unit_amount": 0,
+    "desc": "외주 인력 MM × 기준금액"
+   }
+  ]
+ },
+ "project": {
+  "project_id": "PRJ-2026-01",
+  "project_name": "차세대 원가·공정 시스템 구축",
+  "client_name": "대한정밀(주)",
+  "pm_name": "김철수 PM",
+  "sales_rep": "박영희 매니저",
+  "description": "1) 착수 전 원가 산정 및 수익성 검토\n2) 1차 선행 분석/설계 후 2차 본 구축 진행\n※ 샘플 — 기준정보 이름은 이 PC 의 마스터, 단가 · 금액은 예시 값입니다",
+  "date_mode": "month",
+  "start_date": "2026-01",
+  "end_date": "2026-06",
+  "contract_revenue": 240000000,
+  "target_hurdle_rate": 18,
+  "settings": {
+   "departments": [],
+   "dept_common_basis": "cost",
+   "approvers": [
+    "김기안",
+    "이검토",
+    "박사업",
+    "최영업",
+    "정본부"
+   ],
+   "areas": [
+    "PMO",
+    "분석 · 설계",
+    "개발",
+    "테스트",
+    "인프라"
+   ],
+   "systems": [
+    "원가관리",
+    "공정관리"
+   ],
+   "work_sites": [
+    "본사",
+    "고객사",
+    "원격"
+   ],
+   "proposal_levels": [
+    "Lvl1",
+    "Lvl2",
+    "Lvl3",
+    "Lvl4",
+    "Lvl5"
+   ],
+   "proposal_roles": [
+    {
+     "role": "프로젝트관리",
+     "rates": {
+      "Lvl1": 13000000,
+      "Lvl2": 11500000,
+      "Lvl3": 10000000,
+      "Lvl4": 8500000,
+      "Lvl5": 7000000
+     }
+    },
+    {
+     "role": "컨설팅",
+     "rates": {
+      "Lvl1": 14000000,
+      "Lvl2": 12000000,
+      "Lvl3": 10500000,
+      "Lvl4": 9000000,
+      "Lvl5": 7500000
+     }
+    },
+    {
+     "role": "개발",
+     "rates": {
+      "Lvl1": 11000000,
+      "Lvl2": 9500000,
+      "Lvl3": 8000000,
+      "Lvl4": 6500000,
+      "Lvl5": 5500000
+     }
+    },
+    {
+     "role": "테스트",
+     "rates": {
+      "Lvl1": 9000000,
+      "Lvl2": 8000000,
+      "Lvl3": 7000000,
+      "Lvl4": 6000000,
+      "Lvl5": 5000000
+     }
+    }
+   ],
+   "master_version": {
+    "name": "",
+    "date": ""
+   },
+   "internal_grades": [
+    {
+     "grade": "수석",
+     "rate": 8500000,
+     "chg1_ym": "2026-03",
+     "chg1_rate": 8800000,
+     "chg2_ym": "2026-05",
+     "chg2_rate": 9000000
+    },
+    {
+     "grade": "책임",
+     "rate": 7200000
+    },
+    {
+     "grade": "선임",
+     "rate": 6000000,
+     "chg1_ym": "2026-03",
+     "chg1_rate": 6200000
+    },
+    {
+     "grade": "전임",
+     "rate": 4800000
+    }
+   ],
+   "external_grades": [
+    "특급",
+    "고급",
+    "중급",
+    "초급"
+   ],
+   "vendor_rates": [
+    {
+     "vendor": "파트너A",
+     "grade": "특급",
+     "rate": 9500000
+    },
+    {
+     "vendor": "파트너A",
+     "grade": "고급",
+     "rate": 7800000,
+     "chg1_ym": "2026-04",
+     "chg1_rate": 8000000
+    },
+    {
+     "vendor": "파트너A",
+     "grade": "중급",
+     "rate": 6200000
+    },
+    {
+     "vendor": "파트너B",
+     "grade": "특급",
+     "rate": 9200000
+    },
+    {
+     "vendor": "파트너B",
+     "grade": "고급",
+     "rate": 7500000
+    },
+    {
+     "vendor": "파트너B",
+     "grade": "중급",
+     "rate": 6000000
+    }
+   ],
+   "expense_accounts": [
+    {
+     "account": "출장비",
+     "category": "general",
+     "desc": "국내/외 출장 경비"
+    },
+    {
+     "account": "회의·식대",
+     "category": "general",
+     "desc": "프로젝트 회의 및 업무추진비"
+    },
+    {
+     "account": "장비·SW임차",
+     "category": "general",
+     "desc": "개발장비 및 라이선스"
+    },
+    {
+     "account": "사전심의·인증비",
+     "category": "custom",
+     "desc": "외부 심의 및 보안인증 수수료"
+    },
+    {
+     "account": "예비비",
+     "category": "custom",
+     "desc": "리스크 대응 예비 비용"
+    },
+    {
+     "account": "복리후생비",
+     "category": "mm_internal",
+     "unit_amount": 300000,
+     "desc": "인비례 대상 내부 인력 MM × 기준금액"
+    },
+    {
+     "account": "외주 관리비",
+     "category": "mm_external",
+     "unit_amount": 100000,
+     "desc": "외주 인력 MM × 기준금액"
+    }
+   ]
+  },
+  "internal_labor": [
+   {
+    "name": "김철수",
+    "role": "PM",
+    "area": "PMO",
+    "system": "원가관리",
+    "dept": "",
+    "prop_role": "프로젝트관리",
+    "prop_level": "Lvl1",
+    "site": "본사",
+    "tech_grade": "특급",
+    "grade": "수석",
+    "base_rate": 8500000,
+    "overhead_eligible": true,
+    "target_mm": 6,
+    "mm": {
+     "2026-01": 1,
+     "2026-02": 1,
+     "2026-03": 1,
+     "2026-04": 1,
+     "2026-05": 1,
+     "2026-06": 1
+    }
+   },
+   {
+    "name": "이민지",
+    "role": "PL/아키텍트",
+    "area": "분석 · 설계",
+    "system": "공정관리",
+    "dept": "",
+    "prop_role": "컨설팅",
+    "prop_level": "Lvl2",
+    "site": "고객사",
+    "tech_grade": "고급",
+    "grade": "선임",
+    "base_rate": 6000000,
+    "overhead_eligible": false,
+    "target_mm": 4.5,
+    "mm": {
+     "2026-01": 0.5,
+     "2026-02": 1,
+     "2026-03": 1,
+     "2026-04": 1,
+     "2026-05": 1,
+     "2026-06": 0
+    }
+   }
+  ],
+  "external_labor": [
+   {
+    "name": "외주개발1",
+    "role": "백엔드 개발",
+    "area": "개발",
+    "system": "공정관리",
+    "dept": "",
+    "prop_role": "개발",
+    "prop_level": "Lvl3",
+    "site": "고객사",
+    "vendor": "파트너A",
+    "grade": "고급",
+    "custom_rate": "",
+    "target_mm": 4,
+    "mm": {
+     "2026-02": 1,
+     "2026-03": 1,
+     "2026-04": 1,
+     "2026-05": 1
+    }
+   }
+  ],
+  "general_expenses": [
+   {
+    "name": "출장비",
+    "dist_mode": "equal_total",
+    "total_input": 9000000,
+    "unit_input": 0,
+    "monthly": {},
+    "memo": "지방 사업장 방문"
+   }
+  ],
+  "custom_costs": [
+   {
+    "name": "사전심의·인증비",
+    "dist_mode": "fill_all",
+    "total_input": 0,
+    "unit_input": 400000,
+    "monthly": {},
+    "memo": "보안 점검"
+   }
+  ],
+  "phases": [
+   {
+    "title": "1차 선행계약",
+    "start_ym": "2026-01",
+    "end_ym": "2026-03",
+    "revenue": 110000000,
+    "override_cost": ""
+   },
+   {
+    "title": "2차 본계약",
+    "start_ym": "2026-04",
+    "end_ym": "2026-06",
+    "revenue": 130000000,
+    "override_cost": ""
+   }
+  ],
+  "estimate": {
+   "estimate_no": "EST-2026-0101",
+   "estimate_date": "2026-01-05",
+   "note": "공급가액 기준",
+   "applied_to_revenue": false,
+   "discount_rate": 0,
+   "round_unit": 1,
+   "labor": [
+    {
+     "role": "프로젝트관리",
+     "level": "Lvl1",
+     "mm": 6,
+     "unit_price": "",
+     "memo": ""
+    },
+    {
+     "role": "컨설팅",
+     "level": "Lvl2",
+     "mm": 5,
+     "unit_price": "",
+     "memo": "분석 · 설계"
+    },
+    {
+     "role": "개발",
+     "level": "Lvl3",
+     "mm": 8,
+     "unit_price": "",
+     "memo": ""
+    }
+   ],
+   "items": [
+    {
+     "item_name": "원가관리 SW 라이선스",
+     "spec": "1식",
+     "qty": 1,
+     "unit_price": 30000000,
+     "memo": ""
+    }
+   ]
+  },
+  "versions": [],
+  "dept_revenue": {},
+  "project_type": "SI",
+  "ot_cost": 0,
+  "materials": []
+ }
+}

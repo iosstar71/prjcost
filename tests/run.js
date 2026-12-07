@@ -39,6 +39,10 @@ function deepDiff(a, b, p = "") {
 }
 
 // 1) 계산
+// 화면 샘플(Model.sampleProject)은 바뀔 수 있으므로 계산 시험은 고정 자료(v1.0.13 샘플)로
+const FIX = JSON.parse(fs.readFileSync(path.join(__dirname, "fixtures", "sample_v1013.json"), "utf8"));
+const SETTINGS = () => JSON.parse(JSON.stringify(FIX.settings));   // v1.0.13 기본 기준정보 (직급 수석 · 책임 …)
+const SAMPLE = () => PC.Model.normalize(JSON.parse(JSON.stringify(FIX.project)), FIX.settings);
 const golden = JSON.parse(fs.readFileSync(path.join(__dirname, "golden.json"), "utf8"));
 golden.forEach((g, i) => {
   const got = PC.Calc.calculateProjectCost(JSON.parse(JSON.stringify(g.input)), g.fallback);
@@ -71,10 +75,10 @@ eq("monthRange reversed → start month only", PC.monthRange("2026-05", "2026-02
 
   // 기본 프로젝트 · 데모: 계산이 돌고 이익률이 나옴
   const M = PC.Model;
-  const demo = M.sampleProject(M.defaultSettings());
-  const c = PC.Calc.calculateProjectCost(demo, M.defaultSettings());
+  const demo = SAMPLE();
+  const c = PC.Calc.calculateProjectCost(demo, SETTINGS());
   eq("demo project calculates (6 months, revenue 240,000,000)", [c.months.length, c.summary.revenue], [6, 240000000]);
-  eq("normalize fills missing parts of an old project", Object.keys(M.normalize({ project_id: "A" }, M.defaultSettings())).sort(), Object.keys(M.newProject(M.defaultSettings())).sort());
+  eq("normalize fills missing parts of an old project", Object.keys(M.normalize({ project_id: "A" }, SETTINGS())).sort(), Object.keys(M.newProject(SETTINGS())).sort());
 
   // 투입 현황: 영역별 · 등급별, 분할계약 기간만
   const st = PC.Calc.staffStats(c, { by: "area" });
@@ -92,7 +96,7 @@ eq("monthRange reversed → start month only", PC.monthRange("2026-05", "2026-02
   eq("external: vendor rate changes from its change month", ["2026-03", "2026-04"].map(m => rateOf(ext, m)), [7800000, 8000000]);
   const kx = PC.Calc.rateChange(kim, c.months);
   eq("rate change lists both steps with their MM", [kx.first, kx.steps.map(x => [x.ym, x.rate, x.mm]), kx.changed, kx.changeYm, kx.mmFirst, kx.mmChanged], [8500000, [["2026-03", 8800000, 2], ["2026-05", 9000000, 2]], 9000000, "2026-03", 2, 4]);
-  const st2 = M.defaultSettings();
+  const st2 = SETTINGS();
   Object.assign(st2.internal_grades.find(g => g.grade === "책임"), { chg1_ym: "2026-03", chg1_rate: 7500000, chg2_ym: "2026-05", chg2_rate: 7700000 });
   const r = (g, ym) => PC.Calc.resolveInternalRate({ grade: g, base_rate: "" }, ym, st2);
   eq("grade rate: base → change 1 → change 2", ["2026-02", "2026-04", "2026-05", "2026-12"].map(m => r("책임", m)), [7200000, 7500000, 7700000, 7700000]);
@@ -100,18 +104,18 @@ eq("monthRange reversed → start month only", PC.monthRange("2026-05", "2026-02
   eq("rate steps: change 2 without change 1 is not used; change 2 not after change 1 is not used", [PC.Calc.rateSteps({ chg2_ym: "2026-05", chg2_rate: 1 }), PC.Calc.rateSteps({ chg1_ym: "2026-05", chg1_rate: 1, chg2_ym: "2026-03", chg2_rate: 2 })], [[], [["2026-05", 1]]]);
   eq("rate step issues: change 2 without change 1, rate without month, change 2 not later; month without rate is fine", [{ chg2_ym: "2026-05", chg2_rate: 1 }, { chg1_rate: 5 }, { chg1_ym: "2026-05", chg1_rate: 1, chg2_ym: "2026-04", chg2_rate: 2 }, { chg1_ym: "2026-05", chg2_ym: "2026-06" }, { chg1_ym: "2026-03", chg1_rate: 1 }].map(r => !!PC.Calc.rateStepIssue(r)), [true, true, true, false, false]);
   // 예전(v1.0.12) 연봉 인상월 · 인상단가 → 1차 변경
-  const old = M.normalize({ start_date: "2026-01", end_date: "2026-06", settings: Object.assign(M.defaultSettings(), { raise_month: "03",
+  const old = M.normalize({ start_date: "2026-01", end_date: "2026-06", settings: Object.assign(SETTINGS(), { raise_month: "03",
     internal_grades: [{ grade: "책임", rate: 7200000, raise_rate: 7500000 }, { grade: "선임", rate: 6000000, raise_rate: "" }],
     vendor_rates: [{ vendor: "A", grade: "고급", rate: 100, raise_ym: "2026-04", raise_rate: 120 }] }) }, st2);
   eq("normalize: old raise month + raise rate → change 1 (per grade); vendor raise → change 1; old fields gone", [old.settings.internal_grades.map(g => [g.chg1_ym, g.chg1_rate, "raise_rate" in g]), old.settings.vendor_rates[0], "raise_month" in old.settings],
     [[["2026-03", 7500000, false], [undefined, undefined, false]], { vendor: "A", grade: "고급", rate: 100, chg1_ym: "2026-04", chg1_rate: 120 }, false]);
-  eq("normalize: old raise month outside the period → next such month after the start", M.normalize({ start_date: "2026-06", end_date: "2026-08", settings: Object.assign(M.defaultSettings(), { raise_month: "03", internal_grades: [{ grade: "책임", rate: 1, raise_rate: 2 }] }) }, st2).settings.internal_grades[0].chg1_ym, "2027-03");
+  eq("normalize: old raise month outside the period → next such month after the start", M.normalize({ start_date: "2026-06", end_date: "2026-08", settings: Object.assign(SETTINGS(), { raise_month: "03", internal_grades: [{ grade: "책임", rate: 1, raise_rate: 2 }] }) }, st2).settings.internal_grades[0].chg1_ym, "2027-03");
   // 변경월 일괄 등록: MM → 기간 안의 YYYY-MM (2차는 1차 뒤)
   const yr = ["2026-01", "2026-02", "2026-03", "2026-04", "2026-05", "2026-06"], cross = ["2026-10", "2026-11", "2026-12", "2027-01", "2027-02", "2027-03", "2027-04", "2027-05"];
   eq("change months: MM within the period", M.changeMonths(yr, "03", "05"), { ym1: "2026-03", ym2: "2026-05", error: "" });
   eq("change months: across the year, change 2 after change 1", [M.changeMonths(cross, "3", "05"), M.changeMonths(cross, "11", "3")].map(x => [x.ym1, x.ym2]), [["2027-03", "2027-05"], ["2026-11", "2027-03"]]);
   eq("change months: YYYY-MM as given; blank keeps; errors", [M.changeMonths(yr, "2026-04", ""), M.changeMonths(yr, "13", "").error !== "", M.changeMonths(yr, "2026-05", "2026-03").error !== ""], [{ ym1: "2026-04", ym2: "", error: "" }, true, true]);
-  const nz = M.normalize({ settings: M.defaultSettings(), internal_labor: [{ name: "a", promotions: [{ effective_ym: "2026-03", rate: "" }], rate_changes: [{ effective_ym: "2026-04", rate: 100 }] }],
+  const nz = M.normalize({ settings: SETTINGS(), internal_labor: [{ name: "a", promotions: [{ effective_ym: "2026-03", rate: "" }], rate_changes: [{ effective_ym: "2026-04", rate: 100 }] }],
     external_labor: [{ name: "b", vendor: "파트너A", grade: "고급", rate_changes: [{ effective_ym: "2026-05", rate: 200 }] }] }, st2);
   const va = nz.settings.vendor_rates.find(v => v.vendor === "파트너A" && v.grade === "고급");
   eq("normalize: promotions and per-person raises dropped (noted on open); external raise moves to the vendor rate's change 1", [nz.internal_labor[0].promotions, nz.internal_labor[0].rate_changes, nz.external_labor[0].rate_changes, va.chg1_ym, va.chg1_rate], [undefined, undefined, undefined, "2026-05", 200]);
@@ -119,7 +123,7 @@ eq("monthRange reversed → start month only", PC.monthRange("2026-05", "2026-02
   eq("normalize: total MM = sum of the monthly plan", M.normalize({ start_date: "2026-01", end_date: "2026-03", internal_labor: [{ name: "x", target_mm: 9, mm: { "2026-01": 1, "2026-02": 0.25, "2026-09": 5 } }] }, st2).internal_labor[0].target_mm, 1.25);
 
   // 기준정보 순서: 투입 현황 · 원가 구성 항목 · 줄 세우기
-  const ost = M.defaultSettings(); ost.areas = ["개발", "PMO", "분석 · 설계"];
+  const ost = SETTINGS(); ost.areas = ["개발", "PMO", "분석 · 설계"];
   eq("staff stats follow the settings order (areas)", PC.Calc.staffStats(c, { by: "area", settings: ost }).rows.map(x => x.key), ["개발", "PMO", "분석 · 설계"]);
   eq("staff stats by grade: internal grades then external grades", PC.Calc.staffStats(c, { by: "grade", settings: demo.settings }).rows.map(x => x.key), ["수석", "선임", "고급"]);
   const rows = [{ name: "a", area: "PMO", grade: "선임" }, { name: "b", area: "개발", grade: "수석" }, { name: "c", area: "PMO", grade: "수석" }, { name: "d", area: "", grade: "수석" }];
@@ -130,7 +134,7 @@ eq("monthRange reversed → start month only", PC.monthRange("2026-05", "2026-02
   eq("phase cost = internal + external + expense", c.phases.map(ph => PC.pyRound(ph.internal_labor + ph.external_labor + ph.expense, 2) === ph.cost), c.phases.map(() => true));
 
   // 버전(기준선): 남긴 자료와 지금을 비교, 불러오기는 ID · 버전 목록을 지킴
-  const vp = M.sampleProject(M.defaultSettings());
+  const vp = SAMPLE();
   vp.versions = [{ no: 1, name: "초기 계획", data: M.snapshot(vp) }];
   eq("snapshot leaves out the version list", vp.versions[0].data.versions, undefined);
   vp.external_labor = []; vp.contract_revenue = 250000000;
@@ -139,11 +143,11 @@ eq("monthRange reversed → start month only", PC.monthRange("2026-05", "2026-02
   eq("compare: revenue +10,000,000, external labor removed, staff row shows -4 MM", [byKey("revenue").diff, byKey("external_labor").b, cmpr.staff.find(x => x.kind === "외주").d_mm], [10000000, 0, -4]);
   eq("next version name follows the list", M.nextVersionName(vp), "실계약");
   vp.project_id = "KEEP";
-  const rv = M.restoreVersion(vp, vp.versions[0], M.defaultSettings());
+  const rv = M.restoreVersion(vp, vp.versions[0], SETTINGS());
   eq("restore brings back the data, keeps ID and versions", [rv.external_labor.length, rv.contract_revenue, rv.project_id, rv.versions.length], [1, 240000000, "KEEP", 1]);
 
   // 부서별 손익: 인력 · 인비례는 사람의 부서, 경비는 항목의 부서(공통은 기준대로), 매출은 입력 — 합계 = 통합
-  const dp = M.sampleProject(M.defaultSettings());
+  const dp = SAMPLE();
   eq("one department or none = no department screens", [M.multiDept(dp), M.multiDept(Object.assign({}, dp, { settings: Object.assign({}, dp.settings, { departments: ["SI"] }) }))], [false, false]);
   dp.settings.departments = ["SI", "AI"];
   dp.internal_labor[0].dept = "SI"; dp.internal_labor[1].dept = "AI"; dp.external_labor[0].dept = "SI";
@@ -173,7 +177,7 @@ eq("monthRange reversed → start month only", PC.monthRange("2026-05", "2026-02
   eq("phase x dept: override cost scaled to the dept ratio", [po.overridden, po.total.cost], [true, 50000000]);
 
   // 보고서 양식: 자리표시 칸에만 값 (숫자는 숫자로 → 양식 서식), 섞인 글은 글자로, 모르는 이름은 알림
-  const T = PC.Template, tp = M.sampleProject(M.defaultSettings());
+  const T = PC.Template, tp = SAMPLE();
   tp.project_type = "SI-AD"; tp.settings.approvers = ["김철수", "", "", "", "정본부"]; tp.approvers = ["옛이름"]; tp.settings.departments = ["SI사업부", "AI사업부"];
   tp.custom_costs.push({ name: "AI예비비", dist_mode: "equal_total", total_input: 3000000, unit_input: 0, monthly: {}, memo: "" });
   tp.versions = [{ no: 1, name: "수주협 3차", saved_at: "2026-01-02 10:00:00", data: Object.assign(M.snapshot(tp), { contract_revenue: 200000000 }) },
@@ -197,7 +201,7 @@ eq("monthRange reversed → start month only", PC.monthRange("2026-05", "2026-02
   const odd = await X.read(Buffer.from(await (await T.fill(X.build([{ name: "S", rows: [["{{없는값}}", "합계 {{매출액}}원"]] }]), tv)).blob.arrayBuffer()));
   eq("template fill: our own xlsx (inline strings) and unknown keys", odd.sheet("S").rows[0], ["", "합계 240,000,000원"]);
   eq("output name: 양식_ID_이름_최종작성일", T.outName("Offline사업검토서.xlsx", { project_id: "PRJ-1", project_name: "A/B 구축" }, new Date(2026, 10, 25)), "Offline사업검토서_PRJ-1_A_B 구축_20261125.xlsx");
-  const mv = M.normalize({ approvers: ["홍", "", "", "", ""], settings: M.defaultSettings() }, M.defaultSettings());
+  const mv = M.normalize({ approvers: ["홍", "", "", "", ""], settings: SETTINGS() }, SETTINGS());
   eq("approvers live in settings; old per-project names move there", [mv.settings.approvers[0], mv.approvers], ["홍", undefined]);
   // 보고서: 4개 시트(부서 2개 이상), 제목 · 회색 이름 칸 · 원가 구성 총 원가 = 계산 결과
   require("../js/report.js");
@@ -212,7 +216,7 @@ eq("monthRange reversed → start month only", PC.monthRange("2026-05", "2026-02
   const rx = new TextDecoder().decode((await PC.Xlsx.unzip(await PC.Xlsx.build(rs).arrayBuffer()))["xl/worksheets/sheet2.xml"]);
   eq("report xlsx: formula cells carry the formula and the screen value; workbook recalculates on open", [/<c r="[A-Z]+\d+" s="\d+"><f>SUM\([A-Z]+\d+:[A-Z]+\d+\)<\/f><v>[\d.]+<\/v><\/c>/.test(rx), /fullCalcOnLoad="1"/.test(new TextDecoder().decode((await PC.Xlsx.unzip(await PC.Xlsx.build(rs).arrayBuffer()))["xl/workbook.xml"]))], [true, true]);
   // 사번별 보기: 승진으로 나눈 줄을 한 사람으로, 한 달 MM 합이 1 넘으면 표시
-  const sp = M.sampleProject(M.defaultSettings());
+  const sp = SAMPLE();
   M.ensureStaffIds(sp);
   M.splitRow(sp, "internal_labor", 0, "2026-04", { grade: sp.settings.internal_grades[1].grade });
   sp.external_labor.push(Object.assign(PC.clone(sp.external_labor[0]), { role: "QA", mm: { "2026-02": 0.5 } }));
@@ -222,25 +226,25 @@ eq("monthRange reversed → start month only", PC.monthRange("2026-05", "2026-02
   eq("by emp id: one outsourced person on two jobs; a month over 1 MM is flagged", [eex.length, eex[0].parts.map(x => x.role), eex[0].mm["2026-02"], eex[0].over], [1, ["백엔드 개발", "QA"], 1.5, ["2026-02"]]);
 
   // 제안 직무 · 등급 → 견적 인건비, 마스터 (전사 기준정보) 반영 · 비교
-  const ep = M.sampleProject(M.defaultSettings()), ec = PC.Calc.calculateProjectCost(ep, ep.settings).estimate;
+  const ep = SAMPLE(), ec = PC.Calc.calculateProjectCost(ep, ep.settings).estimate;
   eq("estimate: labor lines = MM x proposal rate (role x level), plus other items", [ec.labor.map(l => l.amount), ec.labor_total, ec.items_total, ec.supply_total], [[78000000, 60000000, 64000000], 202000000, 30000000, 232000000]);
   ep.estimate.labor[0].unit_price = 12000000; ep.estimate.labor.push({ role: "", level: "Lvl1", mm: 1 });
   const ec2 = PC.Calc.calculateProjectCost(ep, ep.settings).estimate;
   eq("estimate: typed unit price wins; a line without role is flagged", [ec2.labor[0].amount, ec2.labor[3].missing], [72000000, true]);
   const fp = PC.Calc.estimateFromPlan(PC.Calc.calculateProjectCost(ep, ep.settings));
   eq("estimate from plan: MM grouped by proposal role · level", fp.labor.map(l => [l.role, l.level, l.mm]), [["프로젝트관리", "Lvl1", 6], ["컨설팅", "Lvl2", 4.5], ["개발", "Lvl3", 4]]);
-  eq("master leaves out project-only settings (vendor rates, systems)", Object.keys(M.masterOf(ep.settings)).filter(k => ["vendor_rates", "systems", "dept_common_basis"].includes(k)), []);
-  const mst = M.masterOf(M.defaultSettings());
+  eq("master leaves out project-only settings (vendor rates, systems)", Object.keys(M.masterOf(ep.settings)).filter(k => ["vendor_rates", "systems", "areas", "dept_common_basis"].includes(k)), []);
+  const mst = M.masterOf(SETTINGS());
   eq("master has no amounts (grade rates, proposal rates, overhead base amounts, raise month)", [mst.internal_grades[0], mst.proposal_roles[0], "unit_amount" in mst.expense_accounts[5], "raise_month" in mst], [{ grade: "수석" }, { role: "프로젝트관리" }, false, false]);
   mst.areas = ["컨설팅", "개발"]; mst.internal_grades.push({ grade: "전문위원" }); mst.expense_accounts[0].desc = "출장 (전사)";
   const prj = ep.settings; prj.internal_grades.push({ grade: "인턴", rate: 3000000 });
   const ch = M.masterChanges(prj, mst), merged = M.mergeMaster(prj, mst);
-  eq("master changes listed (names added, account description)", [ch.includes("영역 추가: 컨설팅"), ch.includes("직급 추가: 전문위원"), ch.some(x => x.startsWith("경비 계정 출장비:")), ch.some(x => x.includes("8,500,000"))], [true, true, true, false]);
-  eq("merge master: names added, project amounts and extras kept", [merged.internal_grades.find(g => g.grade === "수석").rate, merged.internal_grades.some(g => g.grade === "인턴"), merged.internal_grades.some(g => g.grade === "전문위원"), merged.areas.includes("컨설팅") && merged.areas.includes("PMO"), merged.vendor_rates.length, merged.proposal_roles[2].rates.Lvl3], [8500000, true, true, true, 6, 8000000]);
+  eq("master changes listed (names added, account description; areas are project settings)", [!ch.some(x => x.includes("영역")), ch.includes("직급 추가: 전문위원"), ch.some(x => x.startsWith("경비 계정 출장비:")), ch.some(x => x.includes("8,500,000"))], [true, true, true, false]);
+  eq("merge master: names added, project amounts and extras kept", [merged.internal_grades.find(g => g.grade === "수석").rate, merged.internal_grades.some(g => g.grade === "인턴"), merged.internal_grades.some(g => g.grade === "전문위원"), !merged.areas.includes("컨설팅") && merged.areas.includes("PMO"), merged.vendor_rates.length, merged.proposal_roles[2].rates.Lvl3], [8500000, true, true, true, 6, 8000000]);
   eq("new project from a master starts with empty amounts and project-only lists", (() => { const np = M.newProject(mst); return [np.settings.internal_grades[0].rate, np.settings.vendor_rates.length, np.settings.systems.length]; })(), [undefined, 0, 0]);
 
   // OT비용(프로젝트 전체 · 내부 인건비) · 재료비(총 원가): 합계 · 원가 구성 · 부서 합계 = 통합
-  const op = M.sampleProject(M.defaultSettings()), oc0 = PC.Calc.calculateProjectCost(op, op.settings);
+  const op = SAMPLE(), oc0 = PC.Calc.calculateProjectCost(op, op.settings);
   op.ot_cost = 6000000; op.materials = [{ category: "HW", content: "서버", amount: 12000000 }];
   const oc = PC.Calc.calculateProjectCost(op, op.settings), ob = oc.summary.breakdown;
   eq("OT is internal labor, materials add to total cost; month and composition follow", [ob.internal_labor - oc0.summary.breakdown.internal_labor, ob.ot_cost, ob.material, oc.summary.total_cost - oc0.summary.total_cost, oc.summary.composition.map(g => g.key).join(), oc.summary.composition[0].items.map(x => x.name).join()],
@@ -250,7 +254,7 @@ eq("monthRange reversed → start month only", PC.monthRange("2026-05", "2026-02
   eq("departments: OT split by internal labor, materials as common — totals reconcile", [od.total.cost, od.total.internal_labor], [oc.summary.total_cost, ob.internal_labor]);
 
   // 견적: 합계 → 할인(%) → 절사(단위 아래 버림) → 견적 금액 (부가세 없음)
-  const xp = M.sampleProject(M.defaultSettings());
+  const xp = SAMPLE();
   xp.estimate.discount_rate = 3.5; xp.estimate.round_unit = 100000;
   const xe = PC.Calc.calculateProjectCost(xp, xp.settings).estimate;
   eq("estimate discount and truncation (232,000,000 → −8,120,000 → 223,880,000 → 223,800,000)", [xe.subtotal, xe.discount, xe.truncation, xe.supply_total, "vat" in xe], [232000000, 8120000, 80000, 223800000, false]);
@@ -268,7 +272,7 @@ eq("monthRange reversed → start month only", PC.monthRange("2026-05", "2026-02
   eq("formula: move references only (text and strings kept), shared formula offset", [Fm.mapRefs('SUM(O5:O6)+원가상세!O7&"A1"', t => ({ a: Object.assign({}, t.a, { r: t.a.r + 2 }), b: t.b && Object.assign({}, t.b, { r: t.b.r + 2 }) })), Fm.offset("SUM(H5:S5)+$A$1+B$2", 2, 1)],
     ['SUM(O7:O8)+원가상세!O9&"A1"', "SUM(I7:T7)+$A$1+C$2"]);
   // 사업검토서: 여러 명이면 합계 범위가 늘고, 아래 칸 · 다른 시트 참조가 밀리고, 반복 줄 안의 수식은 줄마다 — 검증 시트로 프로그램 값과 비교
-  const fbig = M.sampleProject(M.defaultSettings());
+  const fbig = SAMPLE();
   fbig.internal_labor = Array.from({ length: 5 }, (_, i) => Object.assign(PC.clone(tp.internal_labor[i % 2]), { name: `내부${i + 1}` }));
   fbig.external_labor = Array.from({ length: 3 }, (_, i) => Object.assign(PC.clone(tp.external_labor[0]), { name: `외주${i + 1}` }));
   fbig.ot_cost = 3000000; fbig.materials = [{ category: "HW", content: "서버", amount: 5000000 }, { category: "SW", content: "DB", amount: 1000000 }];
@@ -277,41 +281,41 @@ eq("monthRange reversed → start month only", PC.monthRange("2026-05", "2026-02
   const fOf = (xml, ref) => X.xmlUnesc((new RegExp(`<c r="${ref}"[^>]*><f>([^<]*)</f>`).exec(xml) || [])[1] || "");
   const s1 = sx("sheet1.xml"), s2 = sx("sheet2.xml"), s3 = sx("sheet3.xml");
   eq("template formulas: ranges grow with rows, cells below and other-sheet refs move, row formulas per copy",
-    [fOf(s2, "O11"), fOf(s2, "H11"), fOf(s2, "O17"), fOf(s2, "O18"), fOf(s1, "D13"), fOf(s1, "D14"), fOf(s1, "D17"), fOf(s3, "G7"), fOf(s3, "G12"), fOf(s3, "H13")],
-    ["SUM(O5:O10)", 'COUNTIF(M5:M9,">0")', "SUM(O14:O16)", "O11+O17", "원가상세!O11", "원가상세!O17", 'SUMIF(원가상세!D28:D31,"AI예비비",원가상세!O28:O31)', "SUM(H7:S7)", "SUM(H12:S12)", "SUM(H5:H12)"]);
+    [fOf(s2, "P11"), fOf(s2, "O11"), fOf(s2, "H11"), fOf(s2, "O9"), fOf(s2, "P17"), fOf(s2, "P18"), fOf(s1, "D13"), fOf(s1, "D14"), fOf(s1, "D17"), fOf(s3, "G7"), fOf(s3, "G12"), fOf(s3, "H13")],
+    ["SUM(P5:P10)", "SUM(O5:O9)", 'COUNTIF(M5:M9,">0")', "ROUND(M9*N9,0)", "SUM(P14:P16)", "P11+P17", "원가상세!P11", "원가상세!P17", 'SUMIF(원가상세!D28:D31,"AI예비비",원가상세!P28:P31)', "SUM(H7:S7)", "SUM(H12:S12)", "SUM(H5:H12)"]);
   eq("5Tier: project type merge runs to the last external row; external rows keep a bottom border", [/<mergeCell ref="B5:B12"\/>/.test(s3), ["C10", "C11", "C12", "D12", "F12", "G12"].map(c => new RegExp(`<c r="${c}" s="(\\d+)"`).exec(s3)[1]).every((v, i, l) => v === l[0] || i > 2)], [true, true]);
   eq("template check: every check row matches the program (cost, ratios, margin, gap, subtotals, 5Tier)", [bf.check.items.length, bf.check.failed.map(x => x.name), bf.check.problems.length], [40, [], 0]);
   eq("template: formula cells carry the computed value (for viewers that do not recalc)", /<c r="D19"[^>]*><f>[^<]*<\/f><v>([\d.]+)<\/v>/.exec(s1)[1], String(PC.Calc.calculateProjectCost(fbig, fbig.settings).summary.total_cost));
   // 양식 수식이 틀리면 검증에서 잡힘 (내부 소계가 OT 줄을 빠뜨림)
   const tfiles = await X.unzip(tf), tname = Object.keys(tfiles).find(k => k.endsWith("/sheet2.xml"));
-  tfiles[tname] = new TextEncoder().encode(new TextDecoder().decode(tfiles[tname]).replace("<f>SUM(O5:O6)</f>", "<f>SUM(O5:O5)</f>"));
+  tfiles[tname] = new TextEncoder().encode(new TextDecoder().decode(tfiles[tname]).replace("<f>SUM(P5:P6)</f>", "<f>SUM(P5:P5)</f>"));
   const wr = await T.fill(await X.zip(Object.keys(tfiles).map(n => ({ name: n, data: tfiles[n] }))).arrayBuffer(), T.values(fbig, PC.Calc.calculateProjectCost(fbig, fbig.settings), {}));
   eq("template check: a subtotal that misses the OT row is reported", wr.check.failed.map(x => x.name).slice(0, 2), ["사업개요 노무비", "사업개요 원가 합계"]);
   // 사용자 매뉴얼: 머리줄 링크 · 그림 파일이 모두 있는지
   const man = fs.readFileSync(path.join(__dirname, "..", "manual", "index.html"), "utf8"), imgs = [...man.matchAll(/<img src="([^"]+)"/g)].map(m => m[1]);
   eq("manual: linked from the header, every picture exists", [/href="manual\/index.html"/.test(fs.readFileSync(path.join(__dirname, "..", "index.html"), "utf8")), imgs.length > 20, imgs.filter(f => !fs.existsSync(path.join(__dirname, "..", "manual", f)))], [true, true, []]);
   // 샘플 = 이 PC 의 마스터 목록 + 예시 금액 (숫자로 끝나는 등급은 같은 금액, 그 밖은 위가 높음), 결재자는 가짜
-  const cm = M.masterOf(M.defaultSettings());
+  const cm = M.masterOf(SETTINGS());
   Object.assign(cm, { internal_grades: [{ grade: "부장" }, { grade: "차장" }, { grade: "과장" }], external_grades: ["S", "A", "B"], proposal_levels: ["1등급", "2등급", "3등급"], proposal_roles: [{ role: "PMO" }, { role: "설계" }],
     areas: ["기획"], departments: ["DX본부", "SI본부"], approvers: ["실명1", "실명2", "", "", ""] });
-  const sm = M.sampleProject(Object.assign(M.defaultSettings(), cm)), sc = PC.Calc.calculateProjectCost(sm, sm.settings), ss = sm.settings;
-  eq("sample from the company master: names from the master lists, example rates (top = highest, numbered = same), fake approvers, departments split",
+  const sm = M.sampleProject(Object.assign(SETTINGS(), cm)), sc = PC.Calc.calculateProjectCost(sm, sm.settings), ss = sm.settings;
+  eq("sample from the company master: names from the master lists, example rates (top = highest), fake approvers, departments split",
     [sm.internal_labor.map(r => r.grade).join(), ss.internal_grades.map(g => g.rate).join(), new Set(Object.values(ss.proposal_roles[0].rates)).size, sm.external_labor[0].grade,
       sm.estimate.labor.every(l => ss.proposal_roles.some(r => r.role === l.role && r.rates[l.level] > 0)), sc.estimate.labor_total > 0, sc.summary.breakdown.external_labor > 0,
       ss.approvers.includes("실명1"), sm.internal_labor.map(r => r.dept).join(), sm.dept_revenue["DX본부"], sm.internal_labor[0].area],
-    ["부장,과장", "9000000,8000000,7000000", 1, "A", true, true, true, false, "DX본부,SI본부", 140000000, "기획"]);
+    ["부장,과장,과장,과장", "9000000,8000000,7000000", 3, "A", true, true, true, false, "DX본부,DX본부,SI본부,SI본부", 700000000, "기획"]);
   // 사업검토서 _단가변경: 최초 · 변경 단가와 MM, 통합 MM(수식), 근무지는 G, 재료비 · 경비 금액은 투입원가와 같은 S 열
-  const cv = M.sampleProject(M.defaultSettings());
+  const cv = SAMPLE();
   cv.materials = [{ category: "HW", content: "서버", amount: 5000000 }];
   const cvf = await T.fill(fs.readFileSync(path.join(__dirname, "..", "data", "templates", "Offline사업검토서_단가변경.xlsx")), T.values(cv, PC.Calc.calculateProjectCost(cv, cv.settings), {}));
   const cvb = await X.read(Buffer.from(await cvf.blob.arrayBuffer())), cd = cvb.sheet("원가상세").rows;
-  eq("단가변경 template: initial / changed rate and month, MM per rate, site in G, amounts in S, all checks pass",
-    [cellAt(cd, 5, 8), cellAt(cd, 5, 13), cellAt(cd, 5, 14), cellAt(cd, 5, 15), cellAt(cd, 5, 16), cellAt(cd, 5, 17), cellAt(cd, 5, 18), cellAt(cd, 5, 7), cellAt(cd, 5, 19), cellAt(cd, 13, 19), cellAt(cd, 16, 19), cvf.check.failed.length, cvf.check.items.length],
-    ["김철수", 2, 4, 6, 8500000, 9000000, "26.03/26.05", "본사", 52600000, 111800000, "금액", 0, 40]);
+  eq("단가변경 template: name, MM at first / change 1 / change 2 rate, total MM, three rates with months, site in G, corrected cost in X, all checks pass",
+    [cellAt(cd, 5, 8), cellAt(cd, 5, 13), cellAt(cd, 5, 14), cellAt(cd, 5, 15), cellAt(cd, 5, 16), cellAt(cd, 5, 17), cellAt(cd, 5, 18), cellAt(cd, 5, 19), cellAt(cd, 5, 20), cellAt(cd, 5, 21), cellAt(cd, 5, 7), cellAt(cd, 5, 24), cvf.check.failed.length, cvf.check.items.length],
+    ["김철수", 2, 2, 2, 6, 8500000, 8800000, "26.03", 9000000, "26.05", "본사", 52600000, 0, 40]);
   eq("rate change: none when the rate stays (first rate, all MM at it)", (() => { const r = PC.Calc.rateChange({ calc: { a: { mm: 1, rate: 5 }, b: { mm: 2, rate: 5 } } }, ["a", "b"]); return [r.first, r.changed, r.mmFirst, r.mmChanged]; })(), [5, null, 3, 0]);
-  // 통합용 시트: 원가 월별 합 = 총 원가, 인력 월별 MM 합 = 내부 + 외주 MM, 기준정보 · 부서 손익, 다시 읽어도 State_JSON 그대로
+  // 통합용 시트: 원가 월별 합 = 총 원가, 인력 월별 MM 합 = 내부 + 외주 MM, 기준정보 · 부서 손익, 다시 읽어도 State_Master 그대로
   {
-    const ip = M.sampleProject(M.defaultSettings());
+    const ip = SAMPLE();
     ip.ot_cost = 1200000; ip.materials = [{ category: "HW", content: "서버", amount: 5000000 }];
     ip.settings.departments = ["DX본부", "SI본부"];
     const ic = PC.Calc.calculateProjectCost(ip, ip.settings);
@@ -323,12 +327,12 @@ eq("monthRange reversed → start month only", PC.monthRange("2026-05", "2026-02
     const allMm = PC.pyRound(ic.details.internal_labor.concat(ic.details.external_labor).reduce((a, r) => a + PC.num(r.total_mm), 0), 2);
     const sumHead = wb.sheet("11_Summary").rows[0], sumRow = wb.sheet("11_Summary").rows[1];
     const ref = body("12_Ref_Master"), pnl = body("15_Dept_PnL");
-    eq("integration sheets: meta, cost by month = total cost, staff MM = all MM, every row has the project ID, master snapshot, dept P&L = total, State_JSON intact",
+    eq("integration sheets: meta, cost by month = total cost, staff MM = all MM, every row has the project ID, master snapshot, dept P&L = total, State_Master intact",
       [meta.format, meta.schema_version, meta.project_id, costSum, mmSum, sumRow[sumHead.indexOf("총원가")],
         ["11_Summary", "12_Ref_Master", "13_Staff_Monthly", "14_Cost_Monthly", "15_Dept_PnL"].every(n => body(n).every(r => r[0] === ip.project_id)),
         ref.filter(r => r[2] === "외주업체단가").length, ref.filter(r => r[2] === "내부직급").map(r => r[3]).join(), ref.some(r => r[2] === "경비계정" && r[3] === "출장비"),
-        PC.pyRound(pnl.reduce((a, r) => a + PC.num(r[8]), 0), 2), X.readJson(wb.sheet("State_JSON")).project_id, wb.sheets[wb.sheets.length - 1].name === "State_JSON"],
-      ["PMHubCost.Project", "1.3", ip.project_id, ic.summary.total_cost, allMm, ic.summary.total_cost, true,
+        PC.pyRound(pnl.reduce((a, r) => a + PC.num(r[8]), 0), 2), PC.Workbook.readStateJson(wb).project_id, wb.sheets[wb.sheets.length - 1].name === "State_Master"],
+      ["PMHubCost.Project", "1.5", ip.project_id, ic.summary.total_cost, allMm, ic.summary.total_cost, true,
         ip.settings.vendor_rates.length, ip.settings.internal_grades.map(g => g.grade).join(), true, ic.summary.total_cost, ip.project_id, true]);
   }
   // 인력ID: 없으면 채우고, 겹치면(복제) 새 번호, 있던 번호는 그대로 — 통합 시트의 인력 · 인건비 줄에 같은 ID
@@ -336,7 +340,7 @@ eq("monthRange reversed → start month only", PC.monthRange("2026-05", "2026-02
     const sp = { internal_labor: [{ staff_id: "I-004" }, {}, { staff_id: "I-004" }, { staff_id: "X" }], external_labor: [{}, {}] };
     eq("staff IDs: kept, filled, duplicates renumbered, per kind", [M.ensureStaffIds(sp), sp.internal_labor.map(r => r.staff_id), sp.external_labor.map(r => r.staff_id), M.ensureStaffIds(sp)],
       [true, ["I-004", "I-005", "I-006", "I-007"], ["E-001", "E-002"], false]);
-    const ip = M.sampleProject(M.defaultSettings());
+    const ip = SAMPLE();
     ip.internal_labor.push(JSON.parse(JSON.stringify(ip.internal_labor[1])));   // 같은 사람 두 줄 (복제)
     const np = M.normalize(JSON.parse(JSON.stringify(ip)));
     const ic = PC.Calc.calculateProjectCost(np, np.settings);
@@ -365,7 +369,7 @@ eq("monthRange reversed → start month only", PC.monthRange("2026-05", "2026-02
     p.external_labor[2].emp_id = "1234";
     eq("emp ID shared by different names is flagged", M.empNameConflicts(p), [["1234", ["김철수", "박"]]]);
     // 이 달부터 나누기
-    const sp = M.sampleProject(M.defaultSettings()); M.ensureStaffIds(sp);
+    const sp = SAMPLE(); M.ensureStaffIds(sp);
     const before = sp.internal_labor[0];
     const cp = M.splitRow(sp, "internal_labor", 0, "2026-04", { grade: "책임", base_rate: 7200000 });
     eq("split from a month: MM moved to a new row with a new staff ID, same emp ID, new grade; totals split",
@@ -375,15 +379,15 @@ eq("monthRange reversed → start month only", PC.monthRange("2026-05", "2026-02
     const wb = await X.read(Buffer.from(await X.build(PC.Workbook.projectSheets(sp, ic, [])).arrayBuffer()));
     const h13 = wb.sheet("13_Staff_Monthly").rows[0], h03 = wb.sheet("03_Internal_Labor").rows[0], h04 = wb.sheet("04_External_Labor").rows[0];
     const r13 = wb.sheet("13_Staff_Monthly").rows.slice(1).filter(r => r[1] === cp.staff_id);
-    eq("sheets: 13 has 사번/ID as the 3rd of 19 columns (text), 03 · 04 add it after 합계금액, meta explains temp IDs",
+    eq("sheets: 13 has 사번/ID as the 3rd of 21 columns (text), 03 · 04 add it after 합계금액, meta explains temp IDs",
       [h13.length, h13[2], typeof r13[0][2], r13[0][2] === cp.emp_id, h03.slice(-2).join(), h04.slice(-2).join(), wb.sheet("00_Export_Meta").rows.some(r => r[0] === "emp_id_rule")],
-      [19, "사번/ID", "string", true, "합계금액,사번", "합계금액,사번/ID", true]);
+      [21, "사번/ID", "string", true, "합계금액,사번", "합계금액,사번/ID", true]);
   }
   // 기준정보 이름: 마스터 반영은 프로젝트 것 그대로(없으면 마스터 것), 다르면 알림 · 프로젝트 쪽이 오래됐는지
   {
-    const a = M.defaultSettings(), b = M.masterOf(M.defaultSettings());
+    const a = SETTINGS(), b = M.masterOf(SETTINGS());
     a.master_version = { name: "2024 전사 기준정보", date: "2024-01-02" }; b.master_version = { name: "2026 전사 기준정보", date: "2026-01-02" };
-    const blank = M.defaultSettings();
+    const blank = SETTINGS();
     eq("master version: merge keeps the project's, fills when blank; gap shown and older detected",
       [M.mergeMaster(a, b).master_version.name, M.mergeMaster(blank, b).master_version.name, M.masterGap(a, b), M.masterGap(b, a).older, M.masterGap(a, a), M.masterGap(blank, b)],
       ["2024 전사 기준정보", "2026 전사 기준정보", { project: "2024 전사 기준정보 (2024-01-02)", master: "2026 전사 기준정보 (2026-01-02)", older: true }, false, null, null]);
