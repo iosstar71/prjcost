@@ -223,6 +223,8 @@
     const genAccs = accsOf("general"), cusAccs = accsOf("custom");
     st.systems = ["PMO", "원가관리", "공정관리", "포털·UI"];
     st.approvers = SAMPLE_APPROVERS.slice();
+    // 샘플은 부서 둘 — 부서 칸(내부 · 외주 인력 · 경비) · 부서별 매출 · [부서별] 탭을 바로 볼 수 있게
+    if ((st.departments || []).filter(x => String(x || "").trim()).length < 2) st.departments = ["사업1팀", "사업2팀"];
     const depts = (st.departments || []).filter(x => String(x || "").trim());
     const dept = i => (depts.length > 1 ? depts[i % depts.length] : "");
 

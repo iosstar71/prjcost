@@ -88,7 +88,16 @@ const FIX = JSON.parse(fs.readFileSync(path.join(load.TESTS, "fixtures/sample_v1
     await page.waitForFunction(() => !document.getElementById("saveState").classList.contains("dirty"));
 
     // 새 프로젝트 → 데모 → 저장 → 목록 · 지우기
+    const srcGrades = await page.evaluate(() => PC.App.S.proj.settings.internal_grades.map(g => g.grade).join());
     await page.click('[data-act="newProject"]');
+    // 저장한 프로젝트가 있으면 설정을 복사할지 물음 — 방금 저장한 파일을 고름
+    await page.waitForSelector(".overlay select", { timeout: 3000 });
+    const srcOpts = await page.$$eval(".overlay select option", o => o.map(x => x.value));
+    await page.selectOption(".overlay select", srcOpts.find(v => /PRJ-V4-OLD/.test(v)) || srcOpts[1]);
+    await page.click('.overlay button[data-id="ok"]');
+    await page.waitForFunction(() => !document.querySelector(".overlay") && PC.App.S.file === null, null, { timeout: 3000 }).catch(() => {});
+    const newGrades = await page.evaluate(() => PC.App.S.proj.settings.internal_grades.map(g => g.grade).join());
+    check("New project can start from another project's settings", srcOpts.length >= 2 && newGrades === srcGrades && !!newGrades, JSON.stringify({ srcOpts, srcGrades, newGrades }));
     // 데모 채우기는 기준정보 > 기본값 · 데모
     await page.click('[data-act="showTab"][data-args*="settings"]');
     await page.evaluate(id => PC.App.A.showSettings(id), "forms");
@@ -274,7 +283,7 @@ const FIX = JSON.parse(fs.readFileSync(path.join(load.TESTS, "fixtures/sample_v1
     check("Split contract: the next contract shows the start share (1 − end share), editing it updates the earlier one; balance column at the right end",
       startShare === "0.7" && endShare === 0.4 && /잔액 \(미배정\)/.test(lastTh), JSON.stringify({ startShare, endShare, lastTh }));
     // 달력: 월 ◀ ▶ 를 눌러도 닫히지 않고 해가 바뀜
-    await page.click('input[data-bind="phases.0.start_ym"]');
+    await page.locator('input[data-bind="phases.0.start_ym"]').locator("xpath=..").locator("[data-dp-open]").first().click();
     await page.waitForSelector(".dp-nav", { timeout: 3000 }).catch(() => {});
     const y0 = await page.locator(".dp-title").textContent().catch(() => "");
     await page.click('[data-dp-nav="1"]').catch(() => {});
@@ -506,8 +515,8 @@ const FIX = JSON.parse(fs.readFileSync(path.join(load.TESTS, "fixtures/sample_v1
       const num = s => Number(String(s || "").replace(/[^0-9.-]/g, "")) || 0;
       const row = k => rows.find(r => r[0].replace(/^·/, "").startsWith(k)) || [];
       const parts = ["내부 인건비", "외주 인건비", "재료비", "경비", "기타경비"].map(row);
-      const sums = [1, 3, 4].map(i => parts.reduce((s, r) => s + num(r[i]), 0));
-      return { labels: parts.map(r => r[0]), sums, totals: [1, 3, 4].map(i => num(row("총 원가")[i])), phases: document.querySelectorAll("#panel table.phase-matrix thead th").length };
+      const sums = [1, 2, 3].map(i => parts.reduce((s, r) => s + num(r[i]), 0));
+      return { labels: parts.map(r => r[0]), sums, totals: [1, 2, 3].map(i => num(row("총 원가")[i])), phases: document.querySelectorAll("#panel table.phase-matrix thead th").length };
     });
     check("Split contracts in one matrix (whole budget · balance · each phase); cost rows internal · external · material · expense · other add up to the phase total",
       ph.labels.every(Boolean) && ph.sums.join() === ph.totals.join() && ph.totals[0] === ph.totals[1] + ph.totals[2], JSON.stringify(ph));
