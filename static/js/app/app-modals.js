@@ -515,5 +515,47 @@
     });
   }
 
-  PC.AppModals = { openMmPlanModal, openRateOverrideModal, openFxEditor, openReviewChoiceModal, applyFxAmountToRow, openSandboxIntroModal, openSandboxExitModal };
+  // 프로젝트 설정 가져오기: 묶음 · 방식을 고르면 바뀌는 것을 바로 보여 줌 → { groups, mode } 또는 null
+  function openSettingsImportModal(project, src, o = {}) {
+    const { esc, UI } = PC, SIO = PC.SettingsIO;
+    const has = new Set(src.groups || SIO.GROUPS.map(g => g.id));
+    const KIND = { add: ["ok", "추가"], change: ["warn", "변경"], remove: ["bad", "삭제"], keep: ["", "남김"] };
+    return new Promise(resolve => {
+      const ov = document.createElement("div");
+      ov.className = "overlay";
+      ov.innerHTML = `<div class="dialog wide" role="dialog" aria-modal="true" aria-labelledby="sioTitle">
+        <h3 id="sioTitle">${esc(o.title || "프로젝트 설정 가져오기")}</h3>
+        <p class="muted fs-sm">가져올 곳: <b>${esc(src.label || "")}</b> — 이미 넣은 인력은 자기 단가를 지키고, 단가가 바뀌면 [단가 불러오기] 알림이 나옵니다. 적용한 뒤 Ctrl+Z 로 되돌릴 수 있습니다.</p>
+        ${(src.warnings || []).length ? `<div class="sio-warn"><b>읽으며 고친 칸 ${src.warnings.length}개</b><ul>${src.warnings.slice(0, 8).map(w => `<li>${esc(w)}</li>`).join("")}${src.warnings.length > 8 ? `<li>… 외 ${src.warnings.length - 8}개</li>` : ""}</ul></div>` : ""}
+        <div class="sio-grid">
+          <fieldset class="sio-box"><legend>가져올 묶음</legend>${SIO.GROUPS.map(g => `<label class="sio-opt${has.has(g.id) ? "" : " muted"}"><input type="checkbox" class="sio-g" value="${g.id}"${has.has(g.id) ? " checked" : " disabled"}><span><b>${esc(g.label)}</b><small>${esc(has.has(g.id) ? g.desc : "가져올 곳에 없음")}</small></span></label>`).join("")}</fieldset>
+          <fieldset class="sio-box"><legend>방식</legend>${SIO.MODES.map(m => `<label class="sio-opt"><input type="radio" name="sioMode" value="${m.v}"${m.v === (o.mode || "add") ? " checked" : ""}><span><b>${esc(m.t)}</b><small>${esc(m.d)}</small></span></label>`).join("")}</fieldset>
+        </div>
+        <div class="sio-prev" id="sioPrev"></div>
+        <div class="actions"><span class="muted fs-sm" id="sioSum"></span><button type="button" class="btn" id="sioCancel">취소</button><button type="button" class="btn primary" id="sioOk">적용</button></div>
+      </div>`;
+      document.body.appendChild(ov);
+      const releaseTrap = UI.trapFocus ? UI.trapFocus(ov) : () => {};
+      const pick = () => ({ groups: [...ov.querySelectorAll(".sio-g:checked")].map(c => c.value), mode: (ov.querySelector('input[name="sioMode"]:checked') || {}).value || "add" });
+      const sync = () => {
+        const r = SIO.importSettings(project, src.settings, pick()), ch = r.changes;
+        const cnt = k => ch.filter(c => c.kind === k).length;
+        ov.querySelector("#sioPrev").innerHTML = ch.length ? SIO.GROUPS.filter(g => ch.some(c => c.group === g.id)).map(g => `<div class="sio-pg"><b>${esc(g.label)}</b><ul>${ch.filter(c => c.group === g.id).map(c => `<li><span class="tag ${KIND[c.kind][0]}">${KIND[c.kind][1]}</span> ${esc(c.text)}</li>`).join("")}</ul></div>`).join("")
+          : `<p class="muted">바뀌는 것이 없습니다.</p>`;
+        ov.querySelector("#sioSum").textContent = `추가 ${cnt("add")} · 변경 ${cnt("change")} · 삭제 ${cnt("remove")}${cnt("keep") ? ` · 사용 중이라 남김 ${cnt("keep")}` : ""}`;
+        ov.querySelector("#sioOk").disabled = !ch.some(c => c.kind !== "keep");
+      };
+      ov.querySelectorAll("input").forEach(i => i.addEventListener("change", sync));
+      sync();
+      const finish = val => { document.removeEventListener("keydown", onKey, true); releaseTrap(); ov.remove(); resolve(val); };
+      const onKey = e => { if (e.key === "Escape") { e.stopPropagation(); finish(null); } };
+      document.addEventListener("keydown", onKey, true);
+      ov.addEventListener("click", e => { if (e.target === ov) finish(null); });
+      ov.querySelector("#sioCancel").onclick = () => finish(null);
+      ov.querySelector("#sioOk").onclick = () => finish(pick());
+      ov.querySelector("#sioOk").focus();
+    });
+  }
+
+  PC.AppModals = { openMmPlanModal, openSettingsImportModal, openRateOverrideModal, openFxEditor, openReviewChoiceModal, applyFxAmountToRow, openSandboxIntroModal, openSandboxExitModal };
 })(typeof window !== "undefined" ? window : globalThis);

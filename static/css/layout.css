@@ -1579,3 +1579,16 @@ button.tag-link { border: 0; cursor: pointer; text-decoration: underline; text-u
 button.tag-link:hover { color: var(--primary); }
 .phase-exp .phase-rev-inp { width: 100%; min-width: var(--w-cost); text-align: right; }
 .phase-exp td.num, .phase-exp th { min-width: var(--w-cost); }
+.sio-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 10px 0; }
+.sio-box { border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 6px 10px 8px; margin: 0; min-width: 0; }
+.sio-box legend { font-size: var(--fs-xs); font-weight: 700; color: var(--muted); padding: 0 4px; }
+.sio-opt { display: flex; gap: 8px; align-items: flex-start; padding: 4px 0; cursor: pointer; }
+.sio-opt span { display: flex; flex-direction: column; }
+.sio-opt small { color: var(--muted); font-size: var(--fs-xs); }
+.sio-prev { max-height: 260px; overflow: auto; border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 6px 10px; font-size: var(--fs-sm); }
+.sio-prev ul { margin: 2px 0 8px; padding-left: 4px; list-style: none; }
+.sio-prev li { padding: 1px 0; }
+.sio-warn { background: var(--warn-bg); color: var(--warn); border-radius: var(--radius-sm); padding: 6px 10px; font-size: var(--fs-sm); }
+.sio-warn ul { margin: 4px 0 0; padding-left: 18px; }
+.sio-src { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+@media (max-width: 640px) { .sio-grid { grid-template-columns: 1fr; } }

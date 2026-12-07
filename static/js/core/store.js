@@ -11,6 +11,7 @@
   const PC = root.PC;
   const { Xlsx: X, Workbook: W, Model: M, stamp, safeId } = PC;
   const BACKUP_KEEP = 20;
+  const SETTINGS_RE = /_설정\.xlsx$/i;   // 프로젝트 설정 파일 (프로젝트 목록에서 뺌)
   const DB = "prjcost", KV = "kv", HANDLE_KEY = "dataDir";
 
   // ---- 고른 폴더 기억 (IndexedDB) ----
@@ -103,7 +104,7 @@
     async listProjects() {
       const dir = await this._sub("projects"), out = [];
       for await (const [name, h] of dir.entries()) {
-        if (h.kind !== "file" || !/\.xlsx$/i.test(name) || name.startsWith("~$")) continue;   // ~$… = Excel 이 열어 둔 잠금 파일
+        if (h.kind !== "file" || !/\.xlsx$/i.test(name) || name.startsWith("~$") || SETTINGS_RE.test(name)) continue;   // ~$… = Excel 이 열어 둔 잠금 파일, …_설정.xlsx = 설정 파일
         const f = await h.getFile();
         out.push({ file: name, id: name.replace(/\.xlsx$/i, ""), mtime: f.lastModified });
       }
@@ -121,6 +122,31 @@
       return { project: M.normalize(PC.clone(json), master), raw: json, mtime: f.lastModified };
     },
     fileFor(project) { return `${safeId(project.project_id)}.xlsx`; },
+    // ---- 프로젝트 설정 파일 (projects/<ID>_설정.xlsx — 프로젝트 파일 옆) ----
+    settingsFileFor(project) { return `${safeId(project.project_id)}_설정.xlsx`; },
+    async listSettingsFiles() {
+      const dir = await this._sub("projects"), out = [];
+      for await (const [name, h] of dir.entries()) if (h.kind === "file" && SETTINGS_RE.test(name) && !name.startsWith("~$")) out.push(name);
+      return out.sort((a, b) => a.localeCompare(b, "ko"));
+    },
+    async saveSettingsFile(name, blob) {
+      const dir = await this._sub("projects"), cur = await this._file(dir, name);
+      if (cur) await this._write(await this._sub("backups"), `${name.replace(/\.xlsx$/i, "")}_${stamp()}.xlsx`, cur);
+      await this._write(dir, name, blob);
+    },
+    // 가져올 설정: 프로젝트 파일이면 그 프로젝트의 설정, 설정 파일이면 그 시트 → { settings, groups, warnings, label }
+    async readSettingsSource(file) {
+      const f = await this._file(await this._sub("projects"), file);
+      if (!f) throw new Error(`파일을 찾을 수 없습니다: ${file}`);
+      return Store.settingsFromFile(f);
+    },
+    async settingsFromFile(fileObj) {
+      const wb = await X.read(fileObj);
+      if (PC.SettingsIO.isSettingsBook(wb)) return Object.assign(PC.SettingsIO.fromWorkbook(wb), { label: fileObj.name });
+      const json = PC.Workbook.readStateJson(wb);
+      if (!json || !json.settings) throw new Error(`${fileObj.name} 은(는) 프로젝트 파일 · 설정 파일이 아닙니다.`);
+      return { settings: json.settings, groups: PC.SettingsIO.GROUPS.map(g => g.id), warnings: [], label: `${json.project_id || fileObj.name} ${json.project_name || ""}`.trim() };
+    },
     async exists(file) { return !!(await this._file(await this._sub("projects"), file)); },
     // 저장: ① 다른 곳에서 먼저 바뀌었으면 멈춤 ② 지금 파일을 backups 로 복사 ③ 새로 씀. 이전 저장 이력은 이어 붙임
     async saveProject(project, calc, file, expectedMtime) {
