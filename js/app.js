@@ -6,7 +6,10 @@
   "use strict";
   const PC = root.PC;
   const { Calc, Model: M, Store, UI, Views, Xlsx: X, Workbook: W, clone, won, esc, num, safeId } = PC;
-  const APP_NAME = "PM Hub Cost", VERSION = "v1.0.13";
+  const CFG = PC.CONFIG || {};
+  const APP_NAME = CFG.APP_NAME || "IOSTAR-PM Cost", VERSION = CFG.VERSION || "v1.3.1";
+  const FAV_COLOR = CFG.FAV_COLOR || "";
+  const FAV_MONO = CFG.FAV_MONO || "";
   PC.VERSION = VERSION;   // 엑셀 00_Export_Meta 에 적음
 
   const S = {
@@ -22,21 +25,73 @@
     noted: new Set(),
     settingsTab: "rates",          // 기준정보 안의 작은 탭
     stats: { by: "area", scope: "all", phase: 0 },
+    olap: { r1: "kind", r2: "area", c1: "q", c2: "month", metric: "mm", scope: "all", mode: "flat", heat: false, collapsed: {} },
+    olapSaved: (() => {
+      try {
+        const raw = localStorage.getItem("prjcost.olapSaved");
+        if (raw) return JSON.parse(raw);
+      } catch (e) {}
+      return [
+        { name: "영역별 월별 (MM)", r1: "area", r2: "none", c1: "month", c2: "none", metric: "mm" },
+        { name: "구분×영역 / 분기×월", r1: "kind", r2: "area", c1: "q", c2: "month", metric: "mm" }
+      ];
+    })(),
     deptPhase: 0,                   // 부서별 탭의 기간 (0 = 전체, n = n 회차)
-    cmp: { a: null, b: 0 }          // 버전 비교: 기준 버전 번호 · 비교 대상 (0 = 지금 화면)   // 투입 현황 보기 조건 (phase: 분할계약 회차, 0 = 전체 기간)               // 이번에 이미 알린 '예전 비율 방식' 파일           // 되돌리기 · 다시 하기 (자료 JSON, 최근 UNDO_KEEP 개)
+    cmp: { a: null, b: 0 },         // 버전 비교: 기준 버전 번호 · 비교 대상 (0 = 지금 화면)
+    compOpen: { info: {}, phase: {}, ver: {}, sim: {} },
+    phaseHidden: {},
+    kpiCollapsed: (() => { try { return localStorage.getItem("prjcost.kpiCollapsed") === "1"; } catch (e) { return false; } })(),
+    colGroups: { internal_labor: { orgRole: true, propMeta: false, rateCols: false, monthlyAmt: false }, external_labor: { orgRole: true, propMeta: false, rateCols: false, monthlyAmt: false } },
+    selRow: { internal_labor: 0, external_labor: 0 },
+    syncDismissed: { internal_labor: false, external_labor: false },
+    masterChanged: false,
+    sandbox: null,
+    sbDiffOnly: false,
+    simCmp: { a: "now", b: "draft", tab: "cmp", edit: "goal", goal: "margin", goalTargets: {}, seekBanner: null, detailFilter: "changed", expanded: {}, vendor: "", area: "__ALL__", detailInt: false, detailExt: false, showScList: false, showVgCards: false, hideLeft: false },
+    sim: { mm_mode: "tail", revenue_delta_pct: 0, revenue_delta_won: 0, use_estimate_discounts: false, est_stage: "", est_discount1: "", est_discount2: "", internal_mm_pct: 0, internal_rate_pct: 0, external_mm_pct: 0, external_rate_pct: 0, expense_pct: 0, expense_delta_won: 0, target_hurdle_rate: "", min_internal_ratio: "", vendor_grade_deltas: {}, staff_overrides: {}, expense_overrides: {}, virtual_internal: [], virtual_external: [], virtual_expenses: [], studio: { vendor_replaces: {}, virtual_vendor_edits: {}, swaps: {}, ai_cuts: {}, ai_license_won: 0, est_mm_overrides: {} } }
   };
   const UNDO_KEEP = 100;
   const $ = id => document.getElementById(id);
-  const isDirty = () => JSON.stringify(S.proj) !== S.saved;
-  const markSaved = () => { S.saved = JSON.stringify(S.proj); };
-  // 자료를 바꾸기 직전에 부름 (같은 상태를 두 번 쌓지 않음)
-  function pushUndo() {
-    const cur = JSON.stringify(S.proj);
-    if (S.past[S.past.length - 1] !== cur) { S.past.push(cur); if (S.past.length > UNDO_KEEP) S.past.shift(); }
-    S.future = [];
+  S.rev = 0; S.savedRev = 0; S.calcRev = -1;
+  const curCalc = () => (S.calc && S.calcRev === S.rev ? S.calc : (S.calc = Calc.calculateProjectCost(S.proj, S.master), S.calcRev = S.rev, S.calc));
+  const isDirty = () => S.rev !== S.savedRev;
+  const markSaved = () => { S.savedRev = S.rev; S.saved = ""; };
+  const emptySim = () => ({ mm_mode: "tail", revenue_delta_pct: 0, revenue_delta_won: 0, use_estimate_discounts: false, est_stage: "", est_discount1: "", est_discount2: "", internal_mm_pct: 0, internal_rate_pct: 0, external_mm_pct: 0, external_rate_pct: 0, expense_pct: 0, expense_delta_won: 0, target_hurdle_rate: "", min_internal_ratio: "", vendor_grade_deltas: {}, staff_overrides: {}, expense_overrides: {}, virtual_internal: [], virtual_external: [], virtual_expenses: [], studio: { vendor_replaces: {}, virtual_vendor_edits: {}, swaps: {}, ai_cuts: {}, ai_license_won: 0, est_mm_overrides: {} } });
+  // 자료를 바꾸기 직전에 부름 — 일반 편집은 versions·scenarios 제외(경량), 버전/시나리오 변경 시(includeMeta=true) 함께 보존
+  const undoSnap = (p, includeMeta) => JSON.stringify(includeMeta ? { _meta: true, proj: p } : { _meta: false, proj: Object.assign({}, p, { versions: undefined, scenarios: undefined }) });
+  function restoreUndoSnap(snap) {
+    const entry = JSON.parse(snap);
+    if (entry && entry._meta) { S.proj = entry.proj; return; }
+    const prevVers = S.proj.versions || [], prevScens = S.proj.scenarios || [];
+    S.proj = Object.assign(entry.proj || entry, { versions: prevVers, scenarios: prevScens });
   }
-  function undo() { if (!S.past.length) return; S.future.push(JSON.stringify(S.proj)); S.proj = JSON.parse(S.past.pop()); render(); }
-  function redo() { if (!S.future.length) return; S.past.push(JSON.stringify(S.proj)); S.proj = JSON.parse(S.future.pop()); render(); }
+  function pushUndo(includeMeta) {
+    const cur = undoSnap(S.proj, !!includeMeta);
+    if (!S.past.length || S.past[S.past.length - 1].s !== cur) {
+      S.past.push({ s: cur, r: S.rev });
+      if (S.past.length > UNDO_KEEP) S.past.shift();
+    }
+    S.future = [];
+    S.rev++;
+  }
+  function undo() {
+    if (!S.past.length) return;
+    const prev = S.past.pop();
+    const isMeta = prev.s.startsWith('{"_meta":true');
+    S.future.push({ s: undoSnap(S.proj, isMeta), r: S.rev });
+    restoreUndoSnap(prev.s);
+    S.rev = prev.r;
+    render();
+  }
+  function redo() {
+    if (!S.future.length) return;
+    const next = S.future.pop();
+    const isMeta = next.s.startsWith('{"_meta":true');
+    S.past.push({ s: undoSnap(S.proj, isMeta), r: S.rev });
+    restoreUndoSnap(next.s);
+    S.rev = next.r;
+    render();
+  }
 
   // ---------------- 그리기 ----------------
   const renderTimes = [];
@@ -48,38 +103,109 @@
     const storm = renderTimes.length > 40;
     if (storm && !render.warned) { render.warned = true; console.error("[App] render storm — focus restore paused"); UI.toast("화면이 너무 자주 다시 그려져 커서 되돌리기를 잠시 멈췄습니다. 칸을 다시 눌러 주세요.", "error"); setTimeout(() => { render.warned = false; }, 3000); }
     M.ensureStaffIds(S.proj);   // 새 줄 · 복제 · 붙여넣기 줄에 인력ID, 빈 사번/ID 에 임시 ID
+    if (M.ensureRateSnapshots) M.ensureRateSnapshots(S.proj);
     S.calc = Calc.calculateProjectCost(S.proj, S.master);
-    const focus = storm ? null : focusBind ? { bind: focusBind } : captureFocus();
+    S.calcRev = S.rev;
+    const focus = storm ? null : focusBind ? { attr: "bind", val: focusBind } : captureFocus();
     renderKpis();
     renderTabs();
     const tab = shownTabs().find(t => t.id === S.tab) || Views.TABS[0];
-    $("panel").innerHTML = tab.view(S.proj, S.calc, { file: S.file, sub: S.settingsTab, stats: S.stats, cmp: S.cmp, deptPhase: S.deptPhase, master: S.master, empView: S.empView });
+    $("panel").innerHTML = tab.view(S.proj, S.calc, { file: S.file, sub: S.settingsTab, stats: S.stats, olap: S.olap, olapSaved: S.olapSaved, cmp: S.cmp, deptPhase: S.deptPhase, master: S.master, empView: S.empView, compactCols: S.compactCols, colGroups: S.colGroups, compOpen: S.compOpen, phaseHidden: S.phaseHidden, selRow: S.selRow, syncDismissed: S.syncDismissed, sim: S.sim, simCmp: S.simCmp, sandbox: S.sandbox, sbDiffOnly: S.sbDiffOnly });
+    $("panel").querySelectorAll("input.mm-unit-inp, input.mm-ov-inp, input.sim-money-inp").forEach(el => { if (el.value.length > 15) el.style.minWidth = `${el.value.length + 2}ch`; });
+    syncSandboxUI();
+    renderProjVerBadge();
     PC.Grid.freeze($("panel"));
+    if (PC.DatePicker) PC.DatePicker.close();
     renderSaveState();
     renderUndo();
     restoreFocus(focus);
   }
   function renderUndo() { $("btnUndo").disabled = !S.past.length; $("btnRedo").disabled = !S.future.length; }
+  function renderProjVerBadge() {
+    const el = $("projVerBadge");
+    if (!el || !S.proj) return;
+    const vs = S.proj.versions || [];
+    if (!vs.length) {
+      el.textContent = "초안 · 버전 미저장";
+      el.className = "proj-ver-badge draft";
+      return;
+    }
+    const latest = vs.reduce((a, b) => ((b.no || 0) >= (a.no || 0) ? b : a), vs[0]);
+    const vKey = `${S.proj.project_id}|${latest.no}|${latest.saved_at || ""}`;
+    if (renderProjVerBadge._k !== vKey) { renderProjVerBadge._k = vKey; renderProjVerBadge._s = JSON.stringify(latest.data || {}); }
+    const same = JSON.stringify(M.snapshot(S.proj)) === renderProjVerBadge._s;
+    el.textContent = same ? `V${latest.no} · ${latest.name}` : `V${latest.no} 기반 · 수정 중`;
+    el.className = same ? "proj-ver-badge" : "proj-ver-badge dirty";
+  }
+
   function renderKpis() {
-    const s = S.calc.summary, b = s.breakdown, est = S.calc.estimate;
-    $("kRev").textContent = `${won(s.revenue)}원`;
-    $("kRevSub").textContent = est.supply_total > 0 ? `견적 공급가 ${won(est.supply_total)}원${est.applied_to_revenue ? " · 매출 적용" : ""}` : "견적 미등록";
-    $("kCost").textContent = `${won(s.total_cost)}원`;
+    const p = S.proj, s = S.calc.summary, b = s.breakdown, est = S.calc.estimate;
+    const months = S.calc.months || [];
+    const intMm = (S.calc.details.internal_labor || []).reduce((t, r) => t + num(r.total_mm), 0);
+    const extMm = (S.calc.details.external_labor || []).reduce((t, r) => t + num(r.total_mm), 0);
+    const totMm = PC.pyRound(intMm + extMm, 2);
+    const pName = String(p.project_name || p.project_id || "이름 없는 프로젝트").trim();
+    const pPeriod = (p.start_date && p.end_date) ? `${p.start_date} ~ ${p.end_date} (${months.length}개월)` : `${months.length}개월`;
+    const mmTitle = `내부 ${PC.pyRound(intMm, 2).toFixed(2)} MM · 외주 ${PC.pyRound(extMm, 2).toFixed(2)} MM`;
+    if ($("kProjName")) {
+      $("kProjName").textContent = pName;
+      $("kProjName").title = pName;
+      $("kProjPeriod").textContent = pPeriod;
+      $("kProjPeriod").title = pPeriod;
+      $("kProjMm").textContent = `총 ${totMm.toFixed(2)} MM`;
+      $("kProjMm").title = mmTitle;
+    }
+    if ($("ksProjName")) {
+      $("ksProjName").textContent = pName;
+      $("ksProjName").title = pName;
+      $("ksProjMeta").textContent = `${pPeriod} · ${totMm.toFixed(2)} MM`;
+      $("ksProjMeta").title = `${pPeriod} · ${mmTitle}`;
+    }
+    const fxSum = Calc.fxSummary(S.proj, S.calc);
+    const baseCur = fxSum.base_currency || "KRW";
+    const amt = v => baseCur === "KRW" ? won(v) : PC.fxAmt(v, baseCur);
+    $("kRev").textContent = amt(s.revenue);
+    $("kRevSub").textContent = est.supply_total > 0 ? `견적 공급가 ${amt(est.supply_total)}${est.applied_to_revenue ? " · 매출 적용" : ""}` : "견적 미등록";
+    $("kCost").textContent = amt(s.total_cost);
     const labor = b.internal_labor + b.external_labor, exp = b.general_expense + b.internal_overhead + b.external_overhead + b.custom_cost;
     const nonLabor = exp + (b.material || 0);
-    const m = v => (v / 1e6).toFixed(1);
-    $("kCostSub").textContent = `내부 ${m(b.internal_labor)} · 외주 ${m(b.external_labor)}${b.material ? ` · 재료 ${m(b.material)}` : ""} · 경비 ${m(exp)} (백만 원)`;
+    if (fxSum.multi_currency) {
+      const curParts = Object.entries(fxSum.by_currency).map(([cur, v]) => PC.fxAmt(v, cur));
+      $("kCostSub").textContent = `통화별 ${curParts.join(" + ")} · 설정 환율 환산`;
+    } else {
+      $("kCostSub").textContent = `내부 ${amt(b.internal_labor)} · 외주 ${amt(b.external_labor)}${b.material ? ` · 재료 ${amt(b.material)}` : ""} · 경비 ${amt(exp)}`;
+    }
     const mix = $("kMix");
     mix.innerHTML = `<i class="m1"></i><i class="m2"></i><i class="m3"></i>`;
     const tot = s.total_cost || 1;
     [b.internal_labor, b.external_labor, nonLabor].forEach((v, i) => { mix.children[i].style.width = `${Math.max(0, (v / tot) * 100)}%`; });
-    mix.title = `인건비 ${won(labor)}원 · 재료비 · 경비 ${won(nonLabor)}원`;
-    $("kMargin").textContent = `${s.margin_rate.toFixed(1)}%`;
-    $("kProfit").textContent = `이익 ${won(s.profit)}원`;
-    $("kMarginCard").className = `kpi ${s.revenue > 0 ? (s.hurdle_met ? "ok" : "bad") : ""}`;
-    $("kHurdle").textContent = `${s.hurdle_gap >= 0 ? "+" : ""}${s.hurdle_gap.toFixed(1)}%p`;
-    $("kHurdleSub").textContent = `목표 ${s.hurdle_rate}% · ${s.hurdle_met ? "달성" : "미달"}`;
-    $("kHurdleCard").className = `kpi ${s.revenue > 0 ? (s.hurdle_met ? "ok" : "bad") : ""}`;
+    mix.title = `인건비 ${amt(labor)} · 재료비·경비 ${amt(nonLabor)}`;
+    const marginTxt = s.revenue > 0 ? `${s.margin_rate.toFixed(1)}%` : "-";
+    const hurdleTxt = s.revenue > 0 ? `${s.hurdle_gap >= 0 ? "+" : ""}${s.hurdle_gap.toFixed(1)}%p` : "-";
+    const hurdleState = s.revenue > 0 ? (s.hurdle_met ? "달성" : "미달") : "매출 미입력";
+    const statusCls = s.revenue > 0 ? (s.hurdle_met ? "ok" : "bad") : "";
+    $("kMargin").textContent = marginTxt;
+    $("kProfit").textContent = `이익 ${amt(s.profit)}${fxSum.multi_currency ? " (기준환율 적용)" : ""}`;
+    $("kMarginCard").className = `kpi ${statusCls}`;
+    $("kHurdle").textContent = hurdleTxt;
+    $("kHurdleSub").textContent = `목표 ${s.hurdle_rate.toFixed(1)}% · ${hurdleState}`;
+    $("kHurdleCard").className = `kpi ${statusCls}`;
+    // 1줄 접힘 요약 스트립 동기화
+    if ($("ksRev")) {
+      $("ksRev").textContent = amt(s.revenue);
+      $("ksCost").textContent = amt(s.total_cost);
+      $("ksProfit").textContent = amt(s.profit);
+      $("ksMargin").textContent = marginTxt;
+      $("ksMarginWrap").className = `ks-item ${statusCls}`;
+      $("ksHurdle").textContent = s.revenue > 0 ? `${hurdleTxt} (${hurdleState})` : "-";
+      $("ksHurdleWrap").className = `ks-item ${statusCls}`;
+    }
+    const wrap = $("kpisWrap"), tbtn = $("btnToggleKpi");
+    if (wrap && tbtn) {
+      wrap.classList.toggle("collapsed", !!S.kpiCollapsed);
+      tbtn.textContent = S.kpiCollapsed ? "요약 펼치기 ▾" : "요약 접기 ▴";
+      tbtn.setAttribute("aria-expanded", String(!S.kpiCollapsed));
+    }
   }
   const shownTabs = () => Views.TABS.filter(t => !t.show || t.show(S.proj));   // 부서별 탭은 부서가 2개 이상일 때만
   function renderTabs() {
@@ -94,6 +220,67 @@
     el.className = `save-state${dirty ? " dirty" : ""}`;
     document.title = `${dirty ? "● " : ""}${S.proj.project_name || S.proj.project_id} — ${APP_NAME}`;
   }
+  const SANDBOX_LS_KEY = "prjcost.sandbox.v1";
+  const SANDBOX_SKIP_KEY = "prjcost.sandbox.skipIntro";
+  function guardSandbox() {
+    if (S.sandbox && S.sandbox.active) {
+      UI.toast("시뮬레이션 모드 진행 중에는 사용할 수 없습니다. 먼저 [종료]를 눌러 시뮬레이션을 마무리하세요.", "warn");
+      return false;
+    }
+    return true;
+  }
+  function syncSandboxUI() {
+    const isSb = !!(S.sandbox && S.sandbox.active);
+    document.body.classList.toggle("sandbox-mode", isSb);
+    const sbEl = $("sandboxStatus");
+    if (sbEl) sbEl.hidden = !isSb;
+    ["folderChip", "projectSelect", "btnNew", "btnExport", "btnSaveVersion"].forEach(id => {
+      const el = $(id);
+      if (el) el.disabled = isSb;
+    });
+    const up = $("uploadInput"), upWrap = $("btnOpenWrap");
+    if (up) up.disabled = isSb;
+    if (upWrap) upWrap.classList.toggle("disabled", isSb);
+    const saveBtn = $("btnSave");
+    if (saveBtn) {
+      const lbl = saveBtn.querySelector(".lbl");
+      if (lbl) lbl.textContent = isSb ? "시뮬 임시저장" : "저장";
+      saveBtn.title = isSb ? "시뮬레이션 임시저장 (Ctrl+S — 원본 파일은 변경되지 않음)" : "Ctrl+S";
+    }
+  }
+  async function checkSandboxRecovery() {
+    if (S.sandbox && S.sandbox.active) return;
+    let raw = null;
+    try { raw = localStorage.getItem(SANDBOX_LS_KEY); } catch (e) {}
+    if (!raw) return;
+    let rec = null;
+    try { rec = JSON.parse(raw); } catch (e) { try { localStorage.removeItem(SANDBOX_LS_KEY); } catch (_) {} return; }
+    if (!rec || !rec.draftSnap || !rec.baseSnap) return;
+    if (rec.projId && S.proj && rec.projId !== S.proj.project_id) return;
+    const ch = await UI.choose(
+      "임시 저장된 시뮬레이션 복구",
+      `이전 직접 시뮬레이션(샌드박스) 임시저장본(${rec.savedAt || ""})이 남아 있습니다.\n어떻게 처리할까요?`,
+      [
+        { id: "discard", label: "임시저장 삭제 (원본 유지)" },
+        { id: "resume", label: "시뮬레이션 이어서 진행", cls: "primary" }
+      ]
+    );
+    if (ch === "resume") {
+      S.sandbox = {
+        active: true, projId: S.proj.project_id, file: S.file,
+        baseSnap: rec.baseSnap, startedAt: rec.savedAt || PC.nowText(),
+        savedPast: S.past, savedFuture: S.future, savedRev: S.rev, savedSavedRev: S.savedRev
+      };
+      S.proj = M.normalize(PC.clone(rec.draftSnap), S.master);
+      S.past = []; S.future = []; S.rev = 0; S.savedRev = 0;
+      S.sim = emptySim();
+      render();
+      UI.toast("임시저장된 직접 시뮬레이션을 복구했습니다.", "ok");
+    } else {
+      try { localStorage.removeItem(SANDBOX_LS_KEY); } catch (e) {}
+    }
+  }
+
   function renderFolder() {
     const chip = $("folderChip");
     chip.classList.toggle("off", !Store.dir);
@@ -110,17 +297,47 @@
     sel.disabled = !Store.dir;
   }
   // 지금 테마의 반대로 바꾸는 버튼: 밝을 때 [Dark], 어두울 때 [Light]
-  const renderTheme = () => { const dark = document.documentElement.dataset.theme === "dark"; $("btnTheme").innerHTML = `${PC.icon(dark ? "sun" : "moon")}<span class="lbl">${dark ? "Light" : "Dark"}</span>`; };
+  const THEMES = [
+    { id: "light", label: "Light", icon: "sun" },
+    { id: "dark", label: "Dark", icon: "moon" }
+  ];
+  const renderTheme = () => {
+    const cur = document.documentElement.dataset.theme || "light";
+    const curMeta = THEMES.find(t => t.id === cur) || THEMES[0];
+    const nextMeta = THEMES.find(t => t.id !== curMeta.id) || THEMES[1];
+    $("btnTheme").innerHTML = `${PC.icon(nextMeta.icon)}<span class="lbl">${nextMeta.label}</span>`;
+    $("btnTheme").title = `테마 전환 (현재: ${curMeta.label} → 클릭 시 ${nextMeta.label})`;
+    const fav = $("appFavicon");
+    if (fav) fav.href = cur === "light" ? FAV_MONO : FAV_COLOR;
+  };
+  const renderWide = () => {
+    const on = document.documentElement.dataset.wide === "1";
+    const b = $("btnWide");
+    if (!b) return;
+    b.classList.toggle("is-active", on);
+    b.setAttribute("aria-pressed", on ? "true" : "false");
+    b.innerHTML = `${PC.icon("wide")}<span class="lbl">${on ? "기본 폭" : "넓게 보기"}</span>`;
+    b.title = on ? "기본 화면 폭(1560px)으로 돌아가기" : "화면 전체 폭으로 넓게 보기";
+  };
   function notice(html) { const n = $("noticeBox"); n.hidden = !html; n.innerHTML = html || ""; }
 
   // 다시 그려도 입력 중이던 칸을 잃지 않게
   function captureFocus() {
     const a = document.activeElement;
-    return a && a.dataset && a.dataset.bind ? { bind: a.dataset.bind, start: a.selectionStart, end: a.selectionEnd } : null;
+    if (!a || !a.dataset) return null;
+    for (const attr of ["bind", "extFinal", "mmOv", "simBind", "simStaff", "simExp", "simStudio"]) {
+      if (a.dataset[attr]) {
+        let start = null, end = null;
+        try { start = a.selectionStart; end = a.selectionEnd; } catch (e) { /* number · month · select */ }
+        return { attr, val: a.dataset[attr], start, end };
+      }
+    }
+    return null;
   }
   function restoreFocus(f) {
     if (!f) return;
-    const el = [...document.querySelectorAll("[data-bind]")].find(e => e.dataset.bind === f.bind);
+    const selMap = { bind: "[data-bind]", extFinal: "[data-ext-final]", mmOv: "[data-mm-ov]", simBind: "[data-sim-bind]", simStaff: "[data-sim-staff]", simExp: "[data-sim-exp]", simStudio: "[data-sim-studio]" };
+    const el = [...document.querySelectorAll(selMap[f.attr] || "[data-bind]")].find(e => e.dataset[f.attr] === f.val);
     if (!el) return;
     el.focus();
     try { if (f.start !== null && f.start !== undefined) el.setSelectionRange(f.start, f.end); } catch (e) { /* number · month 칸은 커서 위치가 없음 */ }
@@ -149,16 +366,36 @@
   }
   // 값을 넣은 뒤 함께 바꿀 것 (원본과 같은 동작)
   function afterBind(path, value) {
+    if (path === "target_hurdle_rate" || path === "min_internal_ratio") { if (S.sim) S.sim[path] = ""; }
     const p = S.proj;
     let m;
     // 부서 이름은 자료 경로(dept_revenue.<부서>)에 쓰여서 '.' 대신 '·'
     if (/^settings\.proposal_levels\.\d+$/.test(path) && /\./.test(value)) { const v2 = String(value).replace(/\./g, "·"); setPath(p, path, v2); renameRefs(path, value, v2); }   // 등급 이름도 자료 경로(rates.<등급>)에 쓰임
     if (/^settings\.departments\.\d+$/.test(path) && /\./.test(value)) { const v2 = String(value).replace(/\./g, "·"); setPath(p, path, v2); renameRefs(path, value, v2); }
+    if (/^settings\.work_sites\.\d+$/.test(path) && /\./.test(value)) { const v2 = String(value).replace(/\./g, "·"); setPath(p, path, v2); renameRefs(path, value, v2); }
     // 부서가 2개가 되는 순간: 부서가 비어 있는 인력은 첫 부서로 (그전까지 모두 한 부서였으므로). 경비의 빈 부서는 '공통' 그대로
     if (/^settings\.departments\.\d+$/.test(path) && M.multiDept(p)) p.internal_labor.concat(p.external_labor).forEach(r => { if (!r.dept) r.dept = p.settings.departments[0]; });
-    if ((m = /^internal_labor\.(\d+)\.grade$/.exec(path))) {   // 등급을 바꾸면 기준단가도 그 등급 단가로
-      const g = (p.settings.internal_grades || []).find(x => x.grade === value);
-      if (g) p.internal_labor[+m[1]].base_rate = num(g.rate);
+    if ((m = /^internal_labor\.(\d+)\.grade$/.exec(path))) {   // 등급을 바꾸면 기준단가 스냅샷도 그 등급 단가로
+      const row = p.internal_labor[+m[1]];
+      if (row) {
+        const g = (p.settings.internal_grades || []).find(x => x.grade === value);
+        if (g) row.base_rate = num(g.rate);
+        if (M.masterSnapshotOf) row.rate_snapshot = M.masterSnapshotOf(p.settings, false, row);
+      }
+    } else if ((m = /^external_labor\.(\d+)\.(vendor|grade)$/.exec(path))) {
+      const row = p.external_labor[+m[1]];
+      if (row && !row.rate_overridden && M.masterSnapshotOf) row.rate_snapshot = M.masterSnapshotOf(p.settings, true, row);
+    } else if ((m = /^external_labor\.(\d+)\.manual_final_cost$/.exec(path)) && !PC.isBlank(value)) {
+      const idx = +m[1], row = p.external_labor[idx];
+      const det = S.calc && S.calc.details && S.calc.details.external_labor && S.calc.details.external_labor[idx];
+      if (row && det) {
+        const isFx = !!(p.fx_enabled && row.currency && row.currency !== (p.base_currency || "KRW"));
+        const autoBase = isFx && det.base_orig_total_cost !== undefined ? num(det.base_orig_total_cost) : Math.round(num(det.base_total_cost));
+        if (Math.abs(num(value) - autoBase) < (isFx ? 0.005 : 0.5)) row.manual_final_cost = "";
+      }
+    } else if (/^settings\.(internal_grades|vendor_rates|internal_rate_change|external_rate_change|rate_change)/.test(path)) {
+      S.masterChanged = true;
+      S.syncDismissed = { internal_labor: false, external_labor: false };
     } else if ((m = /^(internal_labor|external_labor)\.(\d+)\.emp_id$/.exec(path)) && String(value).trim() && !M.isTempEmp(p, value)) {
       // 사번을 넣으면: 같은 이름(외주는 + 업체)인데 사번이 임시인 줄에도 넣을지 묻기 (승진 · 역할로 나뉜 줄)
       //  이름이 정해지지 않은 줄(비어 있음 · 신규인력 · TBD)은 같은 사람으로 보지 않음 (Model.ensureStaffIds 와 같은 규칙)
@@ -170,9 +407,19 @@
       }, 0);
     } else if ((m = /^(internal_labor|external_labor)\.(\d+)\.mm\./.exec(path))) {   // 달별 MM 을 고치면 총 MM 은 그 합
       syncTotal(p[m[1]][+m[2]]);
-    } else if ((m = /^(general_expenses|custom_costs)\.(\d+)\.dist_mode$/.exec(path)) && value === "manual") {   // 월별 직접 입력으로: 지금 달별 금액에서 시작
-      const r = p[m[1]][+m[2]], prev = S.calc && S.calc.details[m[1]][+m[2]];
-      if (prev && !Object.values(r.monthly || {}).some(v => num(v))) r.monthly = Object.assign({}, prev.calc_monthly);
+
+    } else if (path === "start_date" || path === "end_date") {
+      const mSet = new Set(PC.monthRange(p.start_date, p.end_date));
+      let outCnt = 0;
+      ["general_expenses", "custom_costs", "materials"].forEach(k => (p[k] || []).forEach(r => {
+        if (r && r.dist_mode === "manual" && r.monthly) {
+          if (Object.entries(r.monthly).some(([ym, v]) => !mSet.has(ym) && num(v) > 0)) outCnt++;
+        }
+      }));
+      Object.values(p.mm_overhead_overrides || {}).forEach(mMap => {
+        if (mMap && Object.entries(mMap).some(([ym, v]) => !mSet.has(ym) && !PC.isBlank(v) && num(v) > 0)) outCnt++;
+      });
+      if (outCnt > 0) UI.toast(`기간 밖 월에 입력된 수기 경비·인비례 항목 ${outCnt}건은 합계에서 제외됩니다.`, "info");
     } else if (path === "date_mode") {   // 월 ↔ 일자: 값 모양만 바꿈
       const toDate = (v, end) => (String(v || "").length === 7 ? `${v}-${end ? "28" : "01"}` : v);
       p.start_date = value === "date" ? toDate(p.start_date, false) : String(p.start_date || "").slice(0, 7);
@@ -185,7 +432,13 @@
     if (!oldV || oldV === newV) return;
     const people = p.internal_labor.concat(p.external_labor);
     if (/^settings\.systems\.\d+$/.test(path)) return people.forEach(r => { if (r.system === oldV) r.system = newV; });
-    if (/^settings\.work_sites\.\d+$/.test(path)) return people.forEach(r => { if (r.site === oldV) r.site = newV; });
+    if (/^settings\.work_sites\.\d+$/.test(path)) {
+      people.forEach(r => { if (r.site === oldV) r.site = newV; });
+      (p.estimate.labor || []).forEach(l => { if (l.site === oldV) l.site = newV; });
+      const sf = p.settings.site_rate_factors;
+      if (sf && oldV in sf) { sf[newV] = sf[oldV]; delete sf[oldV]; }
+      return;
+    }
     if (/^settings\.proposal_levels\.\d+$/.test(path)) {
       (p.settings.proposal_roles || []).forEach(r => { if (r.rates && oldV in r.rates) { r.rates[newV] = r.rates[oldV]; delete r.rates[oldV]; } });
       people.forEach(r => { if (r.prop_level === oldV) r.prop_level = newV; });
@@ -197,7 +450,34 @@
     }
     if (/^settings\.internal_grades\.\d+\.grade$/.test(path)) return p.internal_labor.forEach(r => { if (r.grade === oldV) r.grade = newV; });
     if (/^settings\.external_grades\.\d+$/.test(path)) { p.external_labor.forEach(r => { if (r.grade === oldV) r.grade = newV; }); p.internal_labor.forEach(r => { if (r.tech_grade === oldV) r.tech_grade = newV; }); return (p.settings.vendor_rates || []).forEach(v => { if (v.grade === oldV) v.grade = newV; }); }
-    if (/^settings\.expense_accounts\.\d+\.account$/.test(path)) return p.general_expenses.concat(p.custom_costs).forEach(e => { if (e.name === oldV) e.name = newV; });
+    if (/^settings\.expense_accounts\.\d+\.account$/.test(path)) {
+      p.general_expenses.concat(p.custom_costs).forEach(e => { if (e.name === oldV) e.name = newV; });
+      const ovs = p.mm_overhead_overrides;
+      if (ovs && oldV && newV && oldV !== newV) {
+        ["mm_internal", "mm_external"].forEach(cat => {
+          const ok = `${cat}:${oldV}`, nk = `${cat}:${newV}`;
+          if (ok in ovs) { ovs[nk] = Object.assign({}, ovs[ok], ovs[nk] || {}); delete ovs[ok]; }
+        });
+      }
+      return;
+    }
+    const mmCatM = /^settings\.expense_accounts\.(\d+)\.category$/.exec(path);
+    if (mmCatM) {
+      const ovs = p.mm_overhead_overrides;
+      const accObj = (p.settings.expense_accounts || [])[Number(mmCatM[1])];
+      const accName = accObj ? String(accObj.account || "") : "";
+      if (ovs && accName && oldV && oldV !== newV && (oldV === "mm_internal" || oldV === "mm_external")) {
+        const ok = `${oldV}:${accName}`;
+        if (ok in ovs) {
+          if (newV === "mm_internal" || newV === "mm_external") {
+            const nk = `${newV}:${accName}`;
+            ovs[nk] = Object.assign({}, ovs[ok], ovs[nk] || {});
+          }
+          delete ovs[ok];
+        }
+      }
+      return;
+    }
     const m = /^settings\.(areas|departments)\.\d+$/.exec(path);
     if (!m) return;
     const f = m[1] === "areas" ? "area" : "dept";
@@ -219,14 +499,75 @@
   function onInput(e) {
     const el = e.target.closest("[data-bind]");
     if (!el) return;
+    const path = el.dataset.bind;
     const v = valueOf(el);
-    const cur = el.dataset.bind.split(".").reduce((o, k) => (o === undefined || o === null ? undefined : o[k]), S.proj);
+    const cur = path.split(".").reduce((o, k) => (o === undefined || o === null ? undefined : o[k]), S.proj);
+
+    // 1) 일반·기타경비·재료비 분배 방식 변경: 수기(manual) 전환은 직전 자동분배 값 승계, 그 외 변경은 기존 배분 금액 초기화 경고
+    let dm = /^(general_expenses|custom_costs|materials)\.(\d+)\.dist_mode$/.exec(path);
+    if (dm) {
+      const listKey = dm[1], idx = +dm[2];
+      const r = (S.proj[listKey] || [])[idx];
+      const prevMode = (r && r.dist_mode) || "equal_total";
+      if (!r || prevMode === v) return;
+      const prev = S.calc && S.calc.details && S.calc.details[listKey] && S.calc.details[listKey][idx];
+      if (v === "manual") {
+        pushUndo();
+        const srcMap = prev ? (prev.orig_monthly || prev.calc_monthly || {}) : {};
+        r.monthly = Object.assign({}, srcMap);
+        r.dist_mode = "manual";
+        clearTimeout(onInput.t);
+        onInput.t = setTimeout(render, 0);
+        return;
+      }
+      const hasVal = num(r.total_input) > 0 || num(r.unit_input) > 0 || num(r.rate_input) > 0 || num(r.amount) > 0
+        || Object.values(r.monthly || {}).some(x => num(x) > 0)
+        || (prev && num(prev.total_cost) > 0);
+      const applyReset = () => {
+        pushUndo();
+        r.monthly = {}; r.total_input = 0; r.unit_input = 0; r.rate_input = 0;
+        if (listKey === "materials") r.amount = 0;
+        if (v === "pct_revenue" || v === "pct_cost") { delete r.currency; delete r.fx_rate; }
+        r.dist_mode = v;
+        render();
+      };
+      if (!hasVal) { applyReset(); return; }
+      UI.confirm("분배 방식 변경", "분배 방식을 변경하면 기존에 입력·배분된 금액이 모두 초기화됩니다.\n계속하시겠습니까?", "초기화 후 변경").then(ok => {
+        if (ok) applyReset();
+        else { el.value = prevMode; render(); }
+      });
+      return;
+    }
+
+    // 2) 일반·기타경비·재료비 자동 분배 상태에서 월별 칸 직접 수정 → 직전 자동분배 값 승계하며 즉시 수기(manual) 전환
+    let mmEdit = /^(general_expenses|custom_costs|materials)\.(\d+)\.monthly\.(.+)$/.exec(path);
+    if (mmEdit) {
+      const listKey = mmEdit[1], idx = +mmEdit[2], ym = mmEdit[3];
+      const r = (S.proj[listKey] || [])[idx];
+      const prevMode = (r && r.dist_mode) || "equal_total";
+      if (r && prevMode !== "manual") {
+        const prev = S.calc && S.calc.details && S.calc.details[listKey] && S.calc.details[listKey][idx];
+        const srcMap = prev ? (prev.orig_monthly || prev.calc_monthly || {}) : {};
+        if (num(srcMap[ym]) === num(v)) return;
+        pushUndo();
+        r.monthly = Object.assign({}, srcMap);
+        r.monthly[ym] = v;
+        r.dist_mode = "manual";
+        if (prevMode === "pct_revenue" || prevMode === "pct_cost") {
+          UI.toast("비율 자동 연동이 해제되어 월별 직접 입력으로 전환되었습니다. (Ctrl+Z 되돌리기)", "info");
+        }
+        clearTimeout(onInput.t);
+        onInput.t = setTimeout(render, 0);
+        return;
+      }
+    }
+
     if (cur === v || (cur === undefined && (v === "" || v === 0 || v === false))) return;   // 값이 그대로 (다시 그리며 사라진 칸의 늦은 change 등)
     pushUndo();
-    setPath(S.proj, el.dataset.bind, v);
-    renameRefs(el.dataset.bind, cur, v);
-    if (el.dataset.bind === "project_id") M.renameTempEmp(S.proj, cur);   // 임시 사번/ID 의 앞부분도 새 ID 로
-    afterBind(el.dataset.bind, v);
+    setPath(S.proj, path, v);
+    renameRefs(path, cur, v);
+    if (path === "project_id") M.renameTempEmp(S.proj, cur);   // 임시 사번/ID 의 앞부분도 새 ID 로
+    afterBind(path, v);
     // Tab · 클릭으로 다음 칸에 갈 때: 포커스가 옮겨진 뒤에 다시 그려야 그 칸을 잃지 않음
     clearTimeout(onInput.t);
     onInput.t = setTimeout(render, 0);
@@ -236,23 +577,43 @@
   const ROW = {
     internal_labor: p => {
       const g0 = (p.settings.internal_grades || [])[0] || { grade: "선임", rate: 6000000 };
-      return { name: "신규인력", role: "개발", area: "", system: "", prop_role: "", prop_level: "", site: "", tech_grade: "", dept: firstDept(p), grade: g0.grade, base_rate: num(g0.rate), overhead_eligible: true, target_mm: 0,
-        mm: {} };
+      const r = { name: "신규인력", role: "개발", area: "", system: "", prop_role: "", prop_level: "", site: "", tech_grade: "", dept: firstDept(p), grade: g0.grade, base_rate: num(g0.rate), overhead_eligible: true, target_mm: 0, mm: {} };
+      if (M.masterSnapshotOf) r.rate_snapshot = M.masterSnapshotOf(p.settings, false, r);
+      return r;
     },
     external_labor: p => {
       const v0 = (p.settings.vendor_rates || [])[0] || { vendor: "파트너A", grade: "고급" };
-      return { name: "외주인력", role: "개발", area: "", system: "", prop_role: "", prop_level: "", site: "", dept: firstDept(p), vendor: v0.vendor, grade: v0.grade, custom_rate: "", target_mm: 0, mm: {} };
+      const r = { name: "외주인력", role: "개발", area: "", system: "", prop_role: "", prop_level: "", site: "", dept: firstDept(p), vendor: v0.vendor, grade: v0.grade, custom_rate: "", manual_final_cost: "", rate_overridden: false, override_memo: "", target_mm: 0, mm: {} };
+      if (M.masterSnapshotOf) r.rate_snapshot = M.masterSnapshotOf(p.settings, true, r);
+      return r;
     },
     general_expenses: p => expenseRow(p, "general", "일반경비"),
     custom_costs: p => expenseRow(p, "custom", "기타비용"),
-    phases: p => ({ title: `${p.phases.length + 1}차 계약`, start_ym: String(p.start_date || "").slice(0, 7), end_ym: String(p.end_date || "").slice(0, 7), revenue: 0, override_cost: "" }),
-    "estimate.items": () => ({ item_name: "신규 품목", spec: "", qty: 1, unit_price: 0, memo: "" }),
-    "estimate.labor": () => ({ role: "", level: "", mm: 0, unit_price: "", memo: "" }),
+    phases: p => {
+      const existing = p.phases || [];
+      const n = existing.length + 1;
+      const pStart = String(p.start_date || "").slice(0, 7), pEnd = String(p.end_date || "").slice(0, 7);
+      const allMs = pStart && pEnd ? PC.monthRange(pStart, pEnd) : [];
+      const used = new Set();
+      existing.forEach(ph => {
+        if (ph.start_ym && ph.end_ym) PC.monthRange(ph.start_ym, ph.end_ym).forEach(m => used.add(m));
+      });
+      const firstFree = allMs.find(m => !used.has(m));
+      if (!firstFree) return { title: `${n}회차`, start_ym: "", end_ym: "", revenue: 0, override_cost: "" };
+      let endFree = firstFree;
+      for (let idx = allMs.indexOf(firstFree); idx < allMs.length; idx++) {
+        if (used.has(allMs[idx])) break;
+        endFree = allMs[idx];
+      }
+      return { title: `${n}회차`, start_ym: firstFree, end_ym: endFree, revenue: 0, override_cost: "" };
+    },
+    "estimate.items": () => ({ item_name: "신규 품목", spec: "", qty: 1, unit_price: 0, no_discount: false, memo: "" }),
+    "estimate.labor": () => ({ role: "", level: "", site: "", mm: 0, unit_price: "", memo: "" }),
     "settings.proposal_levels": () => "새 등급",
     "settings.proposal_roles": () => ({ role: "새 직무", rates: {} }),
     "settings.systems": () => "새 시스템",
     "settings.work_sites": () => "새 근무지",
-    materials: () => ({ category: "재료", content: "", amount: 0 }),
+    materials: () => ({ category: "재료", content: "", dist_mode: "equal_total", amount: 0, monthly: {} }),
     "settings.internal_grades": () => ({ grade: "신규등급", rate: 5000000 }),
     "settings.external_grades": () => "신규등급",
     "settings.vendor_rates": p => ({ vendor: "신규업체", grade: (p.settings.external_grades || [])[0] || "고급", rate: 7500000 }),
@@ -261,40 +622,255 @@
     "settings.departments": () => "새 부서"
   };
   const firstDept = p => (M.multiDept(p) ? p.settings.departments[0] : "");
+  function nextUniqueMmName(accs, cat, base = "신규 인비례") {
+    const used = new Set((accs || []).filter(a => a && a.category === cat).map(a => String(a.account || "").trim()));
+    if (!used.has(base)) return base;
+    let n = 2;
+    while (used.has(`${base} ${n}`)) n++;
+    return `${base} ${n}`;
+  }
   function expenseRow(p, cat, fallback) {
     const acc = (p.settings.expense_accounts || []).find(a => a.category === cat);
-    return { name: acc ? acc.account : fallback, dist_mode: "equal_total", total_input: 0, unit_input: 0, monthly: {}, memo: "" };
+    return { name: acc ? acc.account : fallback, dist_mode: "equal_total", total_input: 0, unit_input: 0, rate_input: 0, monthly: {}, memo: "" };
   }
   const listAt = path => path.split(".").reduce((o, k) => o[k], S.proj);
 
+  const modCtx = () => ({ S, pushUndo, render, listAt, isDirty });
+
   const A = {
-    showTab(id) { S.tab = id; render(); },
+    async showTab(id) {
+      S.tab = id;
+      render();
+      if (S.masterChanged && (id === "internal" || id === "external") && M.countRateSyncDiffs) {
+        const isExt = id === "external";
+        const list = isExt ? "external_labor" : "internal_labor";
+        const diff = M.countRateSyncDiffs(S.proj, isExt);
+        if (diff.diffCnt > 0) {
+          S.masterChanged = false;
+          const choice = await UI.choose(
+            "기준정보 단가 변경 감지",
+            `[기준정보]의 단가 또는 변경월이 수정되어 현재 탭 표준 인력 ${diff.diffCnt}명${diff.ovCnt ? ` (개별수정 ${diff.ovCnt}명 별도)` : ""}의 적용 단가와 다릅니다.\n\n최신 기준단가를 바로 반영할까요, 아니면 현재 단가를 유지하며 수동 조정할까요?`,
+            [
+              { id: "keep", label: "현재 단가 유지" },
+              { id: "sync", label: "최신 기준단가 반영 (표준 인력)", cls: "primary" }
+            ]
+          );
+          if (choice === "sync") {
+            pushUndo();
+            const n = M.syncRateSnapshots(S.proj, isExt, false);
+            S.syncDismissed[list] = false;
+            render();
+            UI.toast(`최신 기준단가를 ${n}명에게 반영했습니다 (Ctrl+Z로 되돌릴 수 있습니다).`, "ok");
+          }
+        }
+      }
+    },
     showSettings(id) { S.settingsTab = id; render(); },
-    setStats(key, v) { S.stats[key] = key === "phase" ? Number(v) || 0 : v; render(); },
+    setOlap(key, v) {
+      S.olap[key] = v;
+      if (key === "r1" || key === "r2") S.olap.collapsed = {};
+      render();
+    },
+    swapOlapAxes() {
+      const o = S.olap;
+      [o.r1, o.c1] = [o.c1, o.r1];
+      [o.r2, o.c2] = [o.c2, o.r2];
+      o.collapsed = {};
+      render();
+    },
+    toggleOlapHeat() { S.olap.heat = !S.olap.heat; render(); },
+    toggleOlapGroup(k) {
+      S.olap.collapsed = S.olap.collapsed || {};
+      if (S.olap.collapsed[k]) delete S.olap.collapsed[k];
+      else S.olap.collapsed[k] = true;
+      render();
+    },
+    fixOlapAxes(code) {
+      const o = S.olap;
+      if (code === "swap_row") [o.r1, o.r2] = [o.r2, o.r1];
+      else if (code === "swap_col") [o.c1, o.c2] = [o.c2, o.c1];
+      else if (code === "both_time") { o.r1 = "kind"; o.r2 = "area"; }
+      else {
+        if (o.r2 === o.r1) o.r2 = "none";
+        if (o.c1 === o.r1 || o.c1 === o.r2) o.c1 = "month";
+        if (o.c2 === o.c1 || o.c2 === o.r1 || o.c2 === o.r2) o.c2 = "none";
+      }
+      o.collapsed = {};
+      render();
+    },
+    applyOlapRec(key, id) {
+      if (!id) return;
+      const map = {
+        rec_area:   { r1: "area",     r2: "none",  c1: "month", c2: "none",  metric: "mm" },
+        rec_sys:    { r1: "system",   r2: "none",  c1: "month", c2: "none",  metric: "mm" },
+        rec_site:   { r1: "site",     r2: "none",  c1: "month", c2: "none",  metric: "mm" },
+        rec_grade:  { r1: "grade",    r2: "none",  c1: "month", c2: "none",  metric: "mm" },
+        rec_prop:   { r1: "proposal", r2: "none",  c1: "month", c2: "none",  metric: "mm" },
+        rec_role:   { r1: "role",     r2: "none",  c1: "month", c2: "none",  metric: "mm" },
+        rec_vendor: { r1: "vendor",   r2: "none",  c1: "month", c2: "none",  metric: "mm" },
+        rec_2d_qm:  { r1: "kind",     r2: "area",  c1: "q",     c2: "month", metric: "mm" },
+        rec_2d_pm:  { r1: "area",     r2: "grade", c1: "phase", c2: "month", metric: "cost" },
+        rec_2d_gr:  { r1: "grade",    r2: "kind",  c1: "role",  c2: "none",  metric: "mm" }
+      };
+      if (map[id]) { Object.assign(S.olap, map[id], { collapsed: {} }); render(); }
+    },
+    applyOlapPreset(kind, idx) {
+      const sp = (S.olapSaved || [])[idx];
+      if (!sp) return;
+      Object.assign(S.olap, { r1: sp.r1, r2: sp.r2, c1: sp.c1, c2: sp.c2, metric: sp.metric || "mm", collapsed: {} });
+      render();
+    },
+    async saveOlapPreset() {
+      const o = S.olap;
+      const dimLbl = Object.fromEntries(Calc.OLAP_DIMS.map(d => [d.id, d.label]));
+      const defName = `${dimLbl[o.r1] || o.r1}${o.r2 !== "none" ? "×" + (dimLbl[o.r2] || o.r2) : ""} / ${dimLbl[o.c1] || o.c1}${o.c2 !== "none" ? "×" + (dimLbl[o.c2] || o.c2) : ""}`;
+      const f = await UI.form("내 조합 저장", "현재 행·열·집계 조합을 1클릭 칩으로 저장합니다.", [{ key: "name", label: "조합 이름", value: defName }], "저장");
+      if (!f || !String(f.name || "").trim()) return;
+      S.olapSaved = (S.olapSaved || []).concat([{ name: String(f.name).trim(), r1: o.r1, r2: o.r2, c1: o.c1, c2: o.c2, metric: o.metric }]);
+      try { localStorage.setItem("prjcost.olapSaved", JSON.stringify(S.olapSaved)); } catch (e) {}
+      render();
+      UI.toast(`'${f.name}' 조합을 내 조합에 추가했습니다.`, "ok");
+    },
+    delOlapPreset(idx) {
+      S.olapSaved = (S.olapSaved || []).filter((_, i) => i !== idx);
+      try { localStorage.setItem("prjcost.olapSaved", JSON.stringify(S.olapSaved)); } catch (e) {}
+      render();
+    },
+    setSimGoal(id) {
+      if (S.sandbox && S.sandbox.active) return;
+      const GOAL_ORDER = { margin: ["vrep", "swap", "ai"], rev: ["rev"], ratio: ["swap"], ai: ["ai", "exp"], vendor: ["vrep", "swap"], free: [] };
+      S.simCmp.goal = id;
+      S.simCmp.seekBanner = null;
+      const ord = GOAL_ORDER[id] || [];
+      if (ord.length) S.simCmp.tab = ord[0];
+      render();
+    },
+    toggleSandboxDiffFilter() {
+      if (!S.sandbox || !S.sandbox.active) return;
+      S.sbDiffOnly = !S.sbDiffOnly;
+      render();
+    },
+    async startSandbox(initialDraft, sourceLabel) {
+      if (S.sandbox && S.sandbox.active) return A.endSandbox();
+      const fromScenario = !!(initialDraft && typeof initialDraft === "object");
+      if (!fromScenario) {
+        let skip = false;
+        try { skip = localStorage.getItem(SANDBOX_SKIP_KEY) === "1"; } catch (e) {}
+        if (!skip) {
+          const res = await PC.AppModals.openSandboxIntroModal();
+          if (!res || !res.ok) return;
+          if (res.skip) { try { localStorage.setItem(SANDBOX_SKIP_KEY, "1"); } catch (e) {} }
+        }
+      }
+      const baseSnap = M.snapshot(S.proj);
+      S.sim = emptySim();
+      S.sandbox = {
+        active: true, projId: S.proj.project_id, file: S.file,
+        baseSnap, sourceLabel: sourceLabel || "", startedAt: PC.nowText(),
+        savedPast: S.past, savedFuture: S.future, savedRev: S.rev, savedSavedRev: S.savedRev
+      };
+      if (fromScenario) S.proj = initialDraft;
+      S.sbDiffOnly = fromScenario;
+      S.past = []; S.future = []; S.rev = 0; S.savedRev = 0;
+      S.tab = "sim";
+      S.simCmp.tab = "cmp";
+      render();
+      UI.toast(
+        fromScenario
+          ? `[${sourceLabel || "시나리오"}] 결과를 직접 시뮬레이션에 불러왔습니다. 각 탭에서 변경 항목을 검토·수정한 뒤 상단 [종료]에서 정식 예산에 반영하세요.`
+          : "직접 시뮬레이션(샌드박스) 모드를 시작했습니다. 모든 화면에서 자유롭게 수정할 수 있습니다.",
+        "ok"
+      );
+    },
+    async endSandbox() {
+      if (!S.sandbox || !S.sandbox.active) return;
+      const sb = S.sandbox;
+      const baseProj = M.normalize(PC.clone(sb.baseSnap), S.master);
+      const baseCalc = Calc.calculateProjectCost(baseProj, S.master);
+      const draftCalc = Calc.calculateProjectCost(S.proj, S.master);
+      const scNames = [...new Set((baseProj.scenarios || []).map(x => x.name).concat(M.SCENARIO_NAMES))];
+      const res = await PC.AppModals.openSandboxExitModal({
+        baseSum: baseCalc.summary,
+        draftSum: draftCalc.summary,
+        nextName: sb.sourceLabel || M.nextScenarioName(baseProj),
+        defaultNames: scNames
+      });
+      if (!res) return;
+      const cleanSimMeta = obj => {
+        ["internal_labor", "external_labor", "general_expenses", "custom_costs", "materials"].forEach(k => {
+          (obj[k] || []).forEach(r => { if (r && typeof r === "object") { delete r._sim_virtual; delete r._sim_src; delete r._sim_vkey; delete r._sim_merged_mm; } });
+        });
+        return obj;
+      };
+      const draftSnap = cleanSimMeta(M.snapshot(S.proj));
+      try { localStorage.removeItem(SANDBOX_LS_KEY); } catch (e) {}
+      S.sandbox = null;
+      S.sbDiffOnly = false;
+      S.past = sb.savedPast || [];
+      S.future = sb.savedFuture || [];
+      S.rev = sb.savedRev || 0;
+      S.savedRev = sb.savedSavedRev || 0;
+
+      if (res.action === "discard") {
+        S.proj = baseProj;
+        UI.toast("시뮬레이션을 폐기하고 원본으로 복귀했습니다.", "ok");
+      } else if (res.action === "save_revert") {
+        S.proj = baseProj;
+        pushUndo(true);
+        const no = (S.proj.scenarios || []).reduce((m, x) => Math.max(m, x.no || 0), 0) + 1;
+        const scName = res.name || M.nextScenarioName(S.proj);
+        S.proj.scenarios = (S.proj.scenarios || []).concat([{ no, name: scName, memo: res.memo || "직접 시뮬레이션(샌드박스)", saved_at: PC.nowText(), data: draftSnap }]);
+        S.simCmp.a = "now"; S.simCmp.b = `sc:${no}`;
+        UI.toast(`시나리오 ${no}. ${scName} 을(를) 저장하고 원본으로 복귀했습니다.`, "ok");
+      } else if (res.action === "save_adopt") {
+        S.proj = baseProj;
+        pushUndo(true);
+        const scList = (baseProj.scenarios || []).slice();
+        const bakNo = scList.reduce((m, x) => Math.max(m, x.no || 0), 0) + 1;
+        scList.push({ no: bakNo, name: `[자동백업] 반영 전 원본 (${PC.nowText().slice(5, 16)})`, memo: "직접 시뮬레이션 정식 예산 반영 전 자동 백업", saved_at: PC.nowText(), data: PC.clone(sb.baseSnap) });
+        const scNo = bakNo + 1;
+        const scName = res.name || M.nextScenarioName(baseProj);
+        scList.push({ no: scNo, name: scName, memo: res.memo || "직접 시뮬레이션 정식 예산 반영", saved_at: PC.nowText(), data: draftSnap });
+        const adopted = cleanSimMeta(M.normalize(PC.clone(draftSnap), S.master));
+        M.ensureStaffIds(adopted);
+        if (M.ensureRateSnapshots) M.ensureRateSnapshots(adopted);
+        adopted.scenarios = scList;
+        const verNo = (baseProj.versions || []).reduce((m, v) => Math.max(m, v.no || 0), 0) + 1;
+        adopted.versions = PC.clone(baseProj.versions || []).concat([{ no: verNo, name: `반영 전 백업 (${scName})`, memo: "시뮬레이션 정식 예산 반영 직전 자동 백업", saved_at: PC.nowText(), data: PC.clone(sb.baseSnap) }]);
+        S.proj = adopted;
+        S.simCmp.a = `sc:${bakNo}`; S.simCmp.b = `sc:${scNo}`;
+        UI.toast(`직전 원본을 버전·시나리오에 자동 백업하고 「${scName}」을(를) 정식 예산에 반영했습니다.`, "ok");
+      }
+      if (res.goCmp) { S.tab = "sim"; S.simCmp.tab = "cmp"; }
+      render();
+    },
     setDeptPhase(key, v) { S.deptPhase = Number(v) || 0; render(); },
     setCompare(key, v) { S.cmp[key] = Number(v) || 0; render(); },
     // 버전 저장: 이름 · 메모를 받아 지금 자료를 버전으로 남기고 파일에 저장 (저장을 못 하면 버전도 되돌림)
     async saveVersion() {
+      if (!guardSandbox()) return;
       const p = S.proj;
       const names = (p.versions || []).map(v => v.name);
-      const f = await UI.form("버전 저장", "지금 자료를 이 이름으로 남기고 저장합니다. 이미 있는 버전 이름을 고르면 그 버전을 지금 자료로 덮어씁니다.",
+      const nextNo = (p.versions || []).reduce((m, v) => Math.max(m, v.no || 0), 0) + 1;
+      const f = await UI.form(`버전 저장 (V${nextNo})`, `새 버전 번호 V${nextNo} 이(가) 자동으로 부여되어 상단에 표시됩니다. 이미 있는 버전 이름을 고르면 그 버전을 지금 자료로 덮어씁니다.`,
         [{ key: "name", label: "버전 이름", value: M.nextVersionName(p), options: [...new Set(names.concat(M.VERSION_NAMES))] }, { key: "memo", label: "메모", ph: "예: 고객 요청으로 2차 범위 축소, 외주 1명 감축 (덮어쓸 때 비우면 원래 메모)", multiline: true }], "버전 저장");
       if (!f) return;
       if (!f.name) return UI.toast("버전 이름을 넣으세요.", "error");
       const i = (p.versions || []).findIndex(v => v.name === f.name);
       if (i >= 0) return A.overwriteVersion(i, f.memo);
-      pushUndo();
+      pushUndo(true);
       const no = (p.versions || []).reduce((m, v) => Math.max(m, v.no || 0), 0) + 1;
       p.versions = (p.versions || []).concat([{ no, name: f.name, memo: f.memo, saved_at: PC.nowText(), data: M.snapshot(p) }]);
       S.cmp = { a: no, b: 0 };
-      if (await save(false)) UI.toast(`버전 ${no}. ${f.name} 을(를) 남기고 저장했습니다.`, "ok");
+      if (await save(false)) UI.toast(`V${no}. ${f.name} 버전을 생성하고 저장했습니다.`, "ok");
       else { p.versions = p.versions.filter(v => v.no !== no); S.past.pop(); render(); }
     },
     // 버전 덮어쓰기: 번호 · 이름은 그대로, 자료 · 저장 일시(· 메모)를 지금 것으로 바꾸고 파일에 저장
     async overwriteVersion(i, memo) {
+      if (!guardSandbox()) return;
       const p = S.proj, v = p.versions[i];
       if (!(await UI.confirm("버전 덮어쓰기", `${v.no}. ${v.name} (${v.saved_at}) 을(를) 지금 자료로 덮어쓰고 저장합니다.\n예전 자료는 backups 폴더의 이전 파일에 남습니다.`, "덮어쓰기", true))) return;
-      pushUndo();
+      pushUndo(true);
       const before = PC.clone(v);
       Object.assign(v, { saved_at: PC.nowText(), data: M.snapshot(p) }, memo ? { memo } : {});
       S.cmp = { a: v.no, b: 0 };
@@ -309,10 +885,87 @@
       render();
       UI.toast(`${v.no}. ${v.name} 을(를) 불러왔습니다 — 저장해야 파일에 반영됩니다.`);
     },
+    toggleVersionBaseline(i) {
+      const vs = S.proj.versions || [];
+      const v = vs[i];
+      if (!v) return;
+      pushUndo();
+      const next = !v.is_baseline;
+      vs.forEach(x => { x.is_baseline = false; });
+      v.is_baseline = next;
+      render();
+      UI.toast(next ? `V${v.no}. ${v.name} 을(를) 프로젝트 기준선(Baseline)으로 지정했습니다.` : `V${v.no}. ${v.name} 기준선 지정을 해제했습니다.`, "ok");
+    },
+    resetMmOverhead(ovKey) {
+      const ovs = S.proj.mm_overhead_overrides || {};
+      if (!ovs[ovKey]) return;
+      pushUndo();
+      delete ovs[ovKey];
+      render();
+      UI.toast("인비례경비 월별 수기 조정을 초기화하고 자동 계산으로 복원했습니다.", "ok");
+    },
+    toggleCompGroup(scope, key) {
+      const sc = scope || "info";
+      const cur = (S.compOpen && S.compOpen[sc]) || {};
+      S.compOpen = Object.assign({}, S.compOpen, { [sc]: Object.assign({}, cur, { [key]: !cur[key] }) });
+      render();
+    },
+    toggleCompAll(scope) {
+      const sc = scope || "info";
+      const cur = (S.compOpen && S.compOpen[sc]) || {};
+      const keys = ["internal_labor", "external_labor", "material", "expense", "custom_cost"];
+      const anyOpen = keys.some(k => !!cur[k]);
+      const next = {};
+      if (!anyOpen) keys.forEach(k => { next[k] = true; });
+      S.compOpen = Object.assign({}, S.compOpen, { [sc]: next });
+      render();
+    },
+    togglePhaseVis(idx) {
+      S.phaseHidden = Object.assign({}, S.phaseHidden, { [idx]: !(S.phaseHidden || {})[idx] });
+      render();
+    },
+    toggleKpiBar() {
+      S.kpiCollapsed = !S.kpiCollapsed;
+      try { localStorage.setItem("prjcost.kpiCollapsed", S.kpiCollapsed ? "1" : "0"); } catch (e) {}
+      renderKpis();
+    },
+    resetFinalCost(i) {
+      const row = (S.proj.external_labor || [])[i];
+      if (!row || PC.isBlank(row.manual_final_cost)) return;
+      pushUndo();
+      row.manual_final_cost = "";
+      render();
+      UI.toast(`${row.name || "외주 인력"}의 최종원가 수기 보정을 초기화했습니다 (투입원가 자동 복원).`, "ok");
+    },
+    dismissSyncBanner(list) {
+      S.syncDismissed[list] = true;
+      render();
+    },
+    async openRateSyncModal(list) {
+      const isExt = list === "external_labor";
+      const diff = M.countRateSyncDiffs ? M.countRateSyncDiffs(S.proj, isExt) : { diffCnt: 0, ovCnt: 0 };
+      const tot = (diff.diffCnt || 0) + (diff.ovCnt || 0);
+      const label = isExt ? "외주 인력" : "내부 인력";
+      const btns = [{ id: "cancel", label: "취소" }];
+      if (diff.ovCnt > 0) btns.push({ id: "all", label: `개별 수정 포함 전체 초기화 (${tot}명)` });
+      btns.push({ id: "std", label: diff.diffCnt ? `표준 인력만 최신 반영 (${diff.diffCnt}명)` : "최신 기준단가 다시 맞추기", cls: "primary" });
+      const msg = tot
+        ? `${label} 중 [기준정보]와 다른 인력이 표준 ${diff.diffCnt}명${diff.ovCnt ? ` · 개별 수정 ${diff.ovCnt}명` : ""} 있습니다.\n\n반영 후에도 Ctrl+Z로 되돌릴 수 있습니다.`
+        : `현재 ${label} 전원이 [기준정보] 최신 단가와 일치합니다. 다시 동기화할까요?`;
+      const c = await UI.choose("최신 기준단가 불러오기", msg, btns);
+      if (!c || c === "cancel") return;
+      pushUndo();
+      const n = M.syncRateSnapshots(S.proj, isExt, c === "all");
+      S.syncDismissed[list] = false;
+      render();
+      UI.toast(`${label} ${n}명의 기준단가를 최신 [기준정보]로 반영했습니다.`, "ok");
+    },
+    openRateOverrideModal(i) { PC.AppModals.openRateOverrideModal(modCtx(), i); },
+    openFxEditor(list, i) { PC.AppModals.openFxEditor(modCtx(), list, i); },
     async removeVersion(i) {
       const v = S.proj.versions[i];
       if (!(await UI.confirm("버전 지우기", `${v.no}. ${v.name} 을(를) 지울까요? [저장]을 눌러야 파일에서도 빠집니다.`, "지우기", true))) return;
-      pushUndo();
+      pushUndo(true);
       S.proj.versions.splice(i, 1);
       render();
     },
@@ -325,6 +978,73 @@
     // 이 달부터 나누기: 승진 · 직급 변경 — 고른 달부터의 MM 을 새 줄로 (사번/ID 같음, 인력ID 새로, 새 직급 단가)
     // 단가변경 1차 · 2차 변경월을 단가표(내부 직급 · 외주업체 단가)의 모든 줄에 한 번에 — 단가는 줄마다 넣음
     // 인력 표 ↔ 사번별 보기 (사번/ID 로 합친 읽기 전용 표)
+    goInfo() { S.tab = "info"; render(); },
+    goVersions() {
+      S.tab = "versions";
+      render();
+    },
+    toggleColGroup(list, grp) {
+      const cg = S.colGroups || (S.colGroups = { internal_labor: { orgRole: true, propMeta: false }, external_labor: { orgRole: true, propMeta: false } });
+      if (!cg[list]) cg[list] = { orgRole: true, propMeta: false };
+      cg[list][grp] = !cg[list][grp];
+      render();
+    },
+    async removePhase(i) {
+      if (!(await UI.confirm("회차 삭제", `${i + 1}회차를 삭제하시겠습니까?`, "삭제", true))) return;
+      A.removeRow("phases", i);
+    },
+    setSimTab(tab) { S.simCmp.tab = tab || "vrep"; render(); },
+    toggleSimExpand(key) {
+      const ex = S.simCmp.expanded || (S.simCmp.expanded = {});
+      ex[key] = !ex[key];
+      render();
+    },
+    setSimDetailFilter(f) { S.simCmp.detailFilter = f || "changed"; render(); },
+    async addSimVirtualVendor() {
+      const st = S.sim.studio || (S.sim.studio = { vendor_replaces: {}, virtual_vendor_edits: {}, swaps: {}, ai_cuts: {}, ai_license_won: 0, est_mm_overrides: {} });
+      const sysList = (S.proj.settings && S.proj.settings.systems) || [];
+      const extGrades = (S.proj.settings && S.proj.settings.external_grades) || ["특급", "고급", "중급", "초급"];
+      const f = await UI.form("신규 외주업체 가상 행 추가", "상단 표에 신규 외주업체 행을 바로 추가해 공수·단가를 시뮬레이션합니다.", [
+        { key: "sys", label: "시스템", choices: [{ v: "(미지정)", t: "(미지정)" }].concat(sysList.map(x => ({ v: x, t: x }))), value: sysList[0] || "(미지정)" },
+        { key: "vendor", label: "업체명", value: "신규협력사" },
+        { key: "grade", label: "기술등급", choices: extGrades.map(g => ({ v: g, t: g })), value: extGrades[1] || extGrades[0] || "고급" },
+        { key: "mm", label: "투입 MM", value: "3" },
+        { key: "rate", label: "월 단가 (원)", value: "8500000" }
+      ], "추가");
+      if (!f || !String(f.vendor || "").trim()) return;
+      const vKey = `${f.sys || "(미지정)"}|${String(f.vendor).trim()}|${f.grade || "고급"}`;
+      st.virtual_vendor_edits = st.virtual_vendor_edits || {};
+      st.virtual_vendor_edits[vKey] = { manual: true, mm: Math.max(0, PC.pyRound(num(f.mm), 2)), rate: Math.max(0, Math.round(num(f.rate))) };
+      render();
+    },
+    delSimVirtualVendor(vKey) {
+      const st = S.sim.studio || {};
+      if (st.virtual_vendor_edits) delete st.virtual_vendor_edits[vKey];
+      // Also clear any vendor_replaces pointing to this virtual vendor
+      const [sys, vnd, grd] = String(vKey || "").split("|");
+      Object.entries(st.vendor_replaces || {}).forEach(([gk, cfg]) => {
+        if (!cfg) return;
+        const [gs, , gg] = gk.split("|");
+        const tv = cfg.target_vendor === "__NEW__" ? (String(cfg.custom_vendor_name || "").trim() || "신규협력사") : String(cfg.target_vendor || "").trim();
+        if (gs === sys && gg === grd && tv === vnd) delete st.vendor_replaces[gk];
+      });
+      render();
+    },
+    runSimGoalSeek() {
+      if (S.sandbox && S.sandbox.active) return;
+      const g = S.simCmp.goal || "margin";
+      if (g === "free") return;
+      const bKey = S.simCmp.b || "draft";
+      const bSc = bKey.startsWith("sc:") ? (S.proj.scenarios || []).find(x => x.no === Number(bKey.slice(3))) : null;
+      const baseP = bSc ? M.normalize(PC.clone(bSc.data), S.proj.settings) : S.proj;
+      const baseCalc = bSc ? Calc.calculateProjectCost(baseP, S.master) : S.calc;
+      const rawT = (S.simCmp.goalTargets || {})[g];
+      const out = Calc.solveSimGoalSeek(baseP, baseCalc, g, rawT, S.master, emptySim());
+      S.sim = out.sim;
+      if (out.tab) S.simCmp.tab = out.tab;
+      S.simCmp.seekBanner = out.seekBanner;
+      render();
+    },
     toggleEmpView(list) { S.empView = Object.assign({}, S.empView, { [list]: !(S.empView || {})[list] }); render(); },
     async bulkChangeMonths(list) {
       const internal = list === "internal_grades", rows = S.proj.settings[list] || [], months = S.calc.months;
@@ -360,7 +1080,31 @@
       render();
       UI.toast(`${f.from} 부터 새 줄로 나눴습니다 — ${copy.staff_id} (${copy.grade}), 사번/ID ${copy.emp_id}. Ctrl+Z 로 되돌릴 수 있습니다.`, "ok");
     },
-    removeRow(list, i) { pushUndo(); listAt(list).splice(i, 1); render(); },
+    removeRow(list, i) {
+      pushUndo();
+      const arr = listAt(list);
+      const removed = arr[i];
+      arr.splice(i, 1);
+      if (list === "phases") S.phaseHidden = {};
+      if (list === "settings.expense_accounts" && removed && (removed.category === "mm_internal" || removed.category === "mm_external") && S.proj.mm_overhead_overrides) {
+        delete S.proj.mm_overhead_overrides[`${removed.category}:${removed.account || ""}`];
+      }
+      if ((list === "general_expenses" || list === "custom_costs" || list === "materials") && S.sim && S.sim.expense_overrides) {
+        const nextOv = {};
+        Object.entries(S.sim.expense_overrides).forEach(([k, val]) => {
+          const prefix = `${list}:`;
+          if (!k.startsWith(prefix)) { nextOv[k] = val; return; }
+          const idx = Number(k.slice(prefix.length));
+          if (idx < i) nextOv[k] = val;
+          else if (idx > i) nextOv[`${prefix}${idx - 1}`] = val;
+        });
+        S.sim.expense_overrides = nextOv;
+      }
+      if (S.selRow && S.selRow[list] !== undefined) {
+        S.selRow[list] = Math.max(0, Math.min(arr.length - 1, S.selRow[list]));
+      }
+      render();
+    },
     undo, redo,
     // 총 MM 을 기간에 고르게 (끝자리는 마지막 달에)
     distribute(list, i) {   // 총 MM 을 전체 기간에 고르게
@@ -389,6 +1133,23 @@
       render();
       UI.toast(`${sel[0]} ~ ${sel[sel.length - 1]} (${sel.length}개월)에 ${total} MM 을 나눴습니다 — 총 MM ${row.target_mm}`, "ok");
     },
+    addMmOverhead() {
+      pushUndo();
+      const accs = S.proj.settings.expense_accounts || (S.proj.settings.expense_accounts = []);
+      const name = nextUniqueMmName(accs, "mm_internal");
+      accs.push({ account: name, category: "mm_internal", unit_amount: 0, desc: "" });
+      render(`settings.expense_accounts.${accs.length - 1}.account`);
+    },
+    insertMmOverhead(i) {
+      pushUndo();
+      const accs = S.proj.settings.expense_accounts || (S.proj.settings.expense_accounts = []);
+      const ref = accs[i];
+      const cat = (ref && (ref.category === "mm_internal" || ref.category === "mm_external")) ? ref.category : "mm_internal";
+      const pos = Math.min(accs.length, Math.max(0, Number(i) + 1));
+      const name = nextUniqueMmName(accs, cat);
+      accs.splice(pos, 0, { account: name, category: cat, unit_amount: 0, desc: "" });
+      render(`settings.expense_accounts.${pos}.account`);
+    },
     sortRows(list) {   // 기준정보 순서로 줄 세우기
       pushUndo();
       S.proj[list] = Calc.orderRows(list, S.proj[list], S.proj.settings);
@@ -398,8 +1159,19 @@
     insertRow(list, i) {   // 이 줄 아래에 새 줄 (위아래로 여러 번 옮기지 않아도 되게)
       const l = listAt(list), row = ROW[list](S.proj);
       pushUndo();
-      l.splice(i + 1, 0, row);
-      render(typeof row === "object" && row ? `${list}.${i + 1}.${Object.keys(row)[0]}` : `${list}.${i + 1}`);
+      const pos = i + 1;
+      l.splice(pos, 0, row);
+      if ((list === "general_expenses" || list === "custom_costs" || list === "materials") && S.sim && S.sim.expense_overrides) {
+        const nextOv = {};
+        const prefix = `${list}:`;
+        Object.entries(S.sim.expense_overrides).forEach(([k, val]) => {
+          if (!k.startsWith(prefix)) { nextOv[k] = val; return; }
+          const idx = Number(k.slice(prefix.length));
+          nextOv[idx >= pos ? `${prefix}${idx + 1}` : k] = val;
+        });
+        S.sim.expense_overrides = nextOv;
+      }
+      render(typeof row === "object" && row ? `${list}.${pos}.${Object.keys(row)[0]}` : `${list}.${pos}`);
     },
     moveRow(list, i, dir) {   // 기준정보 목록의 순서 바꾸기
       const l = listAt(list), j = i + dir;
@@ -408,14 +1180,138 @@
       [l[i], l[j]] = [l[j], l[i]];
       render();
     },
-    applyEstimate() {
-      const sup = S.calc.estimate.supply_total;
-      if (sup <= 0) return UI.toast("견적 공급가액이 0원입니다. 품목을 먼저 넣으세요.", "error");
+    addFixedEstimateItem() {
+      pushUndo();
+      S.proj.estimate.items.push({ item_name: "해외 출장비", spec: "실비/고정", qty: 1, unit_price: 0, no_discount: true, memo: "할인 제외 고정비" });
+      render();
+    },
+    setSimCompare(key, val) {
+      if (key === "b" && S.simCmp.b !== val) {
+        S.sim = emptySim();
+      }
+      S.simCmp[key] = val;
+      render();
+    },
+    resetSimSection(sec) {
+      const st = S.sim.studio || (S.sim.studio = { vendor_replaces: {}, virtual_vendor_edits: {}, swaps: {}, ai_cuts: {}, ai_license_won: 0, est_mm_overrides: {} });
+      if (sec === "vrep") {
+        st.vendor_replaces = {}; st.virtual_vendor_edits = {};
+      } else if (sec === "swap") {
+        st.swaps = {};
+      } else if (sec === "ai") {
+        st.ai_cuts = {}; st.ai_license_won = 0;
+      } else if (sec === "rev") {
+        st.est_mm_overrides = {};
+        Object.assign(S.sim, { revenue_delta_pct: 0, revenue_delta_won: 0, use_estimate_discounts: false, est_stage: "", est_discount1: "", est_discount2: "" });
+      } else if (sec === "exp") {
+        S.sim.expense_pct = 0; S.sim.expense_delta_won = 0; S.sim.expense_overrides = {};
+      } else if (sec === "direct") {
+        S.sim.internal_mm_pct = 0; S.sim.internal_rate_pct = 0; S.sim.external_mm_pct = 0; S.sim.external_rate_pct = 0;
+        S.sim.vendor_grade_deltas = {}; S.sim.staff_overrides = {};
+      } else if (sec === "ext") {
+        S.sim.external_mm_pct = 0; S.sim.external_rate_pct = 0; S.sim.vendor_grade_deltas = {};
+        Object.keys(S.sim.staff_overrides || {}).forEach(k => { if (k.startsWith("external_labor:")) delete S.sim.staff_overrides[k]; });
+      } else if (sec === "int") {
+        S.sim.internal_mm_pct = 0; S.sim.internal_rate_pct = 0;
+        Object.keys(S.sim.staff_overrides || {}).forEach(k => { if (k.startsWith("internal_labor:")) delete S.sim.staff_overrides[k]; });
+      }
+      render();
+    },
+    resetSimStaff(kind, idx) {
+      if (S.sim.staff_overrides) delete S.sim.staff_overrides[`${kind}:${idx}`];
+      render();
+    },
+    resetSimExp(kind, idx) {
+      if (S.sim.expense_overrides) delete S.sim.expense_overrides[`${kind}:${idx}`];
+      render();
+    },
+    async saveScenario() {
+      const p = S.proj;
+      const bKey = S.simCmp.b || "draft";
+      const bSc = bKey.startsWith("sc:") ? (p.scenarios || []).find(x => x.no === Number(bKey.slice(3))) : null;
+      const baseP = bSc ? M.normalize(PC.clone(bSc.data), p.settings) : p;
+      const res = Calc.simulateProject(baseP, S.sim, S.master);
+      const names = (p.scenarios || []).map(x => x.name);
+      const f = await UI.form("시뮬레이션 시나리오 저장", "현재 시뮬레이션 결과(대상 B)에 이름을 붙여 저장합니다. 이미 있는 이름을 고르면 덮어씁니다.",
+        [{ key: "name", label: "시나리오 이름", value: M.nextScenarioName(p), options: [...new Set(names.concat(M.SCENARIO_NAMES))] },
+         { key: "memo", label: "메모", ph: "예: 외주 1명 감축 + 테크파트너 단가 30만원 인하", multiline: true }], "시나리오 저장");
+      if (!f) return;
+      if (!f.name) return UI.toast("시나리오 이름을 넣으세요.", "error");
+      const existIdx = (p.scenarios || []).findIndex(x => x.name === f.name);
+      if (existIdx >= 0) return A.overwriteScenario(existIdx, f.memo);
+      pushUndo(true);
+      const no = (p.scenarios || []).reduce((m, x) => Math.max(m, x.no || 0), 0) + 1;
+      p.scenarios = (p.scenarios || []).concat([{ no, name: f.name, memo: f.memo, saved_at: PC.nowText(), data: M.snapshot(res.simProject) }]);
+      S.simCmp.b = `sc:${no}`;
+      S.sim = emptySim();
+      render();
+      UI.toast(`시나리오 ${no}. ${f.name} 을(를) 저장했습니다. [저장]을 눌러야 파일에 기록됩니다.`, "ok");
+    },
+    async overwriteScenario(i, memo) {
+      const p = S.proj, sc = (p.scenarios || [])[i];
+      if (!sc) return;
+      if (!(await UI.confirm("시나리오 덮어쓰기", `${sc.no}. ${sc.name} (${sc.saved_at}) 을(를) 현재 시뮬레이션 결과로 덮어씁니다.`, "덮어쓰기", true))) return;
+      const bKey = S.simCmp.b || "draft";
+      const bSc = bKey.startsWith("sc:") ? (p.scenarios || []).find(x => x.no === Number(bKey.slice(3))) : null;
+      const baseP = bSc ? M.normalize(PC.clone(bSc.data), p.settings) : p;
+      const res = Calc.simulateProject(baseP, S.sim, S.master);
+      pushUndo(true);
+      Object.assign(sc, { saved_at: PC.nowText(), data: M.snapshot(res.simProject) }, memo ? { memo } : {});
+      S.simCmp.b = `sc:${sc.no}`;
+      S.sim = emptySim();
+      render();
+      UI.toast(`시나리오 ${sc.no}. ${sc.name} 을(를) 덮어썼습니다.`, "ok");
+    },
+    async removeScenario(i) {
+      const sc = (S.proj.scenarios || [])[i];
+      if (!sc) return;
+      if (!(await UI.confirm("시나리오 지우기", `${sc.no}. ${sc.name} 을(를) 지울까요? Ctrl+Z 로 되돌릴 수 있습니다.`, "지우기", true))) return;
+      pushUndo(true);
+      S.proj.scenarios.splice(i, 1);
+      if (S.simCmp.a === `sc:${sc.no}`) S.simCmp.a = "now";
+      if (S.simCmp.b === `sc:${sc.no}`) S.simCmp.b = "draft";
+      render();
+    },
+    async commitScenario(i) {
+      if (S.sandbox && S.sandbox.active) return A.endSandbox();
+      const p = S.proj;
+      let targetProj, label;
+      if (i >= 0 && (p.scenarios || [])[i]) {
+        targetProj = M.restoreScenario(p, p.scenarios[i], S.master);
+        label = `시나리오 ${p.scenarios[i].no}. ${p.scenarios[i].name}`;
+      } else {
+        const bKey = S.simCmp.b || "draft";
+        const bSc = bKey.startsWith("sc:") ? (p.scenarios || []).find(x => x.no === Number(bKey.slice(3))) : null;
+        const baseP = bSc ? M.normalize(PC.clone(bSc.data), p.settings) : p;
+        const res = Calc.simulateProject(baseP, S.sim, S.master);
+        targetProj = res.simProject;
+        targetProj.versions = p.versions || [];
+        targetProj.scenarios = p.scenarios || [];
+        targetProj.project_id = p.project_id;
+        label = bSc ? `시나리오 ${bSc.no}. ${bSc.name} (수정본)` : "현재 정식 예산 (수정본)";
+      }
+      M.ensureStaffIds(targetProj);
+      if (M.ensureRateSnapshots) M.ensureRateSnapshots(targetProj);
+      S.simCmp.b = "draft";
+      await A.startSandbox(targetProj, label);
+    },
+    resetSim() {
+      S.sim = emptySim();
+      S.simCmp.seekBanner = null;
+      render();
+    },
+    simExpPct(pct) { S.sim.expense_pct = num(pct); S.sim.expense_delta_won = 0; render(); },
+    applyEstimate(stage) {
+      const stKey = stage || S.calc.estimate.apply_stage || "initial";
+      const stObj = (S.calc.estimate.stages || {})[stKey] || S.calc.estimate;
+      const sup = num(stObj.supply_total);
+      if (sup <= 0) return UI.toast("선택한 단계의 견적 공급가액이 0원입니다. 품목을 먼저 넣으세요.", "error");
       pushUndo();
       S.proj.contract_revenue = sup;
+      S.proj.estimate.apply_stage = stKey;
       S.proj.estimate.applied_to_revenue = true;
       render();
-      UI.toast(`견적 공급가액 ${won(sup)}원을 계약 매출로 넣었습니다.`, "ok");
+      UI.toast(`${stObj.label || "견적"} 공급가액 ${won(sup)}원을 계약 매출로 넣었습니다.`, "ok");
     },
     // 샘플 프로젝트 추가: 예시 자료로 새 프로젝트(저장 전)를 엶 — 지금 프로젝트 파일은 그대로
     async addSample() {
@@ -436,6 +1332,7 @@
     },
     // 이 프로젝트의 기준정보(프로젝트 전용 제외)를 폴더의 마스터로 — 이름 · 날짜를 붙여 (이전 마스터는 backups 에)
     async saveDefaults() {
+      if (!guardSandbox()) return;
       if (!(await needFolder())) return;
       const gap = M.masterGap(S.proj.settings, S.master);
       if (gap && gap.older && !(await UI.confirm("더 오래된 기준정보입니다", `이 프로젝트의 기준정보 「${gap.project}」 는 폴더 마스터 「${gap.master}」 보다 오래됐습니다.\n계속하면 폴더 마스터의 목록을 이 프로젝트의 예전 목록으로 덮어씁니다 (지금 마스터는 backups 폴더에 남음).`, "그래도 덮어쓰기", true))) return;
@@ -459,6 +1356,7 @@
     },
     // 본사에서 받은 마스터 파일로 폴더의 마스터를 바꿈 (바뀌는 것을 먼저 보여 줌)
     async uploadMaster(fileObj) {
+      if (!guardSandbox()) return;
       if (!(await needFolder())) return;
       let next;
       try { next = W.settingsFrom(await X.read(fileObj), M.defaultSettings()); } catch (e) { return UI.toast(`마스터 파일을 읽지 못했습니다: ${e.message}`, "error"); }
@@ -482,12 +1380,23 @@
       UI.toast(`${r.labor.length}줄을 만들었습니다${r.missing.length ? ` — 제안 직무 · 등급이 없는 인력 ${r.missing.length}명(${r.missing.slice(0, 3).join(", ")}${r.missing.length > 3 ? " …" : ""})은 빠짐` : ""}.`, r.missing.length ? "error" : "ok");
     },
     toggleTheme() {
-      const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+      const cur = document.documentElement.dataset.theme || "light";
+      const idx = THEMES.findIndex(t => t.id === cur);
+      const next = THEMES[(idx + 1) % THEMES.length].id;
       document.documentElement.dataset.theme = next;
       renderTheme();
       try { localStorage.setItem("prjcost.theme", next); } catch (e) { /* 저장 못 해도 이번 화면은 바뀜 */ }
     },
+    toggleWide() {
+      const on = document.documentElement.dataset.wide === "1";
+      if (on) delete document.documentElement.dataset.wide;
+      else document.documentElement.dataset.wide = "1";
+      renderWide();
+      try { localStorage.setItem("prjcost.wide", on ? "0" : "1"); } catch (e) {}
+      requestAnimationFrame(() => PC.Grid.freeze($("panel")));
+    },
     async connectFolder() {
+      if (!guardSandbox()) return;
       if (!(await guardDirty())) return;
       try { await Store.connect(); } catch (e) { if (e.name !== "AbortError") UI.toast(`폴더를 열지 못했습니다: ${e.message}`, "error"); return; }
       await afterConnect(true);
@@ -497,16 +1406,19 @@
       if (r.ok) await afterConnect(false); else UI.toast("폴더 사용을 허락하지 않았습니다.", "error");
     },
     async newProject() {
+      if (!guardSandbox()) return;
       if (!(await guardDirty())) return;
       setProject(M.newProject(S.master), null, null);
     },
     async openSelected() {
+      if (!guardSandbox()) { const sel = $("projectSelect"); if (sel) sel.value = S.file || ""; return; }
       const sel = $("projectSelect"), file = sel.value;
       if (!file || file === S.file) return;
       if (!(await guardDirty())) { sel.value = S.file || ""; return; }
       await openFile(file);
     },
     async deleteProject() {
+      if (!guardSandbox()) return;
       if (!S.file) return;
       if (!(await UI.confirm("프로젝트 지우기", `${S.file} 을(를) 지웁니다.\n파일은 backups/deleted 폴더로 옮겨지므로 되살릴 수 있습니다.`, "지우기", true))) return;
       try {
@@ -517,87 +1429,28 @@
       } catch (e) { UI.toast(e.message, "error"); }
     },
     save: () => save(false),
-    // 사업검토서 출력: templates 폴더의 회사 양식에 값을 채워 새 파일로 (양식 파일은 그대로)
-    async exportTemplate() {
-      let names = [];
-      try { names = Store.dir ? await Store.listTemplates() : Object.keys(PC.BUILTIN_TEMPLATES || {}); } catch (e) { console.warn("[App] templates", e); }
-      if (!names.length) return UI.toast("templates 폴더에 보고서 양식(xlsx)이 없습니다.", "error");
-      const f = await UI.form("사업검토서 출력", `고른 양식의 {{자리표시}} 칸에 이 프로젝트의 값을 넣어 새 파일로 만듭니다. 양식은 ${Store.dir ? `${Store.label}/templates` : "기본 양식"} 에 있습니다.`,
-        [{ key: "name", label: "보고서 양식", choices: names.map(n => ({ v: n, t: n.replace(/\.xlsx$/i, "") })), value: S.lastTemplate && names.includes(S.lastTemplate) ? S.lastTemplate : names[0] }], "출력");
-      if (!f) return;
-      S.lastTemplate = f.name;
-      try {
-        let src = Store.dir ? await Store.templateFile(f.name) : null;
-        if (!src) { const b = atob((PC.BUILTIN_TEMPLATES || {})[f.name] || ""); src = Uint8Array.from(b, ch => ch.charCodeAt(0)); }
-        const lastSaved = S.file && S.mtime && !isDirty() ? new Date(S.mtime) : new Date();
-        const r = await PC.Template.fill(src, PC.Template.values(S.proj, Calc.calculateProjectCost(S.proj, S.master), { lastSaved }));
-        const name = PC.Template.outName(f.name, S.proj, lastSaved);
-        UI.download(r.blob, name);
-        if (Store.dir) { try { await Store.saveReport(r.blob, name); } catch (e) { console.warn("[App] report copy", e); } }
-        const notes = [], ck = r.check;
-        if (r.unknown.length) notes.push(`모르는 자리표시 ${r.unknown.map(k => `{{${k}}}`).join(", ")} — 빈칸으로 둠`);
-        if (r.empty.length) notes.push(`값이 없는 칸: ${r.empty.join(", ")}`);
-        if (ck.items.length && !ck.failed.length) notes.push(`합계 수식 검증 ${ck.items.length}개 항목 일치`);
-        if (ck.problems.length) notes.push(`계산해 보지 못한 수식 ${ck.problems.length}개 (${ck.problems.slice(0, 3).map(x => `${x.sheet}!${x.ref} ${x.reason}`).join(", ")}) — Excel 에서는 계산됨`);
-        UI.toast(`${name} 을(를) 만들었습니다${Store.dir ? " (reports 폴더에도 저장)" : ""}.${notes.length ? " " + notes.join(" · ") : ""}`, r.unknown.length ? "error" : "ok");
-        // 양식 수식 값이 화면 값과 다르면 (양식의 합계 범위 · 참조가 틀린 경우) 알려 줌
-        if (ck.failed.length) {
-          const show = v => (typeof v === "number" ? (Math.abs(v) >= 1000 ? PC.pyRound(v, 2).toLocaleString("ko-KR") : String(PC.pyRound(v, 4))) : v === null || v === "" ? "빈칸" : String(v));
-          await UI.choose("사업검토서 수식 검증", `파일은 만들었지만, 양식의 수식으로 계산한 값이 프로그램 값과 다른 항목이 있습니다. 양식(templates 폴더)의 합계 수식 범위 · 참조를 확인해 주세요.\n\n${ck.failed.slice(0, 10).map(x => `· ${x.name}: 양식 ${show(x.sheet)} / 프로그램 ${show(x.program)}`).join("\n")}${ck.failed.length > 10 ? `\n… 외 ${ck.failed.length - 10}개` : ""}`, [{ id: "ok", label: "확인", cls: "primary" }]);
-        }
-      } catch (e) { console.error(e); UI.toast(`양식을 채우지 못했습니다: ${e.message}`, "error"); }
-    },
-    // [관리자용] 배포용 기본 양식: 연결한 폴더의 templates 양식을 담은 js/builtin-templates.js 를 내려받음
-    //  → 프로그램 폴더의 같은 파일과 바꿔 배포하면 폴더 연결 전 · 새 자료 폴더에서도 그 양식이 기본 양식 (tools/make_templates.py 와 같은 형식)
-    async buildBuiltinTemplates() {
-      if (!Store.dir) return UI.toast("먼저 [폴더 연결]로 고친 양식이 든 자료 폴더를 연결하세요.", "error");
-      const names = await Store.listTemplates();
-      if (!names.length) return UI.toast("templates 폴더에 보고서 양식(xlsx)이 없습니다.", "error");
-      if (!(await UI.confirm("배포용 기본 양식 만들기 (관리자용)", `연결한 폴더(${Store.label}/templates)의 양식 ${names.length}개를 프로그램 기본 양식으로 담은 builtin-templates.js 를 내려받습니다.\n\n${names.join("\n")}\n\n받은 파일로 프로그램 폴더의 js/builtin-templates.js 를 바꾼 뒤 배포하세요. 폴더를 연결하기 전이나 새 자료 폴더에서도 이 양식들이 기본 양식이 됩니다 (이미 같은 이름의 양식이 있는 자료 폴더는 그대로).`, "내려받기"))) return;
-      const b64 = async f => { const u = new Uint8Array(await f.arrayBuffer()); let s = ""; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(s); };
-      const items = [];
-      for (const n of names) items.push(`    ${JSON.stringify(n)}: "${await b64(await Store.templateFile(n))}"`);
-      const js = "// 기본 보고서 양식 (tools/make_templates.py 또는 [배포용 기본 양식 만들기]가 만듦 — 고치지 말 것). 자료 폴더 templates 에 없으면 처음 연결할 때 넣어 줌\n"
-        + "(function (root) {\n  \"use strict\";\n  const PC = root.PC || (root.PC = {});\n  PC.BUILTIN_TEMPLATES = {\n" + items.join(",\n") + "\n  };\n})(typeof window !== \"undefined\" ? window : globalThis);\n";
-      UI.download(new Blob([js], { type: "text/javascript;charset=utf-8" }), "builtin-templates.js");
-      UI.toast(`builtin-templates.js 를 내려받았습니다 (양식 ${names.length}개) — 프로그램 폴더의 js/ 에 있는 같은 파일과 바꾸세요.`, "ok");
-    },
-    // 보고서: 통합보고 · 항목별 상세 2시트 엑셀 — 내려받고, 폴더가 연결돼 있으면 reports 폴더에도 남김
-    // 프로젝트 파일 내보내기: 지금 화면 내용 그대로의 프로젝트 엑셀(통합용 시트 포함)을 내려받음 — 다른 프로그램에 프로젝트로 추가할 때
-    exportProject() {
-      const name = `${safeId(S.proj.project_id)}_${PC.stamp()}.xlsx`;
-      UI.download(X.build(W.projectSheets(S.proj, Calc.calculateProjectCost(S.proj, S.master), [])), name);
-      UI.toast(`프로젝트 파일을 내려받았습니다 — ${name}${isDirty() ? " (저장하지 않은 고침 포함)" : ""}`, "ok");
-    },
-    // 종합보고서: 합계 · 소계 · 이익 · 비율은 Excel 수식 — 내려받기 전에 수식을 계산해 화면 값과 비교 (Report.check), 다르면 묻기
-    async exportReport() {
-      const calc = Calc.calculateProjectCost(S.proj, S.master);
-      const sheets = PC.Report.sheets(S.proj, calc), chk = PC.Report.check(sheets);
-      if (chk.failed.length || chk.problems.length) {
-        const show = v => (typeof v === "number" ? (Math.abs(v) >= 100 ? Math.round(v).toLocaleString("ko-KR") : String(PC.pyRound(v, 4))) : String(v === undefined || v === null ? "-" : v));
-        const mmOnly = chk.failed.length && chk.failed.every(x => x.tol < 0.01 && x.tol > 0.001);
-        const lines = chk.failed.slice(0, 8).map(x => `· ${x.sheet} ${x.ref} — 화면 ${show(x.want)} / 수식 ${show(x.got)}`).concat(chk.problems.slice(0, 3).map(x => `· ${x.sheet} ${x.ref} — 계산 못 함 (${x.reason})`));
-        const more = chk.failed.length + chk.problems.length - lines.length;
-        const c = await UI.choose("합계 수식이 화면과 다릅니다", `수식 ${chk.total}개 중 ${chk.failed.length + chk.problems.length}개가 화면 값과 다릅니다.${mmOnly ? " 모두 MM 칸 — 소수 셋째 자리까지 들어간 MM(예전 파일)의 반올림 차이입니다." : ""}\n${lines.join("\n")}${more > 0 ? `\n· 그 밖에 ${more}개` : ""}`,
-          [{ id: "cancel", label: "취소" }, { id: "ok", label: "그래도 내보내기", cls: "primary" }]);
-        if (c !== "ok") return;
-      }
-      const blob = X.build(sheets);
-      const name = `${safeId(S.proj.project_id)}_원가보고서_${PC.stamp()}.xlsx`;
-      UI.download(blob, name);
-      if (Store.dir) { try { await Store.saveReport(blob, name); } catch (e) { console.warn("[App] report copy", e); } }
-      UI.toast(`보고서를 내려받았습니다 — ${name}${Store.dir ? " (reports 폴더에도 저장)" : ""} · 합계 수식 ${chk.total}개${chk.failed.length || chk.problems.length ? "" : " 모두 화면과 같음"}`, "ok");
-    }
+    exportWorkingReview() { return PC.AppExport.exportWorkingReview(modCtx()); },
+    exportTemplate() { return PC.AppExport.exportTemplate(modCtx()); },
+    buildBuiltinTemplates() { return PC.AppExport.buildBuiltinTemplates(modCtx()); },
+    exportProject() { if (!guardSandbox()) return; return PC.AppExport.exportProject(modCtx()); },
+    exportReport() { return PC.AppExport.exportReport(modCtx()); }
   };
 
   // ---------------- 열기 · 저장 ----------------
   function setProject(p, file, mtime) {
     S.proj = p; S.file = file; S.mtime = mtime;
     S.past = []; S.future = [];
+    S.simCmp = { a: "now", b: "draft", tab: "cmp", edit: "goal", goal: "margin", goalTargets: {}, seekBanner: null, detailFilter: "changed", expanded: {}, vendor: "", area: "__ALL__", detailInt: false, detailExt: false, showScList: false, showVgCards: false, showLeftOverride: false };
+    S.sim = emptySim();
     M.ensureStaffIds(p);   // 예전 파일 · 샘플: 열 때 채운 번호는 '고침'으로 치지 않음
+    if (M.ensureRateSnapshots) M.ensureRateSnapshots(p);
+    S.selRow = { internal_labor: 0, external_labor: 0 };
+    S.syncDismissed = { internal_labor: false, external_labor: false };
+    S.masterChanged = false;
     markSaved();
     render();
     renderList();
+    setTimeout(() => checkSandboxRecovery(), 120);
   }
   // 열 때 한 줄 알림: 프로젝트는 자기 기준정보(그때 단가)로 계산하고 폴더 마스터는 그대로
   const masterGapText = g => `이 프로젝트는 「${g.project}」 기준정보로 만들어졌습니다 (폴더 마스터: ${g.master}) — 프로젝트의 기준정보로 계산하며, 마스터는 바뀌지 않습니다.`;
@@ -634,8 +1487,23 @@
     return true;
   }
   async function save(force) {
+    if (S.sandbox && S.sandbox.active) {
+      try {
+        localStorage.setItem(SANDBOX_LS_KEY, JSON.stringify({
+          projId: S.proj.project_id, file: S.file,
+          baseSnap: S.sandbox.baseSnap, draftSnap: M.snapshot(S.proj), savedAt: PC.nowText()
+        }));
+        S.sandbox.tempSavedAt = PC.nowText();
+        markSaved(); renderSaveState();
+        UI.toast("시뮬레이션 임시저장을 완료했습니다 (원본 파일은 변경되지 않음).", "ok");
+        return true;
+      } catch (e) {
+        UI.toast(`시뮬레이션 임시저장에 실패했습니다: ${e.message}`, "error");
+        return false;
+      }
+    }
     if (!Store.dir && !Store.supported) {   // 폴더를 못 쓰는 브라우저: 파일로 내려받기
-      UI.download(X.build(W.projectSheets(S.proj, Calc.calculateProjectCost(S.proj, S.master), [])), `${safeId(S.proj.project_id)}.xlsx`);
+      UI.download(X.build(W.projectSheets(S.proj, curCalc(), [])), `${safeId(S.proj.project_id)}.xlsx`);
       markSaved(); renderSaveState();
       return true;
     }
@@ -648,7 +1516,7 @@
     // 더 쓰지 않는 예전 비율 방식 인비례 값은 저장할 때 지움 (열 때 이미 알림)
     ["internal_overhead_ratio", "external_overhead_ratio"].forEach(k => { delete S.proj.settings[k]; });
     try {
-      S.mtime = await Store.saveProject(S.proj, Calc.calculateProjectCost(S.proj, S.master), file, force ? null : S.mtime);
+      S.mtime = await Store.saveProject(S.proj, curCalc(), file, force ? null : S.mtime);
     } catch (e) {
       if (e.code !== "CHANGED") { UI.toast(`저장하지 못했습니다: ${e.message}`, "error"); return false; }
       const c = await UI.choose("파일이 바뀌었습니다", `${e.message}\n\n[덮어쓰기]를 누르면 바뀐 파일은 backups 폴더에 남기고 지금 내용으로 저장합니다.`,
@@ -678,7 +1546,7 @@
     try {
       const p = await Store.readUpload(fileObj, S.master);
       setProject(p, null, null);
-      S.saved = "";   // 아직 폴더에 없음 → 저장 안 됨
+      S.savedRev = -1;   // 아직 폴더에 없음 → 저장 안 됨
       renderSaveState();
       const gap = M.masterGap(p.settings, S.master);
       UI.toast(`${fileObj.name} 을(를) 열었습니다. [저장]하면 projects 폴더에 새 파일로 기록합니다.${gap ? ` ${masterGapText(gap)}` : ""}`);
@@ -689,25 +1557,228 @@
   async function start() {
     $("verBadge").textContent = VERSION;
     PC.fillIcons();
-    // 탭 줄을 머리줄 바로 아래에 고정 — 머리줄이 두 줄로 바뀌어도 맞게
-    const bar = document.querySelector(".topbar"), setBarH = () => document.documentElement.style.setProperty("--topbar-h", `${bar.getBoundingClientRect().height}px`);
+    // 상단 고정 쉘(.sticky-shell) 높이를 실시간 반영 — 토스트 · 좌측 고정 패널 위치 자동 맞춤
+    const bar = document.querySelector(".topbar"), shell = $("stickyShell");
+    const setBarH = () => {
+      if (bar) document.documentElement.style.setProperty("--topbar-h", `${bar.getBoundingClientRect().height}px`);
+      if (shell) document.documentElement.style.setProperty("--sticky-h", `${shell.getBoundingClientRect().height}px`);
+    };
     setBarH();
-    if (typeof ResizeObserver !== "undefined") new ResizeObserver(setBarH).observe(bar);
+    if (typeof ResizeObserver !== "undefined") {
+      const ro = new ResizeObserver(setBarH);
+      if (bar) ro.observe(bar);
+      if (shell) ro.observe(shell);
+    }
+    let rzT = null;
+    window.addEventListener("resize", () => { clearTimeout(rzT); rzT = setTimeout(() => PC.Grid.freeze($("panel")), 80); });
     S.proj = M.newProject(S.master);
     markSaved();
-    document.addEventListener("change", e => {
+    document.addEventListener("input", e => {
+      if (e.target && e.target.dataset && e.target.dataset.simGoalTarget) {
+        S.simCmp.goalTargets = S.simCmp.goalTargets || {};
+        S.simCmp.goalTargets[e.target.dataset.simGoalTarget] = e.target.value;
+      }
+    });
+    document.addEventListener("keydown", e => {
+      if (e.key === "Enter" && e.target && e.target.dataset && e.target.dataset.simGoalTarget) {
+        e.preventDefault();
+        S.simCmp.goalTargets = S.simCmp.goalTargets || {};
+        S.simCmp.goalTargets[e.target.dataset.simGoalTarget] = e.target.value;
+        A.runSimGoalSeek();
+      }
+    });
+    document.addEventListener("change", e => { try {
       if (e.target.id === "uploadInput") { upload(e.target.files[0]); e.target.value = ""; return; }
       if (e.target.dataset.act === "openSelected") return A.openSelected();
+      if (e.target.type === "checkbox" && e.target.dataset.act && A[e.target.dataset.act]) { A[e.target.dataset.act].apply(null, e.target.dataset.args ? JSON.parse(e.target.dataset.args) : []); return; }
       if (e.target.dataset.changeAct) return A[e.target.dataset.changeAct](e.target.dataset.key, e.target.value);
       if (e.target.id === "masterInput") { const f = e.target.files && e.target.files[0]; e.target.value = ""; if (f) A.uploadMaster(f); return; }
+      if (e.target.dataset && e.target.dataset.mmOv) {
+        const raw = e.target.dataset.mmOv;
+        const pos = raw.lastIndexOf(":");
+        const ovKey = raw.slice(0, pos), ym = raw.slice(pos + 1);
+        const cur = e.target.dataset.cur || S.proj.base_currency || "KRW";
+        const isFx = !!(S.proj.fx_enabled && cur !== (S.proj.base_currency || "KRW"));
+        const autoV = e.target.dataset.auto !== undefined ? num(e.target.dataset.auto) : null;
+        const rawStr = e.target.value.trim();
+        pushUndo();
+        const all = S.proj.mm_overhead_overrides || (S.proj.mm_overhead_overrides = {});
+        const map = Object.assign({}, all[ovKey] || {});
+        if (rawStr === "") {
+          delete map[ym];
+        } else {
+          const val = isFx ? PC.pyRound(Math.max(0, num(rawStr)), 2) : Math.round(Math.max(0, num(rawStr)));
+          if (autoV !== null && Math.abs(val - autoV) < (isFx ? 0.005 : 0.5)) delete map[ym];
+          else map[ym] = val;
+        }
+        if (Object.keys(map).length) all[ovKey] = map;
+        else delete all[ovKey];
+        render();
+        return;
+      }
+      if (e.target.dataset && e.target.dataset.simGoalTarget) {
+        S.simCmp.goalTargets = S.simCmp.goalTargets || {};
+        S.simCmp.goalTargets[e.target.dataset.simGoalTarget] = e.target.value;
+        return;
+      }
+      if (e.target.dataset && e.target.dataset.simBind) {
+        const key = e.target.dataset.simBind;
+        if (e.target.dataset.simType === "bool") S.sim[key] = e.target.checked;
+        else if (e.target.dataset.simUnit === "won") {
+          if (key === "revenue_delta_won") S.sim.revenue_delta_pct = 0;
+          S.sim[key] = e.target.value.trim() === "" ? 0 : Math.round(num(e.target.value));
+        } else if (key === "target_hurdle_rate" || key === "min_internal_ratio") {
+          const val = e.target.value.trim() === "" ? "" : num(e.target.value);
+          if (S.sandbox && S.sandbox.active) {
+            pushUndo();
+            S.proj[key] = val === "" ? 0 : val;
+            S.sim[key] = "";
+          } else {
+            S.sim[key] = val;
+          }
+        } else if (key.startsWith("est_discount")) {
+          S.sim[key] = e.target.value.trim() === "" ? "" : num(e.target.value);
+          S.sim.use_estimate_discounts = !PC.isBlank(S.sim.est_discount1) || !PC.isBlank(S.sim.est_discount2);
+        } else {
+          S.sim[key] = e.target.value.trim() === "" ? 0 : num(e.target.value);
+        }
+        render();
+        return;
+      }
+      if (e.target.dataset && e.target.dataset.simStaff) {
+        const [kind, idx, fld] = e.target.dataset.simStaff.split(":");
+        const k = `${kind}:${idx}`;
+        const ovs = S.sim.staff_overrides || (S.sim.staff_overrides = {});
+        const cur = Object.assign({}, ovs[k]);
+        if (fld === "target_mm") {
+          delete cur.monthly_mm; delete cur.mm_delta; delete cur.mm_scale;
+          if (e.target.value.trim() === "") delete cur.target_mm;
+          else cur.target_mm = Math.max(0, PC.pyRound(num(e.target.value), 2));
+        } else if (e.target.value.trim() === "") delete cur[fld];
+        else cur[fld] = fld === "rate" ? Math.round(Math.max(0, num(e.target.value))) : PC.pyRound(num(e.target.value), 2);
+        if (!Object.keys(cur).length) delete ovs[k];
+        else ovs[k] = cur;
+        render();
+        return;
+      }
+      if (e.target.dataset && e.target.dataset.simStudio) {
+        const spec = e.target.dataset.simStudio;
+        const st = S.sim.studio || (S.sim.studio = { vendor_replaces: {}, virtual_vendor_edits: {}, swaps: {}, ai_cuts: {}, ai_license_won: 0, est_mm_overrides: {} });
+        const rawVal = e.target.value;
+        if (spec === "ai_lic") {
+          st.ai_license_won = rawVal.trim() === "" ? 0 : Math.max(0, Math.round(num(rawVal)));
+        } else if (spec.startsWith("est_mm:")) {
+          const idx = spec.slice(7);
+          st.est_mm_overrides = st.est_mm_overrides || {};
+          if (rawVal.trim() === "") delete st.est_mm_overrides[idx];
+          else st.est_mm_overrides[idx] = Math.max(0, PC.pyRound(num(rawVal), 2));
+        } else if (spec.startsWith("vrep:")) {
+          const parts = spec.slice(5).split(":");
+          const fld = parts.pop();
+          const gKey = parts.join(":");
+          st.vendor_replaces = st.vendor_replaces || {};
+          const cur = Object.assign({}, st.vendor_replaces[gKey]);
+          if (fld === "move_mm") cur.move_mm = rawVal === "" ? 0 : Math.max(0, PC.pyRound(num(rawVal), 2));
+          else if (fld === "custom_rate") cur.custom_rate = rawVal.trim() === "" ? 0 : Math.max(0, Math.round(num(rawVal)));
+          else cur[fld] = rawVal.trim();
+          if (!(num(cur.move_mm) > 0) && fld === "move_mm") delete st.vendor_replaces[gKey];
+          else st.vendor_replaces[gKey] = cur;
+        } else if (spec.startsWith("vedit:")) {
+          const parts = spec.slice(6).split(":");
+          const fld = parts.pop();
+          const vKey = parts.join(":");
+          st.virtual_vendor_edits = st.virtual_vendor_edits || {};
+          const cur = Object.assign({}, st.virtual_vendor_edits[vKey]);
+          if (fld === "mm") cur.mm = rawVal === "" ? 0 : Math.max(0, PC.pyRound(num(rawVal), 2));
+          else if (fld === "rate") cur.rate = rawVal.trim() === "" ? 0 : Math.max(0, Math.round(num(rawVal)));
+          st.virtual_vendor_edits[vKey] = cur;
+        } else if (spec.startsWith("swap:")) {
+          const parts = spec.slice(5).split(":");
+          const fld = parts.pop();
+          const sKey = parts.join(":");
+          st.swaps = st.swaps || {};
+          const cur = Object.assign({}, st.swaps[sKey]);
+          if (fld === "move_mm") cur.move_mm = rawVal === "" ? 0 : Math.max(0, PC.pyRound(num(rawVal), 2));
+          else cur[fld] = rawVal.trim();
+          if (!(num(cur.move_mm) > 0) && fld === "move_mm") delete st.swaps[sKey];
+          else st.swaps[sKey] = cur;
+        } else if (spec.startsWith("ai:")) {
+          const parts = spec.slice(3).split(":");
+          parts.pop();
+          const aKey = parts.join(":");
+          st.ai_cuts = st.ai_cuts || {};
+          const v = rawVal === "" ? 0 : Math.max(0, PC.pyRound(num(rawVal), 2));
+          if (!(v > 0)) delete st.ai_cuts[aKey];
+          else st.ai_cuts[aKey] = { cut_mm: v };
+        }
+        render();
+        return;
+      }
+      if (e.target.dataset && e.target.dataset.simExp) {
+        const k = e.target.dataset.simExp;
+        const eo = S.sim.expense_overrides || (S.sim.expense_overrides = {});
+        if (e.target.value.trim() === "") delete eo[k];
+        else eo[k] = Math.round(Math.max(0, num(e.target.value)));
+        render();
+        return;
+      }
+      if (e.target.dataset && e.target.dataset.extFinal !== undefined) {
+        e.target.style.minWidth = e.target.value.length > 15 ? `${e.target.value.length + 2}ch` : "";
+        const idx = +e.target.dataset.extFinal;
+        const row = (S.proj.external_labor || [])[idx];
+        const det = S.calc && S.calc.details && S.calc.details.external_labor && S.calc.details.external_labor[idx];
+        if (row) {
+          const raw = e.target.value.trim();
+          pushUndo();
+          if (raw === "") {
+            row.manual_final_cost = "";
+          } else {
+            const isFx = !!(S.proj.fx_enabled && row.currency && row.currency !== (S.proj.base_currency || "KRW"));
+            const val = isFx ? PC.pyRound(Math.max(0, num(raw)), 2) : Math.max(0, Math.round(num(raw)));
+            const autoBase = det
+              ? (isFx && det.base_orig_total_cost !== undefined ? num(det.base_orig_total_cost) : Math.round(num(det.base_total_cost)))
+              : -1;
+            row.manual_final_cost = (autoBase >= 0 && Math.abs(val - autoBase) < (isFx ? 0.005 : 0.5)) ? "" : val;
+          }
+          render();
+        }
+        return;
+      }
       onInput(e);
+    } catch (err) { oops(err && err.message ? err.message : err); } });
+    document.addEventListener("input", e => {
+      const t = e.target;
+      if (!t || t.tagName !== "INPUT") return;
+      if ((t.dataset && t.dataset.extFinal !== undefined) || t.classList.contains("mm-unit-inp") || t.classList.contains("mm-ov-inp") || t.classList.contains("sim-money-inp")) {
+        t.style.minWidth = t.value.length > 15 ? `${t.value.length + 2}ch` : "";
+      }
     });
-    document.addEventListener("click", e => {
-      const b = e.target.closest("button[data-act]");
+    document.addEventListener("click", e => { try {
+      const b = e.target.closest("button[data-act], tr[data-act], span[data-act]");
       if (!b || b.disabled) return;
+      if (b.tagName === "TR" && e.target.closest("button, input, select, textarea, a")) return;
       const fn = A[b.dataset.act];
       if (fn) fn.apply(null, b.dataset.args ? JSON.parse(b.dataset.args) : []);
-    });
+    } catch (err) { oops(err && err.message ? err.message : err); } });
+    // 인력 표 어느 열/입력칸/2행을 클릭·포커스해도 테이블 재렌더 없이 fx 수식 표시줄만 경량 갱신
+    const syncLaborFx = e => {
+      const tr = e.target && e.target.closest ? e.target.closest('table.grid[data-list="internal_labor"] tbody tr[data-row], table.grid[data-list="external_labor"] tbody tr[data-row]') : null;
+      if (!tr) return;
+      const tbl = tr.closest("table.grid");
+      const list = tbl && tbl.dataset.list;
+      const idx = Number(tr.dataset.row);
+      if (!list || !Number.isInteger(idx)) return;
+      if (S.selRow[list] === idx) return;
+      S.selRow[list] = idx;
+      tbl.querySelectorAll("tbody tr.row-selected").forEach(el => el.classList.remove("row-selected"));
+      tbl.querySelectorAll(`tbody tr[data-row="${idx}"]`).forEach(el => el.classList.add("row-selected"));
+      const bar = $("laborFormulaBar");
+      if (bar && bar.dataset.list === list && PC._V && PC._V.renderFormulaBar) {
+        bar.innerHTML = PC._V.renderFormulaBar(list, S.proj, S.calc, idx);
+      }
+    };
+    $("panel").addEventListener("click", syncLaborFx);
+    $("panel").addEventListener("focusin", syncLaborFx);
     // Enter = 칸 확정 (다음 계산), Ctrl+S = 저장
     document.addEventListener("keydown", e => {
       if (e.isComposing || e.keyCode === 229) return;   // 한글 조합 중 키는 입력기 몫
@@ -718,8 +1789,8 @@
         if (!typing) { e.preventDefault(); if (k === "y" || e.shiftKey) redo(); else undo(); }
         return;
       }
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") { e.preventDefault(); const a = document.activeElement; if (a && a.dataset && a.dataset.bind) a.blur(); save(false); }
-      else if (e.key === "Enter" && e.target.matches("input[data-bind]")) e.target.dispatchEvent(new Event("change", { bubbles: true }));
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") { e.preventDefault(); const a = document.activeElement; if (a && a.dataset && (a.dataset.bind || a.dataset.mmOv || a.dataset.extFinal !== undefined)) a.blur(); save(false); }
+      else if (e.key === "Enter" && e.target.matches("input[data-bind], input[data-ext-final], input[data-mm-ov], input[data-sim-bind], input[data-sim-staff], input[data-sim-exp], input[data-sim-studio]")) e.target.dispatchEvent(new Event("change", { bubbles: true }));
     });
     PC.Grid.init({
       proj: () => S.proj, pushUndo, render,
@@ -736,10 +1807,10 @@
           return;
         }
         const r = listAt(list)[row];
-        if (b === "@amount") { if (r.dist_mode === "manual") return; b = r.dist_mode === "fill_all" ? "unit_input" : "total_input"; }
+        if (b === "@amount") { if (r.dist_mode === "manual") return; b = list === "materials" ? "amount" : (r.dist_mode === "pct_revenue" || r.dist_mode === "pct_cost") ? "rate_input" : r.dist_mode === "fill_all" ? "unit_input" : "total_input"; }
         if (/^monthly\./.test(b) && r.dist_mode !== "manual") {
-          const calc = Calc.calculateProjectCost(S.proj, S.master).details[list][row].calc_monthly;
-          r.monthly = Object.assign({}, calc);
+          const det = (curCalc().details[list] || [])[row];
+          r.monthly = Object.assign({}, (det && (det.orig_monthly || det.calc_monthly)) || {});
           r.dist_mode = "manual";
         }
         setPath(S.proj, `${list}.${row}.${b}`, v);
@@ -753,10 +1824,12 @@
     window.addEventListener("error", e => oops(e.message || e.error));
     window.addEventListener("unhandledrejection", e => oops((e.reason && e.reason.message) || e.reason));
     window.addEventListener("beforeunload", e => { if (isDirty()) { e.preventDefault(); e.returnValue = ""; } });
+    if (PC.DatePicker) PC.DatePicker.init();
     render();
     renderFolder();
     renderList();
     renderTheme();
+    renderWide();
     if (!Store.supported) {
       notice(`<b>이 브라우저는 폴더 저장을 지원하지 않습니다.</b> 크롬 또는 엣지로 여세요. 지금은 [저장]을 누르면 엑셀 파일을 내려받습니다.`);
       return;
@@ -764,8 +1837,8 @@
     const r = await Store.restore(false);
     if (r.ok) return afterConnect(false);
     notice(r.needsClick
-      ? `지난번 폴더 <b>${esc(r.name)}</b> 에 다시 연결하려면 눌러 주세요. <button class="btn sm primary" data-act="reconnect">📁 폴더 다시 연결</button>`
-      : `프로젝트 엑셀을 저장할 <b>폴더를 연결</b>하세요. 예전 버전에서 쓰던 <b>data</b> 폴더를 고르면 그 프로젝트들을 그대로 씁니다. <button class="btn sm primary" data-act="connectFolder">📁 폴더 연결</button>`);
+      ? `지난번 폴더 <b>${esc(r.name)}</b> 에 다시 연결하려면 눌러 주세요. <button class="btn sm primary" data-act="reconnect">${PC.icon("folder")}폴더 다시 연결</button>`
+      : `프로젝트 엑셀을 저장할 <b>폴더를 연결</b>하세요. 예전 버전에서 쓰던 <b>data</b> 폴더를 고르면 그 프로젝트들을 그대로 씁니다. <button class="btn sm primary" data-act="connectFolder">${PC.icon("folder")}폴더 연결</button>`);
   }
 
   PC.App = { S, A, render, save, openFile, afterConnect, setProject, undo, redo };

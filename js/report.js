@@ -49,17 +49,13 @@
   const SUMR = (c1, c2, r) => (c2 >= c1 ? `SUM(${A(c1, r)}:${A(c2, r)})` : "0");        // 한 줄의 열 c1~c2
   const DIV = (a, b) => `IF(${b}=0,0,(${a})/${b})`;
   const PLUS = refs => (refs.length ? refs.join("+") : "0");
-  const dot = s => String(s || "").slice(0, 10).replace(/-/g, ".");
-  const lastDay = ym => { const [y, m] = ym.split("-").map(Number); return `${ym}-${String(new Date(y, m, 0).getDate()).padStart(2, "0")}`; };
+  const dot = PC.dotYm, lastDay = PC.lastDayYm;
   const period = (p, months) => {
     const a = String(p.start_date || ""), b = String(p.end_date || "");
     return `${dot(a.length === 7 ? `${a}-01` : a)} ~ ${dot(b.length === 7 ? lastDay(b) : b)} (${months.length}개월)`;
   };
   // 글 길이에 맞춘 줄 높이 (한글은 한 글자에 두 칸)
-  const textHeight = (text, width) => {
-    const lines = String(text || "").split(/\r?\n/).reduce((n, l) => n + Math.max(1, Math.ceil([...l].reduce((w, ch) => w + (ch.charCodeAt(0) > 255 ? 2 : 1), 0) / Math.max(10, width - 4))), 0);
-    return Math.max(22, Math.min(300, lines * 15 + 8));
-  };
+  const textHeight = (text, width) => PC.textHeight(text, width, { pad: 4, lh: 15, extra: 8, min: 22, max: 300 });
 
   // 칸 놓기 도구 (줄 · 열 1부터, B = 2)
   function Canvas() {
@@ -242,7 +238,7 @@
   }
 
   // ---------------- 02_항목별상세 ----------------
-  const MODE = { equal_total: "총액 균등", fill_all: "매달 같은 금액", manual: "월별 직접" };
+  const MODE = PC.DIST_MODE_LABEL || { equal_total: "총액 균등", fill_all: "매달 같은 금액", manual: "월별 직접", pct_revenue: "매출 비율 (%)", pct_cost: "직접원가 비율 (%)" };
   function detailSheet(p, c) {
     const C = Canvas(), months = c.months, d = c.details, b = c.summary.breakdown;
     const M0 = 11, last = M0 + months.length - 1;   // B~J: 성명 · 역할 · 영역 · 시스템 · 직급(업체 · 기술등급) · 제안 · 월 단가 · 총 MM · 금액, K 부터 달
@@ -279,10 +275,10 @@
     const ES = [[2, 2], [3, 5], [6, 7], [8, 8], [9, 9], [10, 10], ...monthSpans];
     header(C, r++, ES, ["구분", "계정 · 항목", "분배 방식", "기준 금액", "", "금액", ...mHead]);
     const exp = [
-      ...(d.materials || []).map(x => ["재료비", `${x.category || ""} ${x.content || ""}`.trim(), "총액 균등", num(x.amount), x.calc_monthly, x.total_cost]),
-      ...d.general_expenses.map(e => ["일반경비", e.name, MODE[e.dist_mode] || "", e.dist_mode === "fill_all" ? num(e.unit_input) : e.dist_mode === "manual" ? "" : num(e.total_input), e.calc_monthly, e.total_cost]),
+      ...(d.materials || []).map(x => ["재료비", `${x.category || ""} ${x.content || ""}`.trim(), MODE[x.dist_mode || "equal_total"] || "총액 균등", (x.dist_mode === "manual") ? "" : num(x.amount), x.calc_monthly, x.total_cost]),
+      ...d.general_expenses.map(e => ["일반경비", e.name, MODE[e.dist_mode] || "", (e.dist_mode === "pct_revenue" || e.dist_mode === "pct_cost") ? `${num(e.rate_input)}%` : e.dist_mode === "fill_all" ? num(e.unit_input) : e.dist_mode === "manual" ? "" : num(e.total_input), e.calc_monthly, e.total_cost]),
       ...(d.mm_overheads || []).map(o => [o.category === "mm_internal" ? "인비례 (내부)" : "인비례 (외주)", o.account, "MM × 기준금액", o.unit_amount, o.calc_monthly, o.total_cost]),
-      ...d.custom_costs.map(e => ["기타경비", e.name, MODE[e.dist_mode] || "", e.dist_mode === "fill_all" ? num(e.unit_input) : e.dist_mode === "manual" ? "" : num(e.total_input), e.calc_monthly, e.total_cost])
+      ...d.custom_costs.map(e => ["기타경비", e.name, MODE[e.dist_mode] || "", (e.dist_mode === "pct_revenue" || e.dist_mode === "pct_cost") ? `${num(e.rate_input)}%` : e.dist_mode === "fill_all" ? num(e.unit_input) : e.dist_mode === "manual" ? "" : num(e.total_input), e.calc_monthly, e.total_cost])
     ];
     const e0 = r;
     exp.forEach(([g, name, mode, basev, monthly, total]) => { const ri = r; line(C, r++, ES, [[g, S.center], [name || "", S.text], [mode, S.center], [basev, S.won], ["", S.center], [F(SUMR(M0, last, ri), total), sub(S.won)], ...months.map(m => [monthly[m], S.won])]); });

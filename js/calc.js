@@ -33,10 +33,13 @@
   const stepRate = (steps, ym, rate) => steps.reduce((v, [y, x]) => (ym >= y ? x : v), rate);
   const findGrade = (settings, grade) => (settings.internal_grades || []).find(g => g && String(g.grade || "").trim() === String(grade || "").trim());
 
-  // 내부 인력의 그 달 단가: 매입단가(비우면 직급 단가) → 직급의 변경월부터 그 변경 단가 (매입단가를 넣은 사람도)
+  // 내부 인력의 그 달 단가: 비우거나 직급 기준단가와 같으면 직급 1·2차 변경월 반영, 개별 단가를 직접 다르게 입력했으면 그대로 유지
   function resolveInternalRate(member, ym, settings) {
     const own = findGrade(settings, member.grade);
-    const rate = !isBlank(member.base_rate) ? num(member.base_rate) : num(own && own.rate);
+    const hasBase = !isBlank(member.base_rate);
+    const ownRate = num(own && own.rate);
+    const rate = hasBase ? num(member.base_rate) : ownRate;
+    if (hasBase && own && num(member.base_rate) !== ownRate) return pyRound(rate, 2);
     return pyRound(stepRate(rateSteps(own), ym, rate), 2);
   }
 
@@ -76,14 +79,52 @@
     return sortByRanks(rows, [r => acc(r.name)]);
   }
 
-  // 경비를 달마다 나눔: 총액 균등 · 매달 같은 금액 · 직접 입력
-  function distributeMonthly(item, months) {
+  // 경비를 달마다 나눔: 총액 균등 · 투입월 균등 · 투입공수 비례 · 매달 같은 금액 · 직접 입력 · 매출/직접원가 비율 자동
+  function distributeMonthly(item, months, autoTotal, totalMmByMonth) {
     const out = {};
     if (!months.length) return out;
     const mode = item.dist_mode || "equal_total";
-    if (mode === "equal_total") {
-      const per = pyRound(num(item.total_input) / months.length, 2);
+    const isKrw = !item.currency || item.currency === "KRW";
+    const spreadEqual = (total, targets) => {
+      months.forEach(m => { out[m] = 0; });
+      const n = targets.length;
+      if (!n) return;
+      const per = isKrw ? Math.trunc(total / n) : pyRound(total / n, 2);
+      let acc = 0;
+      targets.forEach((m, idx) => {
+        if (idx === n - 1) out[m] = pyRound(total - acc, 2);
+        else { out[m] = per; acc = pyRound(acc + per, 2); }
+      });
+    };
+    if (mode === "pct_revenue" || mode === "pct_cost") {
+      const per = pyRound(num(autoTotal) / months.length, 2);
       months.forEach(m => { out[m] = per; });
+    } else if (mode === "equal_total") {
+      spreadEqual(pyRound(num(item.total_input), 2), months);
+    } else if (mode === "equal_active") {
+      const total = pyRound(num(item.total_input), 2);
+      const active = months.filter(m => num((totalMmByMonth || {})[m]) > 0);
+      spreadEqual(total, active.length ? active : months);
+    } else if (mode === "mm_prop") {
+      const total = pyRound(num(item.total_input), 2);
+      const active = months.filter(m => num((totalMmByMonth || {})[m]) > 0);
+      const sumMm = active.reduce((a, m) => a + num(totalMmByMonth[m]), 0);
+      if (!active.length || !(sumMm > 0)) {
+        spreadEqual(total, months);
+      } else {
+        months.forEach(m => { out[m] = 0; });
+        let acc = 0;
+        active.forEach((m, idx) => {
+          if (idx === active.length - 1) {
+            out[m] = pyRound(total - acc, 2);
+          } else {
+            const raw = (total * num(totalMmByMonth[m])) / sumMm;
+            const v = isKrw ? Math.round(raw) : pyRound(raw, 2);
+            out[m] = v;
+            acc = pyRound(acc + v, 2);
+          }
+        });
+      }
     } else if (mode === "fill_all") {
       const unit = pyRound(num(item.unit_input), 2);
       months.forEach(m => { out[m] = unit; });
@@ -96,44 +137,123 @@
 
   const sumValues = obj => Object.values(obj).reduce((a, b) => a + b, 0);
 
-  // 제안 단가: 기준정보의 제안 직무 × 등급 표
-  const proposalRate = (settings, role, level) => {
+  // 근무지별 제안 단가 가중치(%): 비우거나 0 이하이면 100%
+  function siteRateFactor(settings, site) {
+    const s = String(site || "").trim();
+    if (!s) return 100;
+    const raw = ((settings || {}).site_rate_factors || {})[s];
+    return !isBlank(raw) && num(raw) > 0 ? pyRound(num(raw), 2) : 100;
+  }
+  // 제안 단가: 기준정보의 제안 직무 × 등급 표 × 근무지 가중치(%)
+  const proposalRate = (settings, role, level, site) => {
     const r = ((settings || {}).proposal_roles || []).find(x => x && x.role === role);
-    return r && r.rates ? num(r.rates[level]) : 0;
+    const base = r && r.rates ? num(r.rates[level]) : 0;
+    const factor = siteRateFactor(settings, site);
+    return factor === 100 ? base : pyRound((base * factor) / 100, 2);
   };
-  // 견적: 인건비(제안 직무 · 등급 · 견적 MM × 제안 단가 — 단가를 직접 넣으면 그 값) + 기타 항목(수량 × 단가)
+  // 견적: 인건비(제안 직무 · 등급 · 근무지 × 견적 MM × 제안 단가) + 기타 항목(할인 대상 / 비할인 고정비)
+  //  3단계 독립 비교 (모두 최초 견적의 할인 대상 합계 기준):
+  //   - 최초 견적(initial): 할인 0% → 절사 + 비할인 고정비
+  //   - PR단계 견적(pr): discount_rate(%) 적용 → 절사 + 비할인 고정비
+  //   - 구매 견적(purchase): discount2_rate(%) 적용 (1차+2차 복리가 아닌 최초 견적 기준) → 절사 + 비할인 고정비
   function calculateEstimate(estimate, settings) {
-    let supply = 0;
+    let laborTotal = 0;
     const labor = (estimate.labor || []).map(l => {
-      const mm = num(l.mm), master = proposalRate(settings, l.role, l.level);
+      const mm = num(l.mm), site = String(l.site || "").trim();
+      const factor = siteRateFactor(settings, site);
+      const master = proposalRate(settings, l.role, l.level, site);
       const unit = isBlank(l.unit_price) ? master : num(l.unit_price);
       const amount = pyRound(mm * unit, 2);
-      supply = pyRound(supply + amount, 2);
-      return Object.assign({}, l, { mm, master_rate: master, applied_rate: unit, amount, missing: !l.role || !l.level });
+      laborTotal = pyRound(laborTotal + amount, 2);
+      return Object.assign({}, l, { site, site_factor: factor, mm, master_rate: master, applied_rate: unit, amount, missing: !l.role || !l.level });
     });
-    const laborTotal = supply;
+    let discountableItemsTotal = 0, fixedItemsTotal = 0;
     const items = (estimate.items || []).map(it => {
-      const qty = num(it.qty), unit = num(it.unit_price);
+      const qty = num(it.qty), unit = num(it.unit_price), noDiscount = !!it.no_discount;
       const amount = pyRound(qty * unit, 2);
-      supply = pyRound(supply + amount, 2);
-      return Object.assign({}, it, { qty, unit_price: unit, amount });
+      if (noDiscount) fixedItemsTotal = pyRound(fixedItemsTotal + amount, 2);
+      else discountableItemsTotal = pyRound(discountableItemsTotal + amount, 2);
+      return Object.assign({}, it, { qty, unit_price: unit, no_discount: noDiscount, amount });
     });
-    // 할인(합계 × 할인율 %) → 절사(남은 금액을 절사 단위 아래로 버림, 예: 100원 단위면 9,999 → 9,900) → 공급가액
-    const subtotal = supply;
-    const rate = Math.min(100, Math.max(0, num(estimate.discount_rate)));
-    const discount = pyRound((subtotal * rate) / 100, 2);
-    const afterDiscount = pyRound(subtotal - discount, 2);
+    const itemsTotal = pyRound(discountableItemsTotal + fixedItemsTotal, 2);
+    const subtotal = pyRound(laborTotal + itemsTotal, 2);
+    const discountableSubtotal = pyRound(laborTotal + discountableItemsTotal, 2);
     const unit = num(estimate.round_unit) > 1 ? num(estimate.round_unit) : 0;
-    supply = unit ? Math.floor(afterDiscount / unit) * unit : afterDiscount;
-    const truncation = pyRound(afterDiscount - supply, 2);
+    const calcStage = (key, label, rate) => {
+      const r = Math.min(100, Math.max(0, num(rate)));
+      const disc = pyRound((discountableSubtotal * r) / 100, 2);
+      const after = pyRound(discountableSubtotal - disc, 2);
+      const rounded = unit ? Math.floor(after / unit) * unit : after;
+      const trunc = pyRound(after - rounded, 2);
+      const supply = pyRound(rounded + fixedItemsTotal, 2);
+      return { key, label, rate: r, discount: disc, after_discount: after, truncation: trunc, supply_total: supply };
+    };
+    const ratePr = Math.min(100, Math.max(0, num(estimate.discount_rate)));
+    const ratePurchase = Math.min(100, Math.max(0, num(estimate.discount2_rate)));
+    const stInitial = calcStage("initial", "최초 견적", 0);
+    const stPr = calcStage("pr", "PR단계 견적", ratePr);
+    const stPurchase = calcStage("purchase", "구매 견적", ratePurchase);
+    const stages = { initial: stInitial, pr: stPr, purchase: stPurchase };
+    const requested = String(estimate.apply_stage || "");
+    const activeStage = stages[requested] ? requested : (ratePurchase > 0 ? "purchase" : ratePr > 0 ? "pr" : "initial");
+    const active = stages[activeStage];
     return {
       estimate_no: String(estimate.estimate_no || ""),
       estimate_date: String(estimate.estimate_date || ""),
       note: String(estimate.note || ""),
       applied_to_revenue: !!estimate.applied_to_revenue,
-      labor, labor_total: laborTotal, items, items_total: pyRound(subtotal - laborTotal, 2), subtotal, discount_rate: rate, discount, round_unit: unit || 1, truncation,
-      supply_total: supply   // 견적에는 부가세를 넣지 않음
+      apply_stage: activeStage,
+      stages,
+      labor, labor_total: laborTotal, items, items_total: itemsTotal,
+      discountable_items_total: discountableItemsTotal, fixed_items_total: fixedItemsTotal,
+      subtotal, discountable_subtotal: discountableSubtotal,
+      discount_rate: ratePr, discount1: stPr.discount,
+      discount2_rate: ratePurchase, discount2: stPurchase.discount,
+      after_discount1: stPr.after_discount, after_discount2: stPurchase.after_discount,
+      discount: active.discount, effective_discount_rate: active.rate,
+      round_unit: unit || 1, truncation: active.truncation,
+      supply_total: active.supply_total   // 견적에는 부가세를 넣지 않음
     };
+  }
+
+  // 외환 환율 계수: fromCur 1단위 → toCur 환산 배수 (fx_enabled 가 꺼져 있으면 항상 1)
+  function fxRateBetween(project, fromCur, toCur, customRate) {
+    if (!project || !project.fx_enabled) return 1;
+    const baseCur = project.base_currency || "KRW";
+    const src = fromCur || baseCur, dst = toCur || baseCur;
+    if (src === dst) return 1;
+    if (!isBlank(customRate) && num(customRate) > 0) return num(customRate);
+    const rates = Object.assign({ KRW: 1, USD: 1400, EUR: 1520, JPY: 9.5, CNY: 195 }, project.fx_rates || {});
+    const rSrc = num(rates[src]) || 1, rDst = num(rates[dst]) || 1;
+    return rSrc / rDst;
+  }
+
+  // 다중 통화 원금 집계 (예산 편성 기준 통화별 분리 합계 — 외환 사용 ON 일 때만 의미)
+  function fxSummary(project, calc) {
+    const enabled = !!(project && project.fx_enabled);
+    const baseCur = (project && project.base_currency) || "KRW";
+    const rates = Object.assign({ KRW: 1, USD: 1400, EUR: 1520, JPY: 9.5, CNY: 195 }, (project && project.fx_rates) || {});
+    if (!enabled) {
+      return { enabled: false, base_currency: baseCur, rates, by_currency: { [baseCur]: calc.summary.total_cost }, group_by_currency: {}, used_currencies: [baseCur], multi_currency: false };
+    }
+    const byCur = {}, grpCur = {};
+    const add = (grp, cur, origAmt) => {
+      const c = cur || baseCur, v = pyRound(num(origAmt), 2);
+      if (!v) return;
+      byCur[c] = pyRound((byCur[c] || 0) + v, 2);
+      if (!grpCur[grp]) grpCur[grp] = {};
+      grpCur[grp][c] = pyRound((grpCur[grp][c] || 0) + v, 2);
+    };
+    const d = calc.details;
+    (d.internal_labor || []).forEach(r => add("internal_labor", r.currency, r.orig_total_cost !== undefined ? r.orig_total_cost : r.total_cost));
+    if (num(calc.summary.breakdown.ot_cost)) add("internal_labor", baseCur, calc.summary.breakdown.ot_cost);
+    (d.external_labor || []).forEach(r => add("external_labor", r.currency, r.orig_total_cost !== undefined ? r.orig_total_cost : r.total_cost));
+    (d.materials || []).forEach(r => add("material", r.currency, r.orig_total_cost !== undefined ? r.orig_total_cost : r.total_cost));
+    (d.general_expenses || []).forEach(r => add("expense", r.currency, r.orig_total_cost !== undefined ? r.orig_total_cost : r.total_cost));
+    (d.mm_overheads || []).forEach(r => add("expense", r.currency, r.orig_total_cost !== undefined ? r.orig_total_cost : r.total_cost));
+    (d.custom_costs || []).forEach(r => add("custom_cost", r.currency, r.orig_total_cost !== undefined ? r.orig_total_cost : r.total_cost));
+    const used = Object.keys(byCur).filter(k => num(byCur[k]) !== 0);
+    return { enabled: true, base_currency: baseCur, rates, by_currency: byCur, group_by_currency: grpCur, used_currencies: used, multi_currency: used.length >= 2 };
   }
 
   // 프로젝트 전용 기준정보(project.settings)를 먼저 쓰고, 없으면 기본 기준정보로
@@ -142,98 +262,235 @@
     const months = monthRange(String(project.start_date || project.start_ym || "2026-01"), String(project.end_date || project.end_ym || "2026-06"));
     const zero = () => Object.fromEntries(months.map(m => [m, 0]));
     // 인비례 경비 계정: 내부(인비례 대상 인력 MM) · 외주(외주 인력 MM) × 계정별 기준금액(원/MM)
-    const mmAccounts = (settings.expense_accounts || []).filter(a => a && (a.category === "mm_internal" || a.category === "mm_external"));
+    const mmAccounts = (settings.expense_accounts || []).map((a, idx) => ({ a, idx })).filter(x => x.a && (x.a.category === "mm_internal" || x.a.category === "mm_external"));
 
-    // 외주 업체|등급 → 단가 (+ 단가변경 1차 · 2차)
-    const extRate = new Map(), extSteps = new Map();
+    // 내부 직급 · 외주 업체|등급 → O(1) 조회 맵 (+ 단가변경 1차 · 2차)
+    const intGradeMap = new Map();
+    (settings.internal_grades || []).forEach(g => {
+      const k = g && String(g.grade || "").trim();
+      if (k && !intGradeMap.has(k)) intGradeMap.set(k, g);
+    });
+    const extRate = new Map(), extSteps = new Map(), extRowMap = new Map();
     (settings.vendor_rates || []).forEach(r => {
       const v = String(r.vendor || "").trim(), g = String(r.grade || "").trim();
       if (!v || !g) return;
-      extRate.set(`${v}|${g}`, num(r.rate));
-      extSteps.set(`${v}|${g}`, rateSteps(r));
+      const k = `${v}|${g}`;
+      extRate.set(k, num(r.rate));
+      extSteps.set(k, rateSteps(r));
+      if (!extRowMap.has(k)) extRowMap.set(k, r);
     });
     Object.entries(settings.external_rates || {}).forEach(([k, v]) => { if (!extRate.has(k)) extRate.set(k, num(v)); });
 
-    // 1. 내부 인건비
-    const internalMonthly = zero(), eligibleMm = zero();
+    const fxOn = !!project.fx_enabled, baseCur = project.base_currency || "KRW";
+    // 1. 내부 인건비 (rate_snapshot 우선, 없으면 기준정보 직급 + 1·2차 변경월)
+    const internalMonthly = zero(), eligibleMm = zero(), internalAllMm = zero();
     const internalDetails = (project.internal_labor || []).map(mem => {
       const mmMap = mem.mm || {}, eligible = !!mem.overhead_eligible, calc = {};
-      let rowTotal = 0, totalMm = 0;
+      const fxF = fxOn ? fxRateBetween(project, mem.currency, baseCur, mem.fx_rate) : 1;
+      const snap = mem.rate_snapshot && typeof mem.rate_snapshot === "object" ? mem.rate_snapshot : null;
+      const snapSteps = snap ? rateSteps(snap) : null;
+      const own = intGradeMap.get(String(mem.grade || "").trim()) || findGrade(settings, mem.grade);
+      const effSnap = snap || {
+        base: !isBlank(mem.base_rate) ? pyRound(num(mem.base_rate), 2) : pyRound(num(own && own.rate), 2),
+        chg1_ym: own ? (normalizeYm(own.chg1_ym, "") || "") : "",
+        chg1_rate: own && !isBlank(own.chg1_rate) ? pyRound(num(own.chg1_rate), 2) : "",
+        chg2_ym: own ? (normalizeYm(own.chg2_ym, "") || "") : "",
+        chg2_rate: own && !isBlank(own.chg2_rate) ? pyRound(num(own.chg2_rate), 2) : ""
+      };
+      let rowTotal = 0, origTotal = 0, totalMm = 0, lastActiveYm = "";
       months.forEach(m => {
         const mm = num(mmMap[m]);
-        const rate = resolveInternalRate(mem, m, settings);
-        const cost = pyRound(mm * rate, 2);
-        calc[m] = { mm, rate, cost };
+        const rate = snap ? pyRound(stepRate(snapSteps, m, num(snap.base)), 2) : resolveInternalRate(mem, m, settings);
+        const origCost = pyRound(mm * rate, 2);
+        const cost = fxOn && fxF !== 1 ? pyRound(origCost * fxF, 2) : origCost;
+        calc[m] = { mm, rate, cost, raw_cost: cost, diff_amt: 0 };
         internalMonthly[m] = pyRound(internalMonthly[m] + cost, 2);
+        internalAllMm[m] = pyRound(internalAllMm[m] + mm, 4);
         if (eligible) eligibleMm[m] = pyRound(eligibleMm[m] + mm, 4);
         rowTotal = pyRound(rowTotal + cost, 2);
+        origTotal = pyRound(origTotal + origCost, 2);
         totalMm = pyRound(totalMm + mm, 4);
+        if (mm > 0) lastActiveYm = m;
       });
-      return Object.assign({}, mem, { overhead_eligible: eligible, calc, total_mm: pyRound(totalMm, 2), total_cost: rowTotal });
+      const totMm = pyRound(totalMm, 2);
+      const avgRate = totMm > 0 ? pyRound(rowTotal / totMm, 0) : 0;
+      const res = Object.assign({}, mem, {
+        overhead_eligible: eligible, calc, total_mm: totMm,
+        base_total_cost: rowTotal, total_cost: rowTotal, adj_amount: 0, avg_rate: avgRate,
+        last_active_ym: lastActiveYm, effective_snapshot: effSnap
+      });
+      if (fxOn) res.orig_total_cost = origTotal;
+      return res;
     });
 
-    // 2. 외주 인건비 (적용단가를 직접 넣으면 그 값, 아니면 업체 · 등급 단가)
+    // 2. 외주 인건비 (3단계 rate_snapshot 우선 > custom_rate > 업체·등급 기준단가; 최종원가 manual_final_cost 차액은 마지막 투입월에 자동 정리)
     const externalMonthly = zero(), externalMm = zero();
     const externalDetails = (project.external_labor || []).map(ext => {
       const key = `${String(ext.vendor || "").trim()}|${String(ext.grade || "").trim()}`;
       const defaultRate = extRate.has(key) ? num(extRate.get(key)) : num(ext.base_rate);
+      const snap = ext.rate_snapshot && typeof ext.rate_snapshot === "object" ? ext.rate_snapshot : null;
+      const snapSteps = snap ? rateSteps(snap) : null;
       const hasCustom = !isBlank(ext.custom_rate);
-      const applied = hasCustom ? pyRound(num(ext.custom_rate), 2) : pyRound(defaultRate, 2);
-      const mmMap = ext.mm || {}, calc = {};
-      let rowTotal = 0, totalMm = 0;
+      const applied = snap ? pyRound(num(snap.base), 2) : (hasCustom ? pyRound(num(ext.custom_rate), 2) : pyRound(defaultRate, 2));
+      const vr = extRowMap.get(key) || null;
+      const effSnap = snap || {
+        base: applied,
+        chg1_ym: (!hasCustom && vr) ? (normalizeYm(vr.chg1_ym, "") || "") : "",
+        chg1_rate: (!hasCustom && vr && !isBlank(vr.chg1_rate)) ? pyRound(num(vr.chg1_rate), 2) : "",
+        chg2_ym: (!hasCustom && vr) ? (normalizeYm(vr.chg2_ym, "") || "") : "",
+        chg2_rate: (!hasCustom && vr && !isBlank(vr.chg2_rate)) ? pyRound(num(vr.chg2_rate), 2) : ""
+      };
+      const mmMap = ext.mm || {}, mRates = ext.monthly_rates || {}, mAmts = ext.monthly_amounts || {}, calc = {};
+      const fxF = fxOn ? fxRateBetween(project, ext.currency, baseCur, ext.fx_rate) : 1;
+      const hasManualFinal = !isBlank(ext.manual_final_cost);
+      let baseOrigTotal = 0, baseTotal = 0, rowTotal = 0, origTotal = 0, totalMm = 0, lastActiveYm = "";
       months.forEach(m => {
         const mm = num(mmMap[m]);
-        const rate = stepRate(extSteps.get(key) || [], m, applied);   // 변경월부터 변경 단가 (적용단가를 넣은 사람도)
-        const cost = pyRound(mm * rate, 2);
-        calc[m] = { mm, rate, cost };
+        const rate = !isBlank(mRates[m]) ? pyRound(num(mRates[m]), 2)
+          : (snap ? pyRound(stepRate(snapSteps, m, applied), 2)
+            : (hasCustom ? applied : stepRate(extSteps.get(key) || [], m, applied)));
+        const rawOrig = pyRound(mm * rate, 2);
+        const rawCost = fxOn && fxF !== 1 ? pyRound(rawOrig * fxF, 2) : rawOrig;
+        const origCost = (!hasManualFinal && !isBlank(mAmts[m])) ? pyRound(num(mAmts[m]), 2) : rawOrig;
+        const cost = fxOn && fxF !== 1 ? pyRound(origCost * fxF, 2) : origCost;
+        calc[m] = { mm, rate, cost, raw_cost: rawCost, diff_amt: pyRound(cost - rawCost, 2) };
         externalMonthly[m] = pyRound(externalMonthly[m] + cost, 2);
         externalMm[m] = pyRound(externalMm[m] + mm, 4);
+        baseOrigTotal = pyRound(baseOrigTotal + rawOrig, 2);
+        baseTotal = pyRound(baseTotal + rawCost, 2);
         rowTotal = pyRound(rowTotal + cost, 2);
+        origTotal = pyRound(origTotal + origCost, 2);
         totalMm = pyRound(totalMm + mm, 4);
+        if (mm > 0) lastActiveYm = m;
       });
-      return Object.assign({}, ext, { default_rate: pyRound(defaultRate, 2), applied_rate: applied, is_overridden: hasCustom, calc, total_mm: pyRound(totalMm, 2), total_cost: rowTotal });
+      if (hasManualFinal) {
+        const targetOrig = pyRound(num(ext.manual_final_cost), 2);
+        const targetCost = fxOn && fxF !== 1 ? pyRound(targetOrig * fxF, 2) : targetOrig;
+        const diffCost = pyRound(targetCost - rowTotal, 2);
+        const diffOrig = pyRound(targetOrig - origTotal, 2);
+        const reconcileYm = lastActiveYm || (months.length ? months[months.length - 1] : "");
+        if (diffCost !== 0 && reconcileYm && calc[reconcileYm]) {
+          calc[reconcileYm].cost = pyRound(calc[reconcileYm].cost + diffCost, 2);
+          calc[reconcileYm].diff_amt = pyRound(calc[reconcileYm].cost - calc[reconcileYm].raw_cost, 2);
+          externalMonthly[reconcileYm] = pyRound(externalMonthly[reconcileYm] + diffCost, 2);
+          if (!lastActiveYm) lastActiveYm = reconcileYm;
+        }
+        rowTotal = targetCost;
+        origTotal = pyRound(origTotal + diffOrig, 2);
+      }
+      const totMm = pyRound(totalMm, 2);
+      const avgRate = totMm > 0 ? pyRound(baseTotal / totMm, 0) : 0;
+      const adjAmt = pyRound(rowTotal - baseTotal, 2);
+      const res = Object.assign({}, ext, {
+        default_rate: pyRound(defaultRate, 2), applied_rate: applied,
+        is_overridden: !!(hasCustom || ext.rate_overridden),
+        calc, total_mm: totMm, base_total_cost: baseTotal, total_cost: rowTotal,
+        adj_amount: adjAmt, avg_rate: avgRate, last_active_ym: lastActiveYm, effective_snapshot: effSnap
+      });
+      if (fxOn) { res.orig_total_cost = origTotal; res.base_orig_total_cost = baseOrigTotal; }
+      return res;
     });
 
-    // 3. 일반경비 · 인비례경비(계정별 MM × 기준금액) · 기타비용
-    const expenseRows = (list, monthly) => (list || []).map(exp => {
-      const mMap = distributeMonthly(exp, months);
-      months.forEach(m => { monthly[m] = pyRound(monthly[m] + mMap[m], 2); });
-      return Object.assign({}, exp, { calc_monthly: mMap, total_cost: pyRound(sumValues(mMap), 2) });
-    });
-    const generalMonthly = zero();
-    const generalDetails = expenseRows(project.general_expenses, generalMonthly);
+    // 3. 일반경비 · 인비례경비(계정별 MM × 기준금액) · 기타비용 (2단계: 고정/월별 경비 먼저 → 매출/직접원가 비율 자동 예비비)
+    const isPctMode = exp => exp && (exp.dist_mode === "pct_revenue" || exp.dist_mode === "pct_cost");
+    const revenue = pyRound(num(project.contract_revenue), 2);
     const intOvh = zero(), extOvh = zero();
-    const mmOverheads = mmAccounts.map(acc => {
+    const mmOvStore = (project.mm_overhead_overrides && typeof project.mm_overhead_overrides === "object") ? project.mm_overhead_overrides : {};
+    const mmOverheads = mmAccounts.map(({ a: acc, idx: accIdx }) => {
       const internal = acc.category === "mm_internal", base = internal ? eligibleMm : externalMm, unit = num(acc.unit_amount);
-      const mMap = Object.fromEntries(months.map(m => [m, pyRound(base[m] * unit, 2)]));
+      const ovKey = `${acc.category}:${String(acc.account || "")}`, ovMap = mmOvStore[ovKey] || {};
+      const origMap = Object.fromEntries(months.map(m => [m, !isBlank(ovMap[m]) ? pyRound(num(ovMap[m]), 2) : pyRound(base[m] * unit, 2)]));
+      const fxF = fxOn ? fxRateBetween(project, acc.currency, baseCur, acc.fx_rate) : 1;
+      const mMap = fxOn && fxF !== 1 ? Object.fromEntries(months.map(m => [m, pyRound(origMap[m] * fxF, 2)])) : origMap;
       const target = internal ? intOvh : extOvh;
       months.forEach(m => { target[m] = pyRound(target[m] + mMap[m], 2); });
-      return { account: String(acc.account || ""), category: acc.category, unit_amount: pyRound(unit, 2),
+      const res = { account: String(acc.account || ""), category: acc.category, unit_amount: pyRound(unit, 2),
         mm_monthly: Object.fromEntries(months.map(m => [m, pyRound(base[m], 2)])), calc_monthly: mMap, total_cost: pyRound(sumValues(mMap), 2) };
+      if (fxOn) {
+        if (acc.currency) res.currency = acc.currency;
+        if (!isBlank(acc.fx_rate)) res.fx_rate = num(acc.fx_rate);
+        res.orig_monthly = origMap;
+        res.orig_total_cost = pyRound(sumValues(origMap), 2);
+      }
+      Object.defineProperty(res, "acc_idx", { value: accIdx, enumerable: false });
+      return res;
     });
-    const customMonthly = zero();
-    const customDetails = expenseRows(project.custom_costs, customMonthly);
     // OT비용: 프로젝트 전체 금액 하나 — 내부 인건비(노무비)에 넣고 달에는 고르게
     const otMonthly = distributeMonthly({ dist_mode: "equal_total", total_input: num(project.ot_cost) }, months);
     months.forEach(m => { internalMonthly[m] = pyRound(internalMonthly[m] + otMonthly[m], 2); });
     const tOt = pyRound(sumValues(otMonthly), 2);
-    // 재료비: 구분 · 내용 · 금액 — 총 원가에 넣고 달에는 고르게
+    const totalLaborMmByMonth = Object.fromEntries(months.map(m => [m, pyRound(num(internalAllMm[m]) + num(externalMm[m]), 4)]));
+    // 재료비: 구분 · 내용 · 분배방식(총액 균등/투입월 균등/투입공수 비례/월별 직접) · 금액
     const materialMonthly = zero();
     const materialDetails = (project.materials || []).map(x => {
-      const mMap = distributeMonthly({ dist_mode: "equal_total", total_input: num(x.amount) }, months);
+      const mMode = x.dist_mode || "equal_total";
+      const origMap = distributeMonthly({ dist_mode: mMode, total_input: num(x.amount), monthly: x.monthly, currency: x.currency }, months, undefined, totalLaborMmByMonth);
+      const fxF = fxOn ? fxRateBetween(project, x.currency, baseCur, x.fx_rate) : 1;
+      const mMap = fxOn && fxF !== 1 ? Object.fromEntries(months.map(m => [m, pyRound(origMap[m] * fxF, 2)])) : origMap;
       months.forEach(m => { materialMonthly[m] = pyRound(materialMonthly[m] + mMap[m], 2); });
-      return Object.assign({}, x, { calc_monthly: mMap, total_cost: pyRound(sumValues(mMap), 2) });
+      const res = Object.assign({}, x, { dist_mode: mMode, calc_monthly: mMap, total_cost: pyRound(sumValues(mMap), 2) });
+      if (fxOn) { res.orig_monthly = origMap; res.orig_total_cost = pyRound(sumValues(origMap), 2); }
+      return res;
     });
     const tMaterial = pyRound(sumValues(materialMonthly), 2);
 
+    // 1차 패스: 비율 자동(pct_revenue · pct_cost)이 아닌 일반·기타경비 먼저 계산
+    const generalMonthly = zero(), customMonthly = zero();
+    const pass1 = (list, monthly) => (list || []).map(exp => {
+      if (isPctMode(exp)) return null;
+      const origMap = distributeMonthly(exp, months, undefined, totalLaborMmByMonth);
+      const fxF = fxOn ? fxRateBetween(project, exp.currency, baseCur, exp.fx_rate) : 1;
+      const mMap = fxOn && fxF !== 1 ? Object.fromEntries(months.map(m => [m, pyRound(origMap[m] * fxF, 2)])) : origMap;
+      months.forEach(m => { monthly[m] = pyRound(monthly[m] + mMap[m], 2); });
+      const res = Object.assign({}, exp, { calc_monthly: mMap, total_cost: pyRound(sumValues(mMap), 2) });
+      if (fxOn) { res.orig_monthly = origMap; res.orig_total_cost = pyRound(sumValues(origMap), 2); }
+      return res;
+    });
+    const generalP1 = pass1(project.general_expenses, generalMonthly);
+    const customP1 = pass1(project.custom_costs, customMonthly);
+
     const tInternal = pyRound(sumValues(internalMonthly), 2), tExternal = pyRound(sumValues(externalMonthly), 2);
-    const tGeneral = pyRound(sumValues(generalMonthly), 2), tIntOvh = pyRound(sumValues(intOvh), 2);
-    const tExtOvh = pyRound(sumValues(extOvh), 2), tCustom = pyRound(sumValues(customMonthly), 2);
+    const tIntOvh = pyRound(sumValues(intOvh), 2), tExtOvh = pyRound(sumValues(extOvh), 2);
+    const baseDirectCost = pyRound(tInternal + tExternal + tMaterial + sumValues(generalMonthly) + tIntOvh + tExtOvh + sumValues(customMonthly), 2);
+
+    // 2차 패스: 매출 비율(pct_revenue) · 직접원가 비율(pct_cost) 자동 산정 경비/예비비 (순환 참조 없음)
+    const pass2 = (list, p1, monthly) => (list || []).map((exp, i) => {
+      if (p1[i]) return p1[i];
+      const rate = Math.max(0, num(exp.rate_input));
+      const base = exp.dist_mode === "pct_revenue" ? revenue : baseDirectCost;
+      const autoTotal = pyRound((base * rate) / 100, 2);
+      const mMap = distributeMonthly(exp, months, autoTotal);
+      months.forEach(m => { monthly[m] = pyRound(monthly[m] + mMap[m], 2); });
+      return Object.assign({}, exp, { rate_input: rate, auto_base: base, auto_total: autoTotal, calc_monthly: mMap, total_cost: pyRound(sumValues(mMap), 2) });
+    });
+    const generalDetails = pass2(project.general_expenses, generalP1, generalMonthly);
+    const customDetails = pass2(project.custom_costs, customP1, customMonthly);
+
+    const tGeneral = pyRound(sumValues(generalMonthly), 2), tCustom = pyRound(sumValues(customMonthly), 2);
     const totalCost = pyRound(tInternal + tExternal + tMaterial + tGeneral + tIntOvh + tExtOvh + tCustom, 2);
-    const revenue = pyRound(num(project.contract_revenue), 2);
     const profit = pyRound(revenue - totalCost, 2);
     const margin = revenue > 0 ? pyRound((profit / revenue) * 100.0, 2) : 0;
     const hurdle = pyRound(num(project.target_hurdle_rate), 2);
+
+    // 내부인력 투입 비율(%) 및 최소 투입 비율 제약 점검
+    const internalMmTotal = pyRound(internalDetails.reduce((a, r) => a + num(r.total_mm), 0), 2);
+    const externalMmTotal = pyRound(externalDetails.reduce((a, r) => a + num(r.total_mm), 0), 2);
+    const totalLaborMm = pyRound(internalMmTotal + externalMmTotal, 2);
+    const totalLaborCost = pyRound(tInternal + tExternal, 2);
+    const mmRatio = totalLaborMm > 0 ? pyRound((internalMmTotal / totalLaborMm) * 100, 2) : 0;
+    const costRatio = totalLaborCost > 0 ? pyRound((tInternal / totalLaborCost) * 100, 2) : 0;
+    const minRatio = Math.min(100, Math.max(0, num(project.min_internal_ratio)));
+    const ratioBasis = project.min_internal_basis === "cost" ? "cost" : "mm";
+    const actualRatio = ratioBasis === "cost" ? costRatio : mmRatio;
+    const ratioMet = minRatio <= 0 || actualRatio >= minRatio;
+    const ratioGap = pyRound(actualRatio - minRatio, 2);
+    const convertMm = minRatio > 0 && ratioBasis === "mm" && !ratioMet ? pyRound(Math.max(0, (minRatio / 100) * totalLaborMm - internalMmTotal), 2) : 0;
+    const internalRatioInfo = {
+      target: minRatio, basis: ratioBasis, actual: actualRatio,
+      mm_ratio: mmRatio, cost_ratio: costRatio,
+      internal_mm: internalMmTotal, external_mm: externalMmTotal, total_mm: totalLaborMm,
+      met: ratioMet, gap: ratioGap, convert_mm: convertMm
+    };
     const monthCost = m => (internalMonthly[m] || 0) + (externalMonthly[m] || 0) + (materialMonthly[m] || 0) + (generalMonthly[m] || 0) + (intOvh[m] || 0) + (extOvh[m] || 0) + (customMonthly[m] || 0);
 
     // 원가 구성: 항목별 금액 · 총 원가 대비 비중(%) — 경비는 같은 이름끼리 합침
@@ -244,18 +501,70 @@
       rows.forEach(r => { const n = String(r[key] || "").trim() || "(이름 없음)"; acc.set(n, pyRound((acc.get(n) || 0) + r.total_cost, 2)); });
       return sortByRanks([...acc].map(([name, amount]) => ({ name, amount, share: share(amount) })), [x => accRank(x.name)]);
     };
-    // 경비 = 일반경비 + 인비례 경비 (항목은 일반경비 이름별 · 인비례 계정별), 기타경비는 따로
+    // 통화별 자동 분리 헬퍼 (외화가 1건이라도 존재하면 원화/외화 항목별 하위 행 분리)
+    const curLabel = c => (c === "KRW" ? "원화" : c);
+    const byNameFx = (rows, key, useAccRank) => {
+      if (!fxOn) return byName(rows, key);
+      const hasFx = rows.some(r => r.currency && r.currency !== baseCur && num(r.total_cost) !== 0);
+      if (!hasFx) return byName(rows, key);
+      const nameCurs = new Map();
+      rows.forEach(r => {
+        const n = String(r[key] || "").trim() || "(이름 없음)";
+        const cur = r.currency || baseCur;
+        if (!nameCurs.has(n)) nameCurs.set(n, new Set());
+        nameCurs.get(n).add(cur);
+      });
+      const acc = new Map();
+      rows.forEach(r => {
+        const baseN = String(r[key] || "").trim() || "(이름 없음)";
+        const cur = r.currency || baseCur;
+        const multiForName = (nameCurs.get(baseN) || new Set()).size >= 2;
+        const dispName = (cur !== baseCur || multiForName) ? `${baseN} (${curLabel(cur)})` : baseN;
+        const mapKey = `${baseN}||${cur}`;
+        const prev = acc.get(mapKey) || { baseName: baseN, name: dispName, currency: cur, amount: 0, orig_amount: 0 };
+        prev.amount = pyRound(prev.amount + num(r.total_cost), 2);
+        prev.orig_amount = pyRound(prev.orig_amount + num(r.orig_total_cost !== undefined ? r.orig_total_cost : r.total_cost), 2);
+        acc.set(mapKey, prev);
+      });
+      const arr = [...acc.values()].map(x => ({
+        name: x.name, amount: x.amount, share: share(x.amount),
+        currency: x.currency, orig_amount: x.orig_amount, _base: x.baseName
+      }));
+      const sorted = useAccRank ? sortByRanks(arr, [x => accRank(x._base), x => (x.currency === baseCur ? 0 : 1)]) : arr;
+      return sorted.map(({ _base, ...rest }) => rest);
+    };
+    const byLaborFx = (rows, labelPrefix, extraItems) => {
+      const items = (extraItems || []).slice();
+      if (!fxOn) return items;
+      const hasFx = rows.some(r => r.currency && r.currency !== baseCur && num(r.total_cost) !== 0);
+      if (!hasFx) return items;
+      const acc = new Map();
+      rows.forEach(r => {
+        const cur = r.currency || baseCur;
+        const prev = acc.get(cur) || { currency: cur, amount: 0, orig_amount: 0 };
+        prev.amount = pyRound(prev.amount + num(r.total_cost), 2);
+        prev.orig_amount = pyRound(prev.orig_amount + num(r.orig_total_cost !== undefined ? r.orig_total_cost : r.total_cost), 2);
+        acc.set(cur, prev);
+      });
+      const ordered = [...acc.values()].filter(x => x.amount !== 0 || x.orig_amount !== 0).sort((a, b) => (a.currency === baseCur ? -1 : b.currency === baseCur ? 1 : a.currency.localeCompare(b.currency)));
+      ordered.forEach(x => items.push({
+        name: `${labelPrefix} (${curLabel(x.currency)})`,
+        amount: x.amount, share: share(x.amount),
+        currency: x.currency, orig_amount: x.orig_amount
+      }));
+      return items;
+    };
+
+    // 경비 = 일반경비 + 인비례 경비 (항목은 일반경비 이름별 · 인비례 계정별, 외화 시 통화별 분리), 기타경비는 따로
     const expTotal = pyRound(tGeneral + tIntOvh + tExtOvh, 2);
+    const matRows = materialDetails.map(x => ({ name: String(x.category || x.content || "").trim() || "(구분 없음)", total_cost: x.total_cost, orig_total_cost: x.orig_total_cost, currency: x.currency }));
+    const expRows = generalDetails.concat(mmOverheads.map(o => ({ name: o.account, total_cost: o.total_cost, orig_total_cost: o.orig_total_cost, currency: o.currency })));
     const composition = [
-      { key: "internal_labor", label: "내부 인건비", amount: tInternal, share: share(tInternal), items: tOt ? [{ name: "OT비용", amount: tOt, share: share(tOt) }] : [] },
-      { key: "external_labor", label: "외주 인건비", amount: tExternal, share: share(tExternal), items: [] },
-      ...(materialDetails.length ? [{ key: "material", label: "재료비", amount: tMaterial, share: share(tMaterial), items: (() => {
-        const acc = new Map();
-        materialDetails.forEach(x => { const n = String(x.category || x.content || "").trim() || "(구분 없음)"; acc.set(n, pyRound((acc.get(n) || 0) + x.total_cost, 2)); });
-        return [...acc].map(([name, amount]) => ({ name, amount, share: share(amount) }));
-      })() }] : []),
-      { key: "expense", label: "경비", amount: expTotal, share: share(expTotal), items: byName(generalDetails.concat(mmOverheads.map(o => ({ name: o.account, total_cost: o.total_cost }))), "name") },
-      { key: "custom_cost", label: "기타경비", amount: tCustom, share: share(tCustom), items: byName(customDetails, "name") }
+      { key: "internal_labor", label: "내부 인건비", amount: tInternal, share: share(tInternal), items: byLaborFx(internalDetails, "내부 인건비", tOt ? [{ name: "OT비용", amount: tOt, share: share(tOt) }] : []) },
+      { key: "external_labor", label: "외주 인건비", amount: tExternal, share: share(tExternal), items: byLaborFx(externalDetails, "외주 인건비", []) },
+      ...(materialDetails.length ? [{ key: "material", label: "재료비", amount: tMaterial, share: share(tMaterial), items: byNameFx(matRows, "name", false) }] : []),
+      { key: "expense", label: "경비", amount: expTotal, share: share(expTotal), items: byNameFx(expRows, "name", true) },
+      { key: "custom_cost", label: "기타경비", amount: tCustom, share: share(tCustom), items: byNameFx(customDetails, "name", true) }
     ];
 
     // 4. 분할계약 (최대 5회차): 별도 원가를 넣지 않으면 그 기간 달의 원가 합 — 내부 · 외주 인건비 · 경비(일반 · 인비례 · 기타)로도 나눔
@@ -272,9 +581,11 @@
       const cost = overridden ? pyRound(num(ph.override_cost), 2) : calcCost;
       cumRev = pyRound(cumRev + rev, 2);
       cumCost = pyRound(cumCost + cost, 2);
+      const pMargin = rev > 0 ? pyRound(((rev - cost) / rev) * 100.0, 2) : 0;
       return {
         phase_no: idx, title: String(ph.title || `${idx}차 계약`), start_ym: ps, end_ym: pe,
-        revenue: rev, cost, calc_cost: calcCost, overridden, internal_labor: pInt, external_labor: pExt, expense: pExp, profit: pyRound(rev - cost, 2), margin_rate: rev > 0 ? pyRound(((rev - cost) / rev) * 100.0, 2) : 0,
+        revenue: rev, cost, calc_cost: calcCost, overridden, internal_labor: pInt, external_labor: pExt, expense: pExp, profit: pyRound(rev - cost, 2), margin_rate: pMargin,
+        hurdle_met: rev > 0 && hurdle > 0 ? pMargin >= hurdle : false, hurdle_gap: pyRound(pMargin - hurdle, 2),
         cum_revenue: cumRev, cum_cost: cumCost, rem_revenue: pyRound(revenue - cumRev, 2), rem_cost: pyRound(totalCost - cumCost, 2)
       };
     });
@@ -283,7 +594,10 @@
       months,
       summary: {
         revenue, total_cost: totalCost, profit, margin_rate: margin, hurdle_rate: hurdle,
-        hurdle_gap: pyRound(margin - hurdle, 2), hurdle_met: margin >= hurdle, composition,
+        cost_ratio: revenue > 0 ? pyRound((totalCost / revenue) * 100, 1) : 0,
+        hurdle_gap: pyRound(margin - hurdle, 2), hurdle_met: margin >= hurdle,
+        hurdle_need_cut: revenue > 0 && hurdle > 0 ? Math.max(0, pyRound(totalCost - revenue * (1 - hurdle / 100), 0)) : 0,
+        internal_ratio: internalRatioInfo, composition,
         breakdown: { internal_labor: tInternal, ot_cost: tOt, external_labor: tExternal, material: tMaterial, general_expense: tGeneral, internal_overhead: tIntOvh, external_overhead: tExtOvh, custom_cost: tCustom }
       },
       details: {
@@ -308,16 +622,18 @@
     kind: r => (r.__kind === "internal" ? "내부" : "외주"),
     dept: r => String(r.dept || "").trim() || "(미지정)",
     system: r => String(r.system || "").trim() || "(미지정)",
+    site: r => String(r.site || "").trim() || "(미지정)",
     proposal: r => (r.prop_role ? `${r.prop_role} ${r.prop_level || ""}`.trim() : "(미지정)")
   };
-  // 인력 계획 → 견적 인건비 줄: 제안 직무 · 등급별 MM 합 (missing: 제안 직무 · 등급이 없는 인력)
+  // 인력 계획 → 견적 인건비 줄: 제안 직무 · 등급 · 근무지별 MM 합 (missing: 제안 직무 · 등급이 없는 인력)
   function estimateFromPlan(calc) {
     const groups = new Map(), missing = [];
     calc.details.internal_labor.concat(calc.details.external_labor).forEach(r => {
       if (!num(r.total_mm)) return;
       if (!r.prop_role || !r.prop_level) { missing.push(r.name || "?"); return; }
-      const k = `${r.prop_role}|${r.prop_level}`;
-      const g = groups.get(k) || { role: r.prop_role, level: r.prop_level, mm: 0, unit_price: "", memo: "" };
+      const site = String(r.site || "").trim();
+      const k = `${r.prop_role}|${r.prop_level}|${site}`;
+      const g = groups.get(k) || { role: r.prop_role, level: r.prop_level, site, mm: 0, unit_price: "", memo: "" };
       g.mm = pyRound(g.mm + num(r.total_mm), 2);
       groups.set(k, g);
     });
@@ -371,7 +687,7 @@
     const totalCost = rows.reduce((a, g) => pyRound(a + g.cost, 2), 0), totalMm = rows.reduce((a, g) => pyRound(a + g.total_mm, 2), 0);
     rows.forEach(g => { g.share = totalCost > 0 ? pyRound((g.cost / totalCost) * 100, 2) : 0; g.mm_share = totalMm > 0 ? pyRound((g.total_mm / totalMm) * 100, 2) : 0; });
     const st = o.settings || {};
-    const order = { dept: st.departments, area: st.areas, system: st.systems, proposal: (st.proposal_roles || []).flatMap(r => (st.proposal_levels || []).map(l => `${r.role} ${l}`)), grade: gradeNames(st).concat(st.external_grades || []), vendor: ["내부"].concat(vendorNames(st)), kind: ["내부", "외주"] }[o.by];
+    const order = { dept: st.departments, area: st.areas, system: st.systems, site: st.work_sites, proposal: (st.proposal_roles || []).flatMap(r => (st.proposal_levels || []).map(l => `${r.role} ${l}`)), grade: gradeNames(st).concat(st.external_grades || []), vendor: ["내부"].concat(vendorNames(st)), kind: ["내부", "외주"] }[o.by];
     const rank = rankOf(order || []);
     const sorted = sortByRanks(rows, [g => rank(g.key)]);   // 기준정보에 없는 값(역할 등)은 나온 순서
     rows.length = 0; rows.push(...sorted);
@@ -486,19 +802,34 @@
   // 두 계산 결과(버전 · 지금) 비교 — 요약 줄과 사람별 MM · 인건비 (이름 + 내부/외주로 맞춤)
   function compareVersions(a, b) {
     const sa = a.summary, sb = b.summary, comp = (s, k) => ((s.composition.find(g => g.key === k) || {}).amount || 0);
+    const compChildren = k => {
+      const ga = (sa.composition.find(g => g.key === k) || {}).items || [];
+      const gb = (sb.composition.find(g => g.key === k) || {}).items || [];
+      const mapA = new Map(ga.map(x => [x.name, num(x.amount)]));
+      const mapB = new Map(gb.map(x => [x.name, num(x.amount)]));
+      const names = [...new Set(ga.map(x => x.name).concat(gb.map(x => x.name)))];
+      return names.map(name => {
+        const va = mapA.get(name) || 0, vb = mapB.get(name) || 0;
+        return { name, a: va, b: vb, diff: pyRound(vb - va, 2) };
+      });
+    };
     const mmOf = c => pyRound(c.details.internal_labor.concat(c.details.external_labor).reduce((t, r) => t + num(r.total_mm), 0), 2);
-    const row = (key, label, va, vb, unit) => ({ key, label, a: va, b: vb, diff: typeof va === "number" ? pyRound(vb - va, 2) : null, unit: unit || "won" });
+    const row = (key, label, va, vb, unit, children) => ({ key, label, a: va, b: vb, diff: typeof va === "number" ? pyRound(vb - va, 2) : null, unit: unit || "won", ...(children ? { children } : {}) });
     const summary = [
       row("period", "기간", `${a.months[0] || ""} ~ ${a.months[a.months.length - 1] || ""} (${a.months.length}개월)`, `${b.months[0] || ""} ~ ${b.months[b.months.length - 1] || ""} (${b.months.length}개월)`, "text"),
       row("revenue", "계약 매출", sa.revenue, sb.revenue),
-      row("internal_labor", "내부 인건비", comp(sa, "internal_labor"), comp(sb, "internal_labor")),
-      row("external_labor", "외주 인건비", comp(sa, "external_labor"), comp(sb, "external_labor")),
-      row("material", "재료비", comp(sa, "material"), comp(sb, "material")),
-      row("expense", "경비", comp(sa, "expense"), comp(sb, "expense")),
-      row("custom_cost", "기타경비", comp(sa, "custom_cost"), comp(sb, "custom_cost")),
+      row("internal_labor", "내부 인건비", comp(sa, "internal_labor"), comp(sb, "internal_labor"), "won", compChildren("internal_labor")),
+      row("external_labor", "외주 인건비", comp(sa, "external_labor"), comp(sb, "external_labor"), "won", compChildren("external_labor")),
+      row("material", "재료비", comp(sa, "material"), comp(sb, "material"), "won", compChildren("material")),
+      row("expense", "경비", comp(sa, "expense"), comp(sb, "expense"), "won", compChildren("expense")),
+      row("custom_cost", "기타경비", comp(sa, "custom_cost"), comp(sb, "custom_cost"), "won", compChildren("custom_cost")),
       row("total_cost", "총 원가", sa.total_cost, sb.total_cost),
       row("profit", "예상 이익", sa.profit, sb.profit),
-      row("margin_rate", "이익률(%)", sa.margin_rate, sb.margin_rate, "pct"),
+      row("margin_rate", "예상 이익률", sa.margin_rate, sb.margin_rate, "pct"),
+      row("hurdle_rate", "목표 허들률", sa.hurdle_rate, sb.hurdle_rate, "pct"),
+      row("hurdle_gap", "허들 대비 차이", sa.hurdle_gap, sb.hurdle_gap, "pp"),
+      row("internal_ratio", "내부인력 비율", (sa.internal_ratio || {}).actual || 0, (sb.internal_ratio || {}).actual || 0, "pct"),
+      row("min_internal_ratio", "내부인력 목표율", (sa.internal_ratio || {}).target || 0, (sb.internal_ratio || {}).target || 0, "pct"),
       row("total_mm", "총 MM", mmOf(a), mmOf(b), "mm")
     ];
     const people = new Map();
@@ -515,6 +846,201 @@
     return { summary, staff };
   }
 
-  PC.Calc = { byEmp, rateChange, proposalRate, estimateFromPlan, DEPT_BASIS, deptSummary, phaseDeptSummary, orderRows, rankOf, compareVersions, calculateProjectCost, calculateEstimate, resolveInternalRate, rateSteps, rateStepIssue, distributeMonthly, staffStats };
-  if (typeof module !== "undefined" && module.exports) module.exports = PC.Calc;
+
+  // ---------- 이익률 저하 요인 자동 진단 (원가 · 할인 · 내부비율 · 단가인상) ----------
+  function phaseMatrix(project, calc) {
+    const d = calc.details, s = calc.summary;
+    const compFull = ["internal_labor", "external_labor", "material", "expense", "custom_cost"].map(k => {
+      const hit = (s.composition || []).find(g => g.key === k);
+      if (hit) return hit;
+      const labels = { internal_labor: "내부 인건비", external_labor: "외주 인건비", material: "재료비", expense: "경비", custom_cost: "기타경비" };
+      return { key: k, label: labels[k], amount: 0, share: 0, items: [] };
+    });
+    const phaseData = (calc.phases || []).map(x => {
+      const phMonths = x.start_ym && x.end_ym ? monthRange(x.start_ym, x.end_ym) : [];
+      const sumM = fn => pyRound(phMonths.reduce((a, m) => a + fn(m), 0), 2);
+      const sumItemMap = (rows, nameFn) => {
+        const map = {};
+        (rows || []).forEach(r => {
+          const n = nameFn(r);
+          const v = sumM(m => (r.calc_monthly || {})[m] || 0);
+          map[n] = pyRound((map[n] || 0) + v, 2);
+        });
+        return map;
+      };
+      const pOt = sumM(m => (d.ot_monthly || {})[m] || 0);
+      const pMat = sumM(m => (d.material_monthly || {})[m] || 0);
+      const pGenOvh = sumM(m => (d.general_expenses || []).reduce((t, r) => t + num((r.calc_monthly || {})[m]), 0) + num((d.internal_overhead_monthly || {})[m]) + num((d.external_overhead_monthly || {})[m]));
+      const pCust = sumM(m => (d.custom_costs || []).reduce((t, r) => t + num((r.calc_monthly || {})[m]), 0));
+      const pMm = pyRound(phMonths.reduce((a, m) => a
+        + (d.internal_labor || []).reduce((t, r) => t + num((r.calc[m] || {}).mm), 0)
+        + (d.external_labor || []).reduce((t, r) => t + num((r.calc[m] || {}).mm), 0), 0), 2);
+      return {
+        total_mm: pMm,
+        comp: {
+          internal_labor: { amount: x.internal_labor, items: num((s.breakdown || {}).ot_cost) ? { "OT비용": pOt } : {} },
+          external_labor: { amount: x.external_labor, items: {} },
+          material: { amount: pMat, items: sumItemMap(d.materials, r => String(r.category || r.content || "").trim() || "(구분 없음)") },
+          expense: { amount: pGenOvh, items: sumItemMap((d.general_expenses || []).concat((d.mm_overheads || []).map(o => ({ name: o.account, calc_monthly: o.calc_monthly }))), r => String(r.name || "").trim() || "(이름 없음)") },
+          custom_cost: { amount: pCust, items: sumItemMap(d.custom_costs, r => String(r.name || "").trim() || "(이름 없음)") }
+        }
+      };
+    });
+    return { composition: compFull, phases: phaseData, total_mm: num((s.internal_ratio || {}).total_mm) };
+  }
+
+
+  // ---------------- 2단계 행×열 OLAP 엔진 & 조합 검증 ----------------
+  const OLAP_DIMS = [
+    { id: "kind",     label: "구분 (내/외부)", kind: "person" },
+    { id: "dept",     label: "부서",           kind: "person" },
+    { id: "area",     label: "영역",           kind: "person" },
+    { id: "system",   label: "시스템",         kind: "person" },
+    { id: "site",     label: "근무지",         kind: "person" },
+    { id: "grade",    label: "직급 · 기술등급", kind: "person" },
+    { id: "proposal", label: "제안 직무 · 등급", kind: "person" },
+    { id: "role",     label: "역할",           kind: "person" },
+    { id: "vendor",   label: "업체 (내부/외주)", kind: "person" },
+    { id: "name",     label: "성명",           kind: "leaf_person" },
+    { id: "phase",    label: "회차별",         kind: "time", rank: 1 },
+    { id: "q",        label: "분기별",         kind: "time", rank: 2 },
+    { id: "month",    label: "월별",           kind: "time", rank: 3 }
+  ];
+
+  function validateOlapAxes(r1, r2, c1, c2) {
+    const active = [r1, r2, c1, c2].filter(v => v && v !== "none");
+    if (new Set(active).size !== active.length) {
+      return { ok: false, code: "duplicate", title: "동일한 기준이 중복 선택되었습니다", desc: "행과 열 기준에 같은 항목이 2번 이상 들어가면 교차 분석이 성립하지 않습니다.", fixLabel: "중복 축 해제" };
+    }
+    const byId = Object.fromEntries(OLAP_DIMS.map(d => [d.id, d]));
+    const rowDims = [r1, r2].filter(v => v && v !== "none").map(v => byId[v]).filter(Boolean);
+    const colDims = [c1, c2].filter(v => v && v !== "none").map(v => byId[v]).filter(Boolean);
+    if (r2 && r2 !== "none" && byId[r1] && byId[r2] && byId[r1].kind === "time" && byId[r2].kind === "time" && byId[r1].rank > byId[r2].rank) {
+      return { ok: false, code: "swap_row", title: `행 기준 시간 계층 역전 (${byId[r1].label} → ${byId[r2].label})`, desc: "하위 기간 아래에 상위 기간을 두면 1:1로만 분할되어 분석 의미가 없습니다. 상위 기간을 1단계로 두세요.", fixLabel: "행 1↔2 순서 뒤집기" };
+    }
+    if (c2 && c2 !== "none" && byId[c1] && byId[c2] && byId[c1].kind === "time" && byId[c2].kind === "time" && byId[c1].rank > byId[c2].rank) {
+      return { ok: false, code: "swap_col", title: `열 기준 시간 계층 역전 (${byId[c1].label} → ${byId[c2].label})`, desc: "하위 기간 아래에 상위 기간을 두는 것은 불합리한 계층입니다. 상위 기간을 열 1에 배치하세요.", fixLabel: "열 1↔2 순서 뒤집기" };
+    }
+    if (rowDims.some(d => d.kind === "time") && colDims.some(d => d.kind === "time")) {
+      return { ok: false, code: "both_time", title: "기간 기준이 행과 열 양쪽에 동시에 배치되었습니다", desc: "월별·분기별·회차별을 행과 열에 동시에 두면 대각선 칸만 채워집니다. 기간은 한쪽 축으로 모아주세요.", fixLabel: "행을 구분×영역으로 정리" };
+    }
+    if (r1 === "name" && r2 && r2 !== "none" && byId[r2] && byId[r2].kind === "person") {
+      return { ok: false, code: "swap_row", title: `개별 인원(성명) 하위에 '${byId[r2].label}'을 둘 수 없습니다`, desc: "1인은 1개 속성만 가지므로 성명 아래로 세분화해도 의미가 없습니다. 속성을 1단계로 올려주세요.", fixLabel: "행 1↔2 순서 뒤집기" };
+    }
+    if (c1 === "name" && c2 && c2 !== "none" && byId[c2] && byId[c2].kind === "person") {
+      return { ok: false, code: "swap_col", title: `열 기준 성명 하위에 '${byId[c2].label}'을 둘 수 없습니다`, desc: "개별 인원 아래에 1:1 속성을 두는 것은 무의미합니다. 순서를 뒤집어 주세요.", fixLabel: "열 1↔2 순서 뒤집기" };
+    }
+    return { ok: true };
+  }
+
+  function olapPivot(project, calc, opt = {}) {
+    const r1 = opt.r1 || "area", r2 = opt.r2 || "none", c1 = opt.c1 || "month", c2 = opt.c2 || "none";
+    const metric = opt.metric || "mm", scope = opt.scope || "all";
+    const check = validateOlapAxes(r1, r2, c1, c2);
+    if (!check.ok) return { valid: false, error: check };
+
+    const months = calc.months || [];
+    const phases = calc.phases || [];
+    const phaseOf = m => {
+      const hit = phases.find(ph => ph.start_ym && ph.end_ym && m >= ph.start_ym && m <= ph.end_ym);
+      return hit ? `${hit.phase_no}회차` : "미배정";
+    };
+    const quarterOf = m => {
+      const [yy, mm] = String(m || "").split("-");
+      if (!yy || !mm) return "-";
+      return `${yy.slice(2)} Q${Math.ceil(Number(mm) / 3)}`;
+    };
+    const monthDisp = m => String(m || "").slice(2).replace("-", ".");
+
+    const recs = [];
+    const pushRows = (arr, kindCode, kindLabel) => {
+      (arr || []).forEach((r, idx) => {
+        const pid = `${kindCode}:${idx}:${r.name || ""}`;
+        const prop = [r.prop_role || r.proposal_role, r.prop_level || r.proposal_level].filter(Boolean).join(" · ") || "(미지정)";
+        months.forEach(m => {
+          const cell = (r.calc || {})[m] || { mm: 0, cost: 0 };
+          if (!num(cell.mm) && !num(cell.cost)) return;
+          recs.push({
+            pid,
+            kind: kindLabel,
+            dept: String(r.dept || "").trim() || "(미지정)",
+            area: String(r.area || "").trim() || "(미지정)",
+            system: String(r.system || "").trim() || "(미지정)",
+            site: String(r.site || "").trim() || "(미지정)",
+            grade: String(r.grade || "").trim() || "(미지정)",
+            proposal: prop,
+            role: String(r.role || "").trim() || "(미지정)",
+            vendor: kindCode === "internal" ? "내부" : (String(r.vendor || "").trim() || "외주(미지정)"),
+            name: String(r.name || "").trim() || `${kindLabel} #${idx + 1}`,
+            phase: phaseOf(m),
+            q: quarterOf(m),
+            month: monthDisp(m),
+            _ym: m,
+            mm: num(cell.mm),
+            cost: num(cell.cost)
+          });
+        });
+      });
+    };
+    if (scope !== "external") pushRows(calc.details.internal_labor, "internal", "내부");
+    if (scope !== "internal") pushRows(calc.details.external_labor, "external", "외주");
+
+    const uniq = arr => [...new Set(arr)];
+    const agg = list => {
+      if (!list.length) return 0;
+      if (metric === "mm") return pyRound(list.reduce((s, x) => s + x.mm, 0), 2);
+      if (metric === "cost") return pyRound(list.reduce((s, x) => s + x.cost, 0), 2);
+      return new Set(list.map(x => x.pid)).size;
+    };
+
+    const col1Keys = uniq(recs.map(x => x[c1]));
+    const colSpecs = [], colGroups = [];
+    if (c2 === "none") {
+      col1Keys.forEach(k1 => { colSpecs.push({ k1, k2: null, key: k1 }); colGroups.push({ k1, span: 1 }); });
+    } else {
+      col1Keys.forEach(k1 => {
+        const k2s = uniq(recs.filter(x => x[c1] === k1).map(x => x[c2]));
+        k2s.forEach(k2 => colSpecs.push({ k1, k2, key: `${k1}||${k2}` }));
+        colGroups.push({ k1, span: k2s.length });
+      });
+    }
+
+    const row1Keys = uniq(recs.map(x => x[r1]));
+    const grandTotal = agg(recs);
+    const grandCells = colSpecs.map(cs => agg(recs.filter(x => x[c1] === cs.k1 && (!cs.k2 || x[c2] === cs.k2))));
+
+    const rowTree = row1Keys.map(k1 => {
+      const sub = recs.filter(x => x[r1] === k1);
+      const total = agg(sub);
+      const cells = colSpecs.map(cs => agg(sub.filter(x => x[c1] === cs.k1 && (!cs.k2 || x[c2] === cs.k2))));
+      const children = r2 === "none" ? [] : uniq(sub.map(x => x[r2])).map(k2 => {
+        const ch = sub.filter(x => x[r2] === k2);
+        const ct = agg(ch);
+        return {
+          k1, k2, total: ct, share: grandTotal > 0 ? pyRound((ct / grandTotal) * 100, 1) : 0,
+          cells: colSpecs.map(cs => agg(ch.filter(x => x[c1] === cs.k1 && (!cs.k2 || x[c2] === cs.k2))))
+        };
+      });
+      return { k1, total, share: grandTotal > 0 ? pyRound((total / grandTotal) * 100, 1) : 0, cells, children };
+    });
+
+    return {
+      valid: true, r1, r2, c1, c2, metric, scope,
+      colGroups, colSpecs, rowTree, grandCells, grandTotal,
+      totalPeople: new Set(recs.map(x => x.pid)).size
+    };
+  }
+
+  // ---------------- 스마트 시뮬레이션: 등급별 마진 구조 + 규칙 기반 추천 엔진 ----------------
+  PC.Calc = Object.assign(PC.Calc || {}, {
+    OLAP_DIMS, validateOlapAxes, olapPivot, phaseMatrix, fxRateBetween, fxSummary,
+    byEmp, rateChange, siteRateFactor, proposalRate, estimateFromPlan, DEPT_BASIS,
+    deptSummary, phaseDeptSummary, orderRows, rankOf, compareVersions,
+    calculateProjectCost, calculateEstimate, resolveInternalRate, rateSteps,
+    rateStepIssue, distributeMonthly, staffStats
+  });
+  if (typeof module !== "undefined" && module.exports) {
+    require("./calc-sim.js");
+    module.exports = PC.Calc;
+  }
 })(typeof window !== "undefined" ? window : globalThis);

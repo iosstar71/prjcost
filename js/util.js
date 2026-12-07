@@ -60,8 +60,29 @@
   // 화면 표시
   const esc = s => String(s === null || s === undefined ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const won = v => Math.round(num(v)).toLocaleString("ko-KR");
-  const man = v => (Math.round(num(v) / 10000)).toLocaleString("ko-KR");   // 만 원 단위
+  const man = v => (Math.round(num(v) / 10000)).toLocaleString("ko-KR");   // 만 원 단위 (좁은 보조 설명 전용)
   const pct = v => `${num(v).toFixed(1)}%`;
+  const mmFmt = v => num(v).toFixed(2);
+  const CURRENCIES = [
+    { code: "KRW", sym: "₩", name: "원 (KRW)", dec: 0, defRate: 1 },
+    { code: "USD", sym: "$", name: "달러 (USD)", dec: 2, defRate: 1400 },
+    { code: "EUR", sym: "€", name: "유로 (EUR)", dec: 2, defRate: 1520 },
+    { code: "JPY", sym: "¥", name: "엔 (JPY)", dec: 0, defRate: 9.5 },
+    { code: "CNY", sym: "¥", name: "위안 (CNY)", dec: 2, defRate: 195 }
+  ];
+  const DEFAULT_FX_RATES = { KRW: 1, USD: 1400, EUR: 1520, JPY: 9.5, CNY: 195 };
+  const fxMeta = code => CURRENCIES.find(c => c.code === code) || CURRENCIES[0];
+  const fxSym = code => fxMeta(code).sym;
+  const fxFmt = (v, code) => {
+    const m = fxMeta(code);
+    const n = num(v);
+    return m.dec === 0 ? Math.round(n).toLocaleString("ko-KR") : n.toLocaleString("ko-KR", { minimumFractionDigits: m.dec, maximumFractionDigits: m.dec });
+  };
+  const fxAmt = (v, code, showKrwSym) => {
+    const c = code || "KRW";
+    if (c === "KRW") return showKrwSym ? `₩${won(v)}` : won(v);
+    return `${fxSym(c)}${fxFmt(v, c)}`;
+  };
   const clone = o => JSON.parse(JSON.stringify(o));
   const stamp = (d = new Date()) => {
     const p = n => String(n).padStart(2, "0");
@@ -72,8 +93,20 @@
     return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
   };
   // 파일 이름에 쓸 수 있는 ID (원본과 같은 규칙: 영문 · 숫자 · 한글 · - _ 만)
+  const dotYm = s => String(s || "").slice(0, 10).replace(/-/g, ".");
+  const lastDayYm = ym => {
+    const [y, m] = String(ym || "").split("-").map(Number);
+    if (!y || !m) return String(ym || "");
+    return `${ym}-${String(new Date(y, m, 0).getDate()).padStart(2, "0")}`;
+  };
+  const DIST_MODE_LABEL = { equal_total: "총액 균등", equal_active: "투입월 균등", mm_prop: "투입공수 비례", fill_all: "매달 같은 금액", manual: "월별 직접", pct_revenue: "매출 비율 (%)", pct_cost: "직접원가 비율 (%)" };
+  const textHeight = (text, width, opts = {}) => {
+    const pad = opts.pad ?? 2, lh = opts.lh ?? 16, extra = opts.extra ?? 6, min = opts.min ?? 20, max = opts.max ?? 400;
+    const lines = String(text || "").split(/\r?\n/).reduce((n, l) => n + Math.max(1, Math.ceil([...l].reduce((w, ch) => w + (ch.charCodeAt(0) > 255 ? 2 : 1), 0) / Math.max(10, width - pad))), 0);
+    return Math.max(min, Math.min(max, lines * lh + extra));
+  };
   const safeId = id => String(id || "PRJ-NEW").split("").filter(c => /[\p{L}\p{N}_-]/u.test(c)).join("") || "PRJ-NEW";
 
-  const PC = root.PC = Object.assign(root.PC || {}, { num, isBlank, pyRound, normalizeYm, monthRange, esc, won, man, pct, clone, stamp, nowText, safeId });
+  const PC = root.PC = Object.assign(root.PC || {}, { num, isBlank, pyRound, normalizeYm, monthRange, esc, won, man, pct, mmFmt, CURRENCIES, DEFAULT_FX_RATES, fxMeta, fxSym, fxFmt, fxAmt, clone, stamp, nowText, safeId, dotYm, lastDayYm, DIST_MODE_LABEL, textHeight });
   if (typeof module !== "undefined" && module.exports) module.exports = PC;
 })(typeof window !== "undefined" ? window : globalThis);

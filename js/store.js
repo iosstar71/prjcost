@@ -116,8 +116,8 @@
       let wb;
       try { wb = await X.read(f); }
       catch (e) { await this._quarantine(dir, file, "bad_project"); throw new Error(`파일이 손상되어 backups 폴더로 옮겼습니다: ${file}`); }
-      const json = X.readJson(wb.sheet("State_JSON"));
-      if (!json) throw new Error(`${file} 에 프로젝트 자료(State_JSON 시트)가 없습니다. 이 프로그램으로 저장한 파일인지 확인하세요.`);
+      const json = PC.Workbook.readStateJson(wb);
+      if (!json) throw new Error(`${file} 에 프로젝트 자료(State_Master / State_JSON 시트)가 없습니다. 이 프로그램으로 저장한 파일인지 확인하세요.`);
       return { project: M.normalize(PC.clone(json), master), raw: json, mtime: f.lastModified };
     },
     fileFor(project) { return `${safeId(project.project_id)}.xlsx`; },
@@ -166,22 +166,36 @@
       return out.sort((a, b) => a.localeCompare(b, "ko"));
     },
     async templateFile(name) { return this._file(await this._sub("templates"), name); },
-    // 기본 양식이 폴더에 없으면 넣어 줌 (이미 있으면 사용자가 고친 것이므로 그대로)
-    async ensureTemplates() {
+    // 기본 양식 자동 동기화: 앱 버전이 바뀌었거나 force=true면 최신 내장 양식으로 자동 업데이트, 같은 버전이면 없는 파일만 보충
+    async ensureTemplates(force = false) {
       const dir = await this._sub("templates"), all = PC.BUILTIN_TEMPLATES || {};
+      const ver = (PC.CONFIG && PC.CONFIG.VERSION) || PC.VERSION || "v1.3.5";
+      let savedVer = "";
+      try { const vf = await this._file(dir, ".template_version"); if (vf) savedVer = (await vf.text()).trim(); } catch (e) {}
+      const needUpdate = force || savedVer !== ver;
+      let updated = 0;
       for (const [name, b64] of Object.entries(all)) {
-        if (await this._file(dir, name)) continue;
+        if (!needUpdate && await this._file(dir, name)) continue;
         const bin = atob(b64), bytes = new Uint8Array(bin.length);
         for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
         await this._write(dir, name, new Blob([bytes]));
+        updated++;
       }
+      if (needUpdate) {
+        try { await this._write(dir, ".template_version", new Blob([ver], { type: "text/plain" })); } catch (e) {}
+      }
+      return { updated, version: ver };
     },
+    async syncBuiltinTemplates() { return this.ensureTemplates(true); },
 
     // ---- 올리기 (폴더 밖의 엑셀): 이 프로그램이 저장한 파일 또는 업로드 양식 ----
     async readUpload(fileObj, master) {
       const wb = await X.read(fileObj);
-      const json = X.readJson(wb.sheet("State_JSON"));
-      if (json) return M.normalize(json, master);
+      const json = PC.Workbook.readStateJson(wb);
+      if (json) {
+        const merged = wb.sheet("월별투입(원본)") ? PC.Workbook.parseWorkingReview(wb, json) : json;
+        return M.normalize(merged, master);
+      }
       const first = wb.sheets.find(s => !s.hidden);
       if (!first) throw new Error("읽을 시트가 없습니다.");
       return M.fromTemplateRows(first.rows.slice(1), master);

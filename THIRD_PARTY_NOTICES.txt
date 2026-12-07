@@ -1,0 +1,10 @@
+IOSTAR-PM Cost — Third-Party Open Source Notices
+
+This software bundles the following open-source component(s):
+
+1. Pretendard Font (assets/fonts/)
+   - Copyright (c) 2021, Kil Hyung-jin (https://github.com/orioncactus/pretendard)
+   - License: SIL Open Font License, Version 1.1 (OFL-1.1)
+   - Full license text: assets/fonts/Pretendard-LICENSE.txt
+   - Notice: Licensed under SIL OFL 1.1. Free for commercial and non-commercial use,
+     redistribution, and bundling with software.

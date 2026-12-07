@@ -1,0 +1,509 @@
+// =============================================================================
+// 핵심 입력 탭 — 프로젝트 정보 · 내부/외주 인력 · 경비 · 분할계약 · 견적서 (js/views/core.js)
+// =============================================================================
+(function (root) {
+  "use strict";
+  const PC = root.PC;
+  const { esc, won, man, num, icon, mmFmt, CURRENCIES, fxSym, fxAmt, fxFmt } = PC;
+  const M = PC.Model;
+  const V = PC._V;
+  const {
+    args, btn, foldChip, del, money, inp, mmValStr, mmInp, fxBadge, baseAmt, shortPeriod,
+    fxBreakdownLine, fxInpWrap, fxFootLine, sel, chk, field, head, subHead,
+    empty, sumBy, amtPct, GRID_HINT, gridTable, monthCols,
+    systemCol, siteCol, propCols, deptChoices, deptColumn, sortBtn,
+    rateChanges, rateTitle, rateNote, rateNotes, empCol, empNotes, empView,
+    sandboxDiffSet, sandboxDiffChip, laborTab, mmTarget, ratioBanner
+  } = V;
+
+  function info(p, c, ctx) {
+    const dateType = p.date_mode === "date" ? "date" : "month";
+    const toMode = v => (dateType === "date" ? (String(v || "").length === 7 ? `${v}-01` : v) : String(v || "").slice(0, 7));
+    const fileText = ctx.file ? `projects/${ctx.file}` : "저장 전 — 처음 저장할 때 프로젝트 ID 로 파일 이름이 정해집니다";
+    const s = c.summary, fx = PC.Calc.fxSummary(p, c);
+    const ir = s.internal_ratio || { actual: 0, target: 0, met: true, basis: "mm" };
+    const compOpen = (ctx.compOpen && ctx.compOpen.info) || {};
+    const compList = PC.Calc.phaseMatrix(p, c).composition;
+    const anyOpen = compList.some(g => g.items.length > 0 && compOpen[g.key]);
+    const hasDetails = compList.some(g => g.items.length > 0);
+    const periodText = c.months.length ? `${c.months[0].slice(2).replace("-", ".")}~${c.months[c.months.length - 1].slice(2).replace("-", ".")} (${c.months.length}개월)` : "-";
+    const foreignCurs = fx.enabled ? (fx.used_currencies || []).filter(cur => cur !== "KRW") : [];
+    const hasForeign = foreignCurs.length > 0;
+    const comp = compList.map(g => {
+      const fxLine = hasForeign ? fxBreakdownLine(fx.group_by_currency[g.key], true) : "";
+      const isOpen = !!compOpen[g.key];
+      const canToggle = g.items.length > 0;
+      const chev = canToggle ? `<span class="comp-chev">${isOpen ? icon("chevDown", "ic-xs") : icon("chevRight", "ic-xs")}</span>` : `<span class="comp-chev muted">·</span>`;
+      const cntTag = canToggle ? `<span class="comp-cnt">${g.items.length}</span>` : "";
+      const rowAttr = canToggle ? ` class="cg clickable" data-act="toggleCompGroup" data-args="${args("info", g.key)}" title="클릭하여 세부 항목 ${isOpen ? "접기" : "펼치기"}"` : ` class="cg"`;
+      return `
+      <tr${rowAttr}><td class="l">${chev}<b>${esc(g.label)}</b>${cntTag}</td><td class="num"><b>${baseAmt(g.amount, p)}</b>${fxLine ? `<span class="fx-subline">${esc(fxLine)}</span>` : ""}</td><td class="num"><b>${g.share.toFixed(1)}%</b></td><td class="bar-cell"><span class="bar"><i class="k-${g.key}" style="width:${Math.min(100, g.share)}%"></i></span></td></tr>
+      ${isOpen ? g.items.map(it => {
+        const origTxt = it.currency && it.currency !== (p.base_currency || "KRW") && it.orig_amount !== undefined
+          ? `${fxAmt(it.orig_amount, it.currency, true)}<span class="sub-fx-val">${baseAmt(it.amount, p)}</span>`
+          : baseAmt(it.amount, p);
+        return `<tr class="ci"><td class="l">${esc(it.name)}</td><td class="num">${origTxt}</td><td class="num">${it.share.toFixed(1)}%</td><td class="bar-cell"><span class="bar thin"><i class="k-${g.key}" style="width:${Math.min(100, it.share)}%"></i></span></td></tr>`;
+      }).join("") : ""}`;
+    }).join("");
+
+    const marginTxt = s.revenue > 0 ? `${s.margin_rate.toFixed(1)}%` : "-";
+    const costPctTxt = s.revenue > 0 ? `${num(s.cost_ratio).toFixed(1)}%` : "-";
+    const costBarW = s.revenue > 0 ? Math.min(100, (s.total_cost / s.revenue) * 100) : 0;
+    const profBarW = s.revenue > 0 && s.margin_rate > 0 ? Math.min(100, s.margin_rate) : 0;
+    const fxAllLine = hasForeign ? `${won(fx.by_currency.KRW || 0)} + ${foreignCurs.map(cur => fxAmt(fx.by_currency[cur] || 0, cur, true)).join(" + ")}` : "";
+    const fxSubTotalRows = hasForeign ? `
+      <tr class="fx-sub-total"><td class="l">원화 원가 합계</td><td class="num">${won(fx.by_currency.KRW || 0)}</td><td class="num muted">KRW</td><td></td></tr>
+      ${foreignCurs.map(cur => {
+        const cm = PC.fxMeta(cur), r = (fx.rates && fx.rates[cur]) ? fx.rates[cur] : cm.defRate;
+        return `<tr class="fx-sub-total"><td class="l">${esc(cm.name)} 원가 합계</td><td class="num">${esc(fxAmt(fx.by_currency[cur] || 0, cur, true))}</td><td class="num muted">환율 ${esc(won(r))}</td><td></td></tr>`;
+      }).join("")}` : "";
+
+    const totMm = num(ir.total_mm), intMm = num(ir.internal_mm), extMm = num(ir.external_mm);
+    const intMmPct = totMm > 0 ? (intMm / totMm) * 100 : 0;
+    const extMmPct = totMm > 0 ? (extMm / totMm) * 100 : 0;
+    const tgtPct = num(ir.target);
+    const tgtMm = totMm > 0 && tgtPct > 0 ? PC.pyRound((totMm * tgtPct) / 100, 2) : 0;
+    const mmMet = tgtPct <= 0 || intMmPct >= tgtPct;
+
+    return head("info", "프로젝트 개요", fileText,
+      ctx.file ? btn("프로젝트 지우기", "deleteProject", [], "sm danger", "파일은 backups/deleted 로 옮겨집니다", "trash") : "")
+      + `<div class="info-layout"><div class="form-grid">
+      ${field("프로젝트 ID", inp("project_id", p.project_id), { help: ctx.file ? "이미 저장한 프로젝트는 ID 를 바꿔도 같은 파일에 저장됩니다" : "" })}
+      ${field("프로젝트명", inp("project_name", p.project_name))}
+      ${field("고객사", inp("client_name", p.client_name))}
+      ${field("프로젝트 PM", inp("pm_name", p.pm_name, { ph: "예: 김철수 PM" }))}
+      ${field("영업대표", inp("sales_rep", p.sales_rep, { ph: "예: 박영희 매니저" }))}
+      ${field("기간 입력 단위", sel("date_mode", p.date_mode || "month", [{ v: "month", t: "월 (YYYY-MM)" }, { v: "date", t: "일자 (YYYY-MM-DD)" }]))}
+      ${field("시작", inp("start_date", toMode(p.start_date), { type: dateType }))}
+      ${field("종료", inp("end_date", toMode(p.end_date), { type: dateType }), { help: `${c.months.length}개월 · ${c.months[0] || ""} ~ ${c.months[c.months.length - 1] || ""}` })}
+      ${field("계약 매출", inp("contract_revenue", p.contract_revenue, { money: true }))}
+      ${field("목표 허들률 (%)", inp("target_hurdle_rate", p.target_hurdle_rate, { type: "number", step: "0.1" }))}
+      ${field("내부인력 목표율 (%)", inp("min_internal_ratio", p.min_internal_ratio || "", { type: "number", step: "0.1", ph: "0 (제한 없음)" }), { help: "공수(MM) 기준 내부인력 의무 투입 목표" })}
+      ${field("프로젝트 Type", inp("project_type", p.project_type, { ph: "예: SI-AD" }))}
+      ${field("프로젝트 설명", `<textarea rows="4" data-bind="description" data-type="text" placeholder="배경 · 범위 · 특이사항">${esc(p.description)}</textarea>`, { full: true })}
+    </div>
+    <section class="sub-card comp-card">${subHead("원가 구성", `기간 ${periodText}${fx.multi_currency ? " · 설정 환율 적용" : ""}`, hasDetails ? foldChip(anyOpen ? "모두 접기" : "모두 펼치기", "toggleCompAll", ["info"], anyOpen, "원가 구성 세부 항목 전체 펼치기/접기") : "")}
+      <table class="comp">
+      <thead>
+        <tr><th class="l">항목</th><th class="num">금액</th><th class="num">비율</th><th class="bar-cell">비중</th></tr>
+      </thead>
+      <tbody>
+        <tr class="rev-row"><td class="l"><b>계약 매출</b></td><td class="num"><b>${baseAmt(s.revenue, p)}</b></td><td class="num muted">${s.revenue > 0 ? "100.0%" : "-"}</td><td></td></tr>
+        <tr class="em"><td class="l"><b>${hasForeign ? "원화기준 총 원가" : "총 원가"}</b>${hasForeign ? '<span class="fx-subline">기준환율 적용</span>' : ""}</td><td class="num"><b>${baseAmt(s.total_cost, p)}</b>${fxAllLine ? `<span class="fx-subline">${esc(fxAllLine)}</span>` : ""}</td><td class="num"><b>${costPctTxt}</b></td><td class="bar-cell"><span class="bar"><i class="k-internal_labor" style="width:${costBarW.toFixed(1)}%"></i></span></td></tr>
+        <tr class="profit-row"><td class="l"><b>예상 이익 · 이익률</b>${hasForeign ? '<span class="fx-subline">기준환율 적용</span>' : ""}</td><td class="num"><b>${baseAmt(s.profit, p)}</b></td><td class="num ${s.revenue > 0 ? (s.hurdle_met ? "ok" : "bad") : ""}"><b>${marginTxt}</b></td><td class="bar-cell"><span class="bar"><i class="k-expense" style="width:${profBarW.toFixed(1)}%"></i></span></td></tr>
+        <tr><td class="l">목표 허들률${s.revenue > 0 && s.hurdle_rate > 0 ? ` <span class="tag ${s.hurdle_met ? "ok" : "bad"}">${s.hurdle_met ? "달성" : "미달"}</span>` : ""}</td><td></td><td class="num"><b>${s.hurdle_rate.toFixed(1)}%</b></td><td></td></tr>
+        <tr class="${s.revenue > 0 ? (s.hurdle_met ? "ok" : "bad") : ""}"><td class="l">허들 대비 차이</td><td></td><td class="num"><b>${s.hurdle_gap >= 0 ? "+" : ""}${s.hurdle_gap.toFixed(1)}%p</b></td><td></td></tr>
+        <tr class="sec-divider"><td colspan="4">원가 세부 내역 (총 원가 대비 비중${hasForeign ? " · 통화 자동 분리" : ""})</td></tr>
+        ${comp}
+        ${fxSubTotalRows}
+        <tr class="sec-divider"><td colspan="4">인력 구성 (공수 MM 기준)</td></tr>
+        <tr class="em"><td class="l"><b>총 투입</b></td><td class="num"><b>${mmFmt(totMm)} MM</b></td><td class="num"><b>${totMm > 0 ? "100.0%" : "-"}</b></td><td class="bar-cell"><span class="bar"><i class="k-internal_labor" style="width:${totMm > 0 ? 100 : 0}%"></i></span></td></tr>
+        <tr><td class="l">내부 인력</td><td class="num">${mmFmt(intMm)} MM</td><td class="num">${intMmPct.toFixed(1)}%</td><td class="bar-cell"><span class="bar thin"><i class="k-internal_labor" style="width:${Math.min(100, intMmPct).toFixed(1)}%"></i></span></td></tr>
+        <tr><td class="l">외주 인력</td><td class="num">${mmFmt(extMm)} MM</td><td class="num">${extMmPct.toFixed(1)}%</td><td class="bar-cell"><span class="bar thin"><i class="k-external_labor" style="width:${Math.min(100, extMmPct).toFixed(1)}%"></i></span></td></tr>
+        ${tgtPct > 0 ? `<tr><td class="l">내부인력 목표 <span class="tag ${mmMet ? "ok" : "bad"}">${mmMet ? "달성" : "미달"}</span></td><td class="num">${mmFmt(tgtMm)} MM</td><td class="num"><b>${tgtPct.toFixed(1)}%</b></td><td class="bar-cell"><span class="bar thin"><i class="k-custom_cost" style="width:${Math.min(100, tgtPct).toFixed(1)}%"></i></span></td></tr>` : ""}
+      </tbody></table>
+    </section></div>`;
+  }
+
+  // ---------------- 인력 표 (내부 · 외주 공통) ----------------
+  // 시스템(프로젝트 기준정보) · 고객 제안 직무 · 등급(마스터 — 견적서에 씀, 인력 표에서는 부가정보)
+
+  function internal(p, c, ctx) {
+    const grades = (p.settings.internal_grades || []).map(g => g.grade), areas = p.settings.areas || [];
+    return laborTab("internal_labor", p, c, {
+      orgCols: [
+        { b: "area", t: "text", l: "영역", th: `<th>영역</th>`, cell: (r, base) => `<td>${sel(`${base}.area`, r.area || "", [{ v: "", t: "-" }].concat(areas), { label: "영역", cls: "s-md" })}</td>` },
+        systemCol(p),
+        { b: "role", t: "text", l: "역할", th: `<th class="l">역할</th>`, cell: (r, base) => `<td class="l">${inp(`${base}.role`, r.role, { cls: "w-sm", ph: "PM/PL/개발", label: "역할" })}</td>` },
+        ...deptColumn(p)
+      ],
+      coreCols: [
+        { b: "name", t: "text", l: "성명", th: `<th class="l">성명</th>`, cell: (r, base, i) => `<td class="l"><div class="name-fx-wrap">${inp(`${base}.name`, r.name, { cls: "w-ko5", label: "성명" })}${r._sim_virtual ? '<span class="sim-virt-tag" title="시나리오 시뮬레이션에서 자동 생성된 행">시뮬생성</span>' : ""}${fxBadge(p, "internal_labor", i, r)}</div></td>` },
+        { b: "grade", t: "text", l: "직급", th: `<th>직급</th>`, cell: (r, base) => `<td>${sel(`${base}.grade`, r.grade || "", grades, { label: "직급", cls: "s-ko5" })}</td>` },
+        { b: "tech_grade", t: "text", l: "기술등급", th: `<th>기술등급</th>`, cell: (r, base) => `<td>${sel(`${base}.tech_grade`, r.tech_grade || "", [{ v: "", t: "-" }].concat(p.settings.external_grades || []), { label: "기술등급", cls: "s-ko5" })}</td>` },
+        { b: "target_mm", t: "mm", l: "총MM", th: `<th>총 MM</th>`, cell: (r, base, i) => mmTarget("internal_labor", r, base, i) }
+      ],
+      propCols: [
+        ...propCols(p),
+        siteCol(p),
+        { b: "overhead_eligible", t: "bool", l: "인비례", th: `<th title="내부 인비례 경비(MM × 기준금액)를 매길 인력">인비례</th>`, cell: (r, base) => `<td class="c">${chk(`${base}.overhead_eligible`, r.overhead_eligible, "인비례")}</td>` },
+        empCol(p, "사번", "사번 — 비우면 임시 ID(프로젝트ID-I01). 프로젝트 · 연도가 바뀌어도 같은 사람을 잇는 키")
+      ]
+    }, {
+      icon: "users", title: "내부 인력 투입 계획", addLabel: "내부 인력",
+      total: c.summary.breakdown.internal_labor,
+      byEmp: !!(ctx.empView || {}).internal_labor,
+      colGroups: (ctx.colGroups || {}).internal_labor,
+      selRow: (ctx.selRow || {}).internal_labor,
+      syncDismissed: !!(ctx.syncDismissed || {}).internal_labor,
+      sandbox: ctx.sandbox,
+      sbDiffOnly: !!ctx.sbDiffOnly,
+      top: ratioBanner(c) + `<div class="form-grid compact raise-bar">${field("OT비용 (프로젝트 전체)", inp("ot_cost", p.ot_cost || "", { money: true, ph: "0", label: "OT비용" }), { help: "내부 인건비(노무비)에 들어가고 달에는 고르게 나눔" })}</div>`
+    });
+  }
+
+  function external(p, c, ctx) {
+    const vendors = [...new Set((p.settings.vendor_rates || []).map(v => v.vendor))];
+    const grades = p.settings.external_grades || [], areas = p.settings.areas || [];
+    return laborTab("external_labor", p, c, {
+      orgCols: [
+        { b: "area", t: "text", l: "영역", th: `<th>영역</th>`, cell: (r, base) => `<td>${sel(`${base}.area`, r.area || "", [{ v: "", t: "-" }].concat(areas), { label: "영역", cls: "s-md" })}</td>` },
+        systemCol(p),
+        { b: "role", t: "text", l: "역할", th: `<th class="l">역할</th>`, cell: (r, base) => `<td class="l">${inp(`${base}.role`, r.role, { cls: "w-sm", ph: "개발/디자인", label: "역할" })}</td>` },
+        ...deptColumn(p)
+      ],
+      coreCols: [
+        { b: "name", t: "text", l: "성명", th: `<th class="l">성명</th>`, cell: (r, base, i) => `<td class="l"><div class="name-fx-wrap">${inp(`${base}.name`, r.name, { cls: "w-ko5", label: "성명" })}${r._sim_virtual ? '<span class="sim-virt-tag" title="시나리오 시뮬레이션에서 자동 생성된 행">시뮬생성</span>' : ""}${fxBadge(p, "external_labor", i, r)}</div></td>` },
+        { b: "vendor", t: "text", l: "협력사", th: `<th>협력사</th>`, cell: (r, base) => `<td>${sel(`${base}.vendor`, r.vendor || "", vendors, { label: "외주업체", cls: "s-md" })}</td>` },
+        { b: "grade", t: "text", l: "기술등급", th: `<th>기술등급</th>`, cell: (r, base) => `<td>${sel(`${base}.grade`, r.grade || "", grades, { label: "기술등급", cls: "s-ko5" })}</td>` },
+        { b: "target_mm", t: "mm", l: "총MM", th: `<th>총 MM</th>`, cell: (r, base, i) => mmTarget("external_labor", r, base, i) }
+      ],
+      propCols: [
+        ...propCols(p),
+        siteCol(p),
+        empCol(p, "사번/ID", "외부 ID (선택) — 비우면 임시 ID(프로젝트ID-E01)")
+      ]
+    }, {
+      icon: "partner", title: "외주 인력 투입 계획", addLabel: "외주 인력",
+      total: c.summary.breakdown.external_labor,
+      byEmp: !!(ctx.empView || {}).external_labor,
+      colGroups: (ctx.colGroups || {}).external_labor,
+      selRow: (ctx.selRow || {}).external_labor,
+      syncDismissed: !!(ctx.syncDismissed || {}).external_labor,
+      sandbox: ctx.sandbox,
+      sbDiffOnly: !!ctx.sbDiffOnly,
+      top: ratioBanner(c)
+    });
+  }
+
+  // ---------------- 경비 (일반 · 인비례 · 기타) ----------------
+  const MODES = [{ v: "equal_total", t: "총액 균등 분배" }, { v: "equal_active", t: "투입월 균등 분배" }, { v: "mm_prop", t: "투입공수 비례" }, { v: "fill_all", t: "매달 같은 금액" }, { v: "manual", t: "월별 직접 입력" }, { v: "pct_revenue", t: "매출 비율 (%)" }, { v: "pct_cost", t: "직접원가 비율 (%)" }];
+  const MAT_MODES = [{ v: "equal_total", t: "총액 균등 분배" }, { v: "equal_active", t: "투입월 균등 분배" }, { v: "mm_prop", t: "투입공수 비례" }, { v: "manual", t: "월별 직접 입력" }];
+  function expenseGrid(list, p, c, label, diffSet, filterOn) {
+    const months = c.months, rows = c.details[list], baseCur = p.base_currency || "KRW";
+    const cat = list === "general_expenses" ? "general" : "custom";
+    const accounts = (p.settings.expense_accounts || []).filter(a => a.category === cat).map(a => `<option value="${esc(a.account)}"></option>`).join("");
+    const leftCols = [
+      { b: "name", t: "text", l: "계정", th: `<th class="l">계정 / 항목</th>`, cell: (r, base, i) => `<td class="l"><div class="name-fx-wrap">${inp(`${base}.name`, r.name, { cls: "w-lg", list: `acc_${list}`, label: "계정" })}${r._sim_src === "ai" || r._sim_virtual ? '<span class="sim-virt-tag" title="시나리오 시뮬레이션에서 자동 생성된 행">시뮬생성</span>' : ""}${(r.dist_mode === "pct_revenue" || r.dist_mode === "pct_cost") ? "" : fxBadge(p, list, i, r)}</div></td>` },
+      ...(M.multiDept(p) ? [{ b: "dept", t: "dept", l: "부서", th: `<th title="비우면 공통 — 부서별 손익에서 기준에 따라 나눔">부서</th>`, cell: (r, base) => `<td>${sel(`${base}.dept`, r.dept || "", [{ v: "", t: "공통" }].concat(deptChoices(p)), { label: "부서", cls: "s-md" })}</td>` }] : []),
+      { b: "dist_mode", t: "mode", l: "분배", th: `<th>분배 방식</th>`, cell: (r, base) => `<td>${sel(`${base}.dist_mode`, r.dist_mode || "equal_total", MODES, { label: "분배 방식", cls: "s-mode" })}</td>` },
+      { b: "@amount", t: "num", l: "금액", th: `<th title="총액 균등: 전체 금액 / 매달 같은 금액: 한 달 금액 / 비율(%): 매출·직접원가 대비 %">입력 금액 · 비율</th>`, cell: (r, base) => {
+        if (r.dist_mode === "manual") return `<td class="c"><span class="tag">달마다</span></td>`;
+        if (r.dist_mode === "pct_revenue" || r.dist_mode === "pct_cost") return `<td>${inp(`${base}.rate_input`, r.rate_input || "", { type: "number", step: "0.1", kind: "num", cls: "w-sm", ph: "0", label: "비율(%)" })}<span class="cell-cost">${r.dist_mode === "pct_revenue" ? "매출 %" : "직접원가 %"}</span></td>`;
+        const isFx = p.fx_enabled && r.currency && r.currency !== baseCur;
+        return `<td>${fxInpWrap(isFx, r.currency, inp(r.dist_mode === "fill_all" ? `${base}.unit_input` : `${base}.total_input`, r.dist_mode === "fill_all" ? r.unit_input : r.total_input, { money: true, cls: "w-md", label: "입력 금액" }))}</td>`;
+      } },
+      { b: "@total", t: "skip", l: "합계", th: `<th>합계</th>`, cell: r => {
+        const isPct = r.dist_mode === "pct_revenue" || r.dist_mode === "pct_cost";
+        const isFx = !isPct && p.fx_enabled && r.currency && r.currency !== baseCur;
+        const mainAmt = isFx ? fxAmt(r.orig_total_cost !== undefined ? r.orig_total_cost : r.total_cost, r.currency) : won(r.total_cost);
+        return `<td class="num exp-total-cell"><b>${mainAmt}</b>${isFx ? `<span class="cell-cost">${won(r.total_cost)}</span>` : ""}</td>`;
+      } }
+    ];
+    const mCols = months.map(m => ({ b: `monthly.${m}`, t: "num", l: m, fill: true, th: `<th class="m">${esc(m.slice(2).replace("-", "."))}</th>`,
+      cell: (r, base) => {
+        const isPct = r.dist_mode === "pct_revenue" || r.dist_mode === "pct_cost";
+        const isFx = !isPct && p.fx_enabled && r.currency && r.currency !== baseCur;
+        const origV = isFx && r.orig_monthly ? r.orig_monthly[m] : r.calc_monthly[m];
+        const isAuto = (r.dist_mode || "equal_total") !== "manual";
+        return `<td>${fxInpWrap(isFx, r.currency, inp(`${base}.monthly.${m}`, origV || "", { money: true, cls: isAuto ? "w-sm exp-auto-m" : "w-sm", ph: "0", label: `${m} 금액` }))}</td>`;
+      } }));
+    const cols = leftCols.concat(mCols);
+    const foot = rows.length ? `<tr class="total"><td></td><td colspan="${leftCols.length - 1}" class="l">${label} 합계</td><td class="num">${won(sumBy(rows, r => r.total_cost))}${fxFootLine(rows, baseCur, !!p.fx_enabled)}</td>${months.map(m => `<td class="num">${won(sumBy(rows, r => r.calc_monthly[m]))}${fxFootLine(rows, baseCur, !!p.fx_enabled, m)}</td>`).join("")}</tr>` : "";
+    const rowCls = diffSet ? (_r, i) => [diffSet.has(i) ? "sim-diff-row" : "", filterOn && !diffSet.has(i) ? "sim-diff-hidden" : ""].filter(Boolean).join(" ") : null;
+    return `<datalist id="acc_${list}">${accounts}</datalist>` + gridTable({ list, rows, cols, newLabel: "계정 입력", foot, freezeTo: "name", rowCls });
+  }
+  function expense(p, c, ctx) {
+    const months = c.months, d = c.details, b = c.summary.breakdown, baseCur = p.base_currency || "KRW";
+    const isSb = !!(ctx && ctx.sandbox && ctx.sandbox.active);
+    const sbOnly = !!(ctx && ctx.sbDiffOnly);
+    const genDiff = isSb ? sandboxDiffSet("general_expenses", p, ctx.sandbox) : new Set();
+    const matDiff = isSb ? sandboxDiffSet("materials", p, ctx.sandbox) : new Set();
+    const cusDiff = isSb ? sandboxDiffSet("custom_costs", p, ctx.sandbox) : new Set();
+    const genFilter = isSb && sbOnly && genDiff.size > 0;
+    const matFilter = isSb && sbOnly && matDiff.size > 0;
+    const cusFilter = isSb && sbOnly && cusDiff.size > 0;
+    const accs = p.settings.expense_accounts || [];
+    const mmOvStore = (p.mm_overhead_overrides && typeof p.mm_overhead_overrides === "object") ? p.mm_overhead_overrides : {};
+    const baseAccs = (isSb && ctx.sandbox.baseSnap && ctx.sandbox.baseSnap.settings && ctx.sandbox.baseSnap.settings.expense_accounts) || [];
+    const baseMmOv = (isSb && ctx.sandbox.baseSnap && ctx.sandbox.baseSnap.mm_overhead_overrides) || {};
+    const mmDiff = new Set();
+    if (isSb) {
+      (d.mm_overheads || []).forEach((o, rIdx) => {
+        const curAcc = (typeof o.acc_idx === "number" && accs[o.acc_idx]) ? accs[o.acc_idx] : null;
+        const baseAcc = baseAccs.find(a => a && a.account === o.account && a.category === o.category);
+        const ovKey = `${o.category}:${o.account}`;
+        const ovChanged = JSON.stringify(mmOvStore[ovKey] || {}) !== JSON.stringify(baseMmOv[ovKey] || {});
+        if (!baseAcc || !curAcc || Math.abs(num(curAcc.unit_amount) - num(baseAcc.unit_amount)) >= 0.005 || ovChanged) mmDiff.add(rIdx);
+      });
+    }
+    const mmFilter = isSb && sbOnly && mmDiff.size > 0;
+    const mmRows = (d.mm_overheads || []).map((o, rIdx) => {
+      const i = (typeof o.acc_idx === "number" && accs[o.acc_idx]) ? o.acc_idx : accs.findIndex(a => a && a.account === o.account && a.category === o.category);
+      const accObj = i >= 0 ? accs[i] : null;
+      const cur = (accObj && accObj.currency) || baseCur;
+      const isFx = !!(p.fx_enabled && cur !== baseCur);
+      const ovKey = `${o.category}:${o.account}`, ovMap = mmOvStore[ovKey] || {};
+      const ovCnt = months.filter(m => !PC.isBlank(ovMap[m])).length;
+      const mainTotal = isFx ? fxAmt(o.orig_total_cost !== undefined ? o.orig_total_cost : o.total_cost, cur) : won(o.total_cost);
+      const unitInp = i >= 0 ? fxInpWrap(isFx, cur, inp(`settings.expense_accounts.${i}.unit_amount`, o.unit_amount, { money: true, cls: "mm-unit-inp", label: "기준금액(/MM)" })) : won(o.unit_amount);
+      const accCell = i >= 0 ? inp(`settings.expense_accounts.${i}.account`, o.account, { cls: "w-md", label: "인비례 계정" }) : `<b>${esc(o.account)}</b>`;
+      const catCell = i >= 0 ? sel(`settings.expense_accounts.${i}.category`, o.category, [{ v: "mm_internal", t: "내부 · 인비례 대상" }, { v: "mm_external", t: "외주" }], { label: "대상 인력", cls: "s-md" }) : `<span class="tag">${o.category === "mm_internal" ? "내부 · 인비례 대상" : "외주"}</span>`;
+      const rCls = [isSb && mmDiff.has(rIdx) ? "sim-diff-row" : "", mmFilter && !mmDiff.has(rIdx) ? "sim-diff-hidden" : ""].filter(Boolean).join(" ");
+      return `<tr data-row="${rIdx}"${rCls ? ` class="${rCls}"` : ""}><td class="c nowrap-cell"><div class="cell-flex">${i >= 0 ? btn("", "insertMmOverhead", [i], "icon-only ghost ins", "이 줄 아래에 새 줄 넣기", "plus") + del("settings.expense_accounts", i) : ""}</div></td><td class="l"><div class="name-fx-wrap">${accCell}${ovCnt ? ` <button type="button" class="btn sim-row-reset" data-act="resetMmOverhead" data-args="${args(ovKey)}" title="월별 수기 조정 ${ovCnt}개월 모두 초기화 (자동 계산 복원)">${icon("reset", "ic-xs")}</button>` : ""}${i >= 0 ? fxBadge(p, "settings.expense_accounts", i, accObj) : ""}</div></td>
+        <td>${catCell}</td>
+        <td>${unitInp}</td>
+        <td class="num exp-total-cell"><b>${mainTotal}</b>${isFx ? `<span class="cell-cost">${won(o.total_cost)}</span>` : ""}${ovCnt ? `<span class="cell-cost">수기 ${ovCnt}개월</span>` : ""}</td>
+        ${months.map(m => {
+          const autoV = PC.pyRound(num(o.mm_monthly[m]) * num(o.unit_amount), 2);
+          const hasOv = !PC.isBlank(ovMap[m]);
+          const dispV = hasOv ? num(ovMap[m]) : autoV;
+          const valStr = isFx ? fxFmt(dispV, cur) : won(dispV);
+          const phStr = isFx ? fxFmt(autoV, cur) : won(autoV);
+          const ovInp = `<input type="text" inputmode="decimal" class="mm-ov-inp money${hasOv ? " overridden" : ""}" data-mm-ov="${esc(ovKey)}:${m}" data-auto="${autoV}" data-cur="${esc(cur)}" value="${esc(valStr)}" placeholder="${esc(phStr)}" title="${esc(m)} 인비례 금액 — 직접 수정 가능 (비우거나 자동값 ${phStr} 입력 시 자동 계산 복원)" aria-label="${esc(o.account)} ${m} 금액">`;
+          return `<td>${fxInpWrap(isFx, cur, ovInp)}<span class="cell-cost">${mmFmt(o.mm_monthly[m])} MM${hasOv ? " · 수기" : ""}</span></td>`;
+        }).join("")}</tr>`;
+    }).join("");
+    const mmHead = `<tr><th class="w-del"></th><th class="l">계정</th><th>대상 인력</th><th>기준금액 (/MM)</th><th>합계</th>${months.map(m => `<th class="m">${esc(m.slice(2).replace("-", "."))}</th>`).join("")}</tr>`;
+    const totalAll = b.general_expense + b.internal_overhead + b.external_overhead + b.custom_cost;
+    return head("wallet", "경비 · 재료비", `${b.material ? `재료 ${won(b.material)} · ` : ""}일반 ${won(b.general_expense)} · 인비례 ${won(b.internal_overhead + b.external_overhead)} · 기타 ${won(b.custom_cost)} = ${won(totalAll + b.material)}`, "")
+      + `<div class="stack">
+      <section>${subHead("일반경비", "금액을 넣고 달에 나누는 방식을 고릅니다 · " + GRID_HINT, (isSb ? sandboxDiffChip(genDiff.size, sbOnly) : "") + btn("일반경비", "addRow", ["general_expenses"], "sm", "", "plus"))}${expenseGrid("general_expenses", p, c, "일반경비", isSb ? genDiff : null, genFilter)}</section>
+      <section>${subHead("재료비", "구분 · 내용 · 분배 방식 · 금액 — 총액 균등/투입월/공수 비례 또는 월별 직접 입력 · " + GRID_HINT, (isSb ? sandboxDiffChip(matDiff.size, sbOnly) : "") + btn("재료비", "addRow", ["materials"], "sm", "", "plus"))}
+        ${gridTable({ list: "materials", rows: d.materials || [], newLabel: "구분 입력", freezeTo: "content", rowCls: isSb ? (_r, i) => [matDiff.has(i) ? "sim-diff-row" : "", matFilter && !matDiff.has(i) ? "sim-diff-hidden" : ""].filter(Boolean).join(" ") : null, cols: [
+          { b: "category", t: "text", l: "구분", th: `<th class="l">구분</th>`, cell: (r, base, i) => `<td class="l"><div class="name-fx-wrap">${inp(`${base}.category`, r.category, { cls: "w-md", label: "구분" })}${fxBadge(p, "materials", i, r)}</div></td>` },
+          { b: "content", t: "text", l: "내용", th: `<th class="l">내용</th>`, cell: (r, base) => `<td class="l">${inp(`${base}.content`, r.content, { cls: "w-lg", label: "내용" })}</td>` },
+          { b: "dist_mode", t: "mode", l: "분배", th: `<th>분배 방식</th>`, cell: (r, base) => `<td>${sel(`${base}.dist_mode`, r.dist_mode || "equal_total", MAT_MODES, { label: "분배 방식", cls: "s-mode" })}</td>` },
+          { b: "@amount", t: "num", l: "금액", th: `<th>입력 금액</th>`, cell: (r, base) => {
+            if (r.dist_mode === "manual") return `<td class="c"><span class="tag">달마다</span></td>`;
+            const isFx = p.fx_enabled && r.currency && r.currency !== baseCur;
+            return `<td>${fxInpWrap(isFx, r.currency, inp(`${base}.amount`, r.amount, { money: true, cls: "w-md", label: "금액" }))}</td>`;
+          } },
+          { b: "@total", t: "skip", l: "합계", th: `<th>합계</th>`, cell: r => {
+            const isFx = p.fx_enabled && r.currency && r.currency !== baseCur;
+            const mainAmt = isFx ? fxAmt(r.orig_total_cost !== undefined ? r.orig_total_cost : r.total_cost, r.currency) : won(r.total_cost);
+            return `<td class="num exp-total-cell"><b>${mainAmt}</b>${isFx ? `<span class="cell-cost">${won(r.total_cost)}</span>` : ""}</td>`;
+          } },
+          ...months.map(m => ({ b: `monthly.${m}`, t: "num", l: m, fill: true, th: `<th class="m">${esc(m.slice(2).replace("-", "."))}</th>`,
+            cell: (r, base) => {
+              const isFx = p.fx_enabled && r.currency && r.currency !== baseCur;
+              const origV = isFx && r.orig_monthly ? r.orig_monthly[m] : (r.calc_monthly || {})[m];
+              const isAuto = (r.dist_mode || "equal_total") !== "manual";
+              return `<td>${fxInpWrap(isFx, r.currency, inp(`${base}.monthly.${m}`, origV || "", { money: true, cls: isAuto ? "w-sm exp-auto-m" : "w-sm", ph: "0", label: `${m} 금액` }))}</td>`;
+            } }))
+        ],
+          foot: (d.materials || []).length ? `<tr class="total"><td></td><td colspan="4" class="l">재료비 합계</td><td class="num">${won(b.material)}${fxFootLine(d.materials || [], baseCur, !!p.fx_enabled)}</td>${months.map(m => `<td class="num">${won(sumBy(d.materials || [], r => (r.calc_monthly || {})[m]))}${fxFootLine(d.materials || [], baseCur, !!p.fx_enabled, m)}</td>`).join("")}</tr>` : "" })}</section>
+      <section>${subHead("인비례 경비 (월별 수기 조정 · 이월 지원)", "자동 계산(MM × 기준금액)을 기본으로 하며, 특정 월을 0으로 지우거나 이월금액을 직접 입력할 수 있습니다 · 비우면 자동 계산 복원", (isSb ? sandboxDiffChip(mmDiff.size, sbOnly) : "") + btn("인비례 경비", "addMmOverhead", [], "sm", "", "plus"))}
+        <div class="tbl-wrap"><table class="grid mm-oh-grid" data-freeze="2"><thead>${mmHead}</thead><tbody>${mmRows || empty(months.length + 5, "인비례 계정이 없습니다. 우측 [+ 인비례 경비] 버튼으로 추가하세요.")}
+        ${mmRows ? `<tr class="total"><td></td><td colspan="3" class="l">인비례 합계</td><td class="num exp-total-cell">${won(b.internal_overhead + b.external_overhead)}${fxFootLine(d.mm_overheads || [], baseCur, !!p.fx_enabled)}</td>${months.map(m => `<td class="num">${won(num(d.internal_overhead_monthly[m]) + num(d.external_overhead_monthly[m]))}${fxFootLine(d.mm_overheads || [], baseCur, !!p.fx_enabled, m)}</td>`).join("")}</tr>` : ""}</tbody></table></div></section>
+      <section>${subHead("기타경비", "", (isSb ? sandboxDiffChip(cusDiff.size, sbOnly) : "") + btn("기타경비", "addRow", ["custom_costs"], "sm", "", "plus"))}${expenseGrid("custom_costs", p, c, "기타경비", isSb ? cusDiff : null, cusFilter)}</section>
+    </div>`;
+  }
+
+  // ---------------- 분할계약 (매트릭스형 예산 배정표: 원가 구성 트리(행) × [전체 예산 | 잔액 | 1~5회차](열)) ----------------
+  function phase(p, c, ctx) {
+    const phases = p.phases || [], s = c.summary;
+    const pm = PC.Calc.phaseMatrix(p, c);
+    const compList = pm.composition, pmPhases = pm.phases;
+    const compOpen = (ctx.compOpen && ctx.compOpen.phase) || {};
+    const hiddenMap = ctx.phaseHidden || {};
+    const visIdx = phases.map((_, i) => i).filter(i => !hiddenMap[i]);
+    const hiddenIdx = phases.map((_, i) => i).filter(i => !!hiddenMap[i]);
+    const hasDetails = compList.some(g => g.items.length > 0);
+    const anyOpen = compList.some(g => g.items.length > 0 && compOpen[g.key]);
+
+    const revSum = phases.reduce((a, x) => a + num(x.revenue), 0);
+    const revBal = PC.pyRound(s.revenue - revSum, 2);
+    const costSum = c.phases.reduce((a, x) => a + num(x.cost), 0);
+    const costBal = PC.pyRound(s.total_cost - costSum, 2);
+    const profSum = c.phases.reduce((a, x) => a + num(x.profit), 0);
+    const profBal = PC.pyRound(s.profit - profSum, 2);
+    const mmSum = PC.pyRound(pmPhases.reduce((a, x) => a + num(x.total_mm), 0), 2);
+    const mmBal = PC.pyRound(num(pm.total_mm) - mmSum, 2);
+    const full = phases.length >= 5;
+
+    const balCell = (v, isMm) => {
+      const neg = v < -0.005;
+      const zero = Math.abs(v) < 0.005;
+      const cls = neg ? "num phase-bal phase-neg" : zero ? "num phase-bal muted" : "num phase-bal";
+      const txt = isMm ? (zero ? "0.00 MM" : `${v > 0 ? "" : "-"}${mmFmt(Math.abs(v))} MM`) : (zero ? "0" : `${v < 0 ? "-" : ""}${baseAmt(Math.abs(v), p)}`);
+      return `<td class="${cls}"${neg ? ' title="전체 예산을 초과 배정했습니다"' : ""}>${txt}</td>`;
+    };
+
+    const chipsHtml = phases.length ? `<div class="phase-chips">
+      <span class="muted fs-sm">회차 표시:</span>
+      ${phases.map((ph, i) => {
+        const on = !hiddenMap[i];
+        return `<button type="button" class="phase-chip${on ? " active" : ""}" data-act="togglePhaseVis" data-args="${args(i)}" title="${on ? "클릭하여 열 숨기기" : "클릭하여 열 다시 표시"}">${i + 1}회차 ${on ? "✓" : ""}</button>`;
+      }).join("")}
+      ${hiddenIdx.length ? `<span class="tag warn">숨긴 회차 ${hiddenIdx.length}개 (${hiddenIdx.map(i => `${i + 1}회차`).join("·")}) — 잔액은 전체 ${phases.length}회차 합계 기준</span>` : ""}
+      ${(() => {
+        const seen = new Map(), dup = new Set();
+        (c.phases || []).forEach(x => {
+          const ms = x.start_ym && x.end_ym ? PC.monthRange(x.start_ym, x.end_ym) : [];
+          ms.forEach(m => { if (seen.has(m)) dup.add(m); else seen.set(m, x.phase_no); });
+        });
+        return dup.size ? `<span class="tag bad">기간 겹침 ${dup.size}개월 (${[...dup].slice(0, 4).join(", ")}${dup.size > 4 ? "…" : ""}) — 중복 월 원가가 복수 회차에 합산됩니다</span>` : "";
+      })()}
+    </div>` : "";
+
+    const phHeadCols = visIdx.map(i => {
+      const ph = phases[i];
+      return `<th class="phase-col-th"><div class="phase-th-top"><b>${i + 1}회차</b><button type="button" class="btn ghost-danger icon-only phase-del-btn" data-act="removePhase" data-args="${args(i)}" title="${i + 1}회차 삭제" aria-label="${i + 1}회차 삭제">${icon("trash")}</button></div>
+        <div class="phase-ym-stack">
+          <div class="phase-ym-line"><span>시작</span>${inp(`phases.${i}.start_ym`, ph.start_ym, { type: "month", cls: "phase-ym-inp", label: `${i + 1}회차 시작월` })}</div>
+          <div class="phase-ym-line"><span>종료</span>${inp(`phases.${i}.end_ym`, ph.end_ym, { type: "month", cls: "phase-ym-inp", label: `${i + 1}회차 종료월` })}</div>
+        </div></th>`;
+    }).join("");
+
+    const revRow = `<tr class="rev-row">
+      <td class="l"><b>계약 매출</b></td>
+      <td class="num col-base">${amtPct(`<b>${baseAmt(s.revenue, p)}</b>`)}</td>
+      ${balCell(revBal, false)}
+      ${visIdx.map(i => `<td class="phase-edit-cell">${inp(`phases.${i}.revenue`, phases[i].revenue, { money: true, cls: "phase-rev-inp", label: `${i + 1}회차 매출` })}</td>`).join("")}
+    </tr>`;
+
+    const compRows = compList.map(g => {
+      const isOpen = !!compOpen[g.key];
+      const canToggle = g.items.length > 0;
+      const chev = canToggle ? `<span class="comp-chev">${isOpen ? icon("chevDown", "ic-xs") : icon("chevRight", "ic-xs")}</span>` : `<span class="comp-chev muted">·</span>`;
+      const cntTag = canToggle ? `<span class="comp-cnt">${g.items.length}</span>` : "";
+      const rowAttr = canToggle ? ` class="cg clickable" data-act="toggleCompGroup" data-args="${args("phase", g.key)}" title="클릭하여 세부 항목 ${isOpen ? "접기" : "펼치기"}"` : ` class="cg"`;
+      const gSum = pmPhases.reduce((a, x) => a + num(((x.comp || {})[g.key] || {}).amount), 0);
+      const gBal = PC.pyRound(g.amount - gSum, 2);
+      const mainRow = `<tr${rowAttr}>
+        <td class="l">${chev}<b>${esc(g.label)}</b>${cntTag}</td>
+        <td class="num col-base"><b>${baseAmt(g.amount, p)}</b></td>
+        ${balCell(gBal, false)}
+        ${visIdx.map(i => {
+          const v = num((((pmPhases[i] || {}).comp || {})[g.key] || {}).amount);
+          return `<td class="num">${v ? baseAmt(v, p) : '<span class="muted">0</span>'}</td>`;
+        }).join("")}
+      </tr>`;
+      const childRows = isOpen ? g.items.map(it => {
+        const itSum = pmPhases.reduce((a, x) => a + num((((x.comp || {})[g.key] || {}).items || {})[it.name]), 0);
+        const itBal = PC.pyRound(it.amount - itSum, 2);
+        return `<tr class="ci">
+          <td class="l">${esc(it.name)}</td>
+          <td class="num col-base">${baseAmt(it.amount, p)}</td>
+          ${balCell(itBal, false)}
+          ${visIdx.map(i => {
+            const v = num(((((pmPhases[i] || {}).comp || {})[g.key] || {}).items || {})[it.name]);
+            return `<td class="num">${v ? baseAmt(v, p) : '<span class="muted">0</span>'}</td>`;
+          }).join("")}
+        </tr>`;
+      }).join("") : "";
+      return mainRow + childRows;
+    }).join("");
+
+    const topSummaryRows = `
+      <tr class="em"><td class="l"><b>총 원가</b></td><td class="num col-base">${amtPct(`<b>${baseAmt(s.total_cost, p)}</b>`)}</td>${balCell(costBal, false)}${visIdx.map(i => `<td class="num"><b>${baseAmt((c.phases[i] || {}).cost || 0, p)}</b></td>`).join("")}</tr>
+      <tr class="profit-row"><td class="l"><b>예상 이익 · 이익률</b></td><td class="num col-base">${amtPct(baseAmt(s.profit, p), s.revenue > 0 ? `(${s.margin_rate.toFixed(1)}%)` : "-", s.revenue > 0 ? (s.hurdle_met ? "ok" : "bad") : "")}</td>${balCell(profBal, false)}${visIdx.map(i => {
+        const x = c.phases[i] || { profit: 0, margin_rate: 0, revenue: 0 };
+        const pCls = x.revenue > 0 && s.hurdle_rate > 0 ? (x.hurdle_met ? "ok" : "bad") : "";
+        return `<td class="num">${amtPct(baseAmt(x.profit, p), x.revenue > 0 ? `(${x.margin_rate.toFixed(1)}%)` : "-", pCls)}</td>`;
+      }).join("")}</tr>
+      <tr><td class="l">목표 허들률 (${s.hurdle_rate.toFixed(1)}%)</td><td class="num col-base">${s.revenue > 0 && s.hurdle_rate > 0 ? `<span class="tag ${s.hurdle_met ? "ok" : "bad"}">${s.hurdle_met ? "달성" : "미달"}</span>` : "-"}</td><td class="num phase-bal muted">-</td>${visIdx.map(i => {
+        const x = c.phases[i] || { margin_rate: 0, revenue: 0 };
+        return `<td class="num">${x.revenue > 0 && s.hurdle_rate > 0 ? `<span class="tag ${x.margin_rate >= s.hurdle_rate ? "ok" : "bad"}">${x.margin_rate >= s.hurdle_rate ? "달성" : "미달"}</span>` : '<span class="muted">-</span>'}</td>`;
+      }).join("")}</tr>
+      <tr><td class="l">허들 대비 차이</td><td class="num col-base ${s.revenue > 0 ? (s.hurdle_met ? "up-good" : "up-bad") : "muted"}"><b>${s.revenue > 0 ? `${s.hurdle_gap >= 0 ? "+" : ""}${s.hurdle_gap.toFixed(1)}%p` : "-"}</b></td><td class="num phase-bal muted">-</td>${visIdx.map(i => {
+        const x = c.phases[i] || { margin_rate: 0, revenue: 0 };
+        const g = num(x.hurdle_gap);
+        return `<td class="num ${x.revenue > 0 ? (g >= 0 ? "up-good" : "up-bad") : "muted"}">${x.revenue > 0 ? `${g >= 0 ? "+" : ""}${g.toFixed(1)}%p` : "-"}</td>`;
+      }).join("")}</tr>
+      <tr class="sec-divider"><td colspan="${visIdx.length + 3}">원가 세부 내역</td></tr>`;
+    const staffFootRows = `
+      <tr class="sec-divider"><td colspan="${visIdx.length + 3}">인력 구성 (공수 MM)</td></tr>
+      <tr class="em"><td class="l"><b>총 투입</b></td><td class="num col-base"><b>${mmFmt(pm.total_mm || 0)} MM</b></td>${balCell(mmBal, true)}${visIdx.map(i => `<td class="num"><b>${mmFmt((pmPhases[i] || {}).total_mm || 0)} MM</b></td>`).join("")}</tr>`;
+    const periodSummary = c.months.length ? `${c.months[0].slice(2).replace("-", ".")}~${c.months[c.months.length - 1].slice(2).replace("-", ".")} (${c.months.length}개월)` : "-";
+    const matrixHtml = phases.length
+      ? `<div class="tbl-wrap"><table class="phase-matrix"><thead><tr>
+          <th class="l phase-item-th">항목 <span class="th-sub">원가 구성 계층</span></th>
+          <th class="col-base phase-num-th">전체 예산<br><span class="th-sub">${esc(periodSummary)}</span></th>
+          <th class="phase-bal-th">잔액<br><span class="th-sub">전체 − 합계</span></th>
+          ${phHeadCols}
+        </tr></thead><tbody>${revRow}${topSummaryRows}${compRows}${staffFootRows}</tbody></table></div>`
+      : `<div class="tbl-wrap"><table class="phase-matrix"><tbody>${empty(3, "우측 상단 [+ 회차 추가]를 눌러 1~5회차 분할계약을 등록하세요. 시작월·종료월 기준으로 경비·인건비가 자동 집계됩니다.")}</tbody></table></div>`;
+
+    const actions = (hasDetails && phases.length ? foldChip(anyOpen ? "모두 접기" : "모두 펼치기", "toggleCompAll", ["phase"], anyOpen, "원가 구성 세부 항목 전체 펼치기/접기") : "")
+      + (full ? `<button class="btn primary sm" disabled title="최대 5회차">${icon("plus")}회차 추가</button>` : btn("회차 추가", "addRow", ["phases"], "primary sm", "", "plus"));
+
+    return head("split", "분할계약", revBal && phases.length ? `회차 매출 합이 계약 매출보다 ${baseAmt(Math.abs(revBal), p)} ${revBal > 0 ? "적습니다" : "많습니다"}` : "최대 5회차 · 원가 구성 계층 × [전체 예산 | 잔액 | 회차별] 자동 연동 (경비 수기 조정·이월은 [경비] 탭 반영)", actions)
+      + `<div class="stack">${chipsHtml}${matrixHtml}${V.phaseDepts(p, c)}</div>`;
+  }
+
+  // ---------------- 견적서 ----------------
+  const ROUND_UNITS = [{ v: "1", t: "절사 안 함" }, { v: "10", t: "10원 단위" }, { v: "100", t: "100원 단위" }, { v: "1000", t: "1,000원 단위" }, { v: "10000", t: "10,000원 단위" }, { v: "100000", t: "100,000원 단위" }, { v: "1000000", t: "1,000,000원 단위" }];
+  function estimate(p, c) {
+    const est = c.estimate, st = p.settings;
+    const roles = (st.proposal_roles || []).map(x => x.role), levels = st.proposal_levels || [], sites = st.work_sites || [];
+    const labor = est.labor.map((l, i) => `<tr${l.missing ? ' class="bad-row"' : ""}>
+      <td class="c nowrap-cell"><div class="cell-flex">${btn("", "insertRow", ["estimate.labor", i], "icon-only ghost ins", "이 줄 아래에 새 줄 넣기", "plus")}${del("estimate.labor", i)}</div></td>
+      <td>${sel(`estimate.labor.${i}.role`, l.role || "", [{ v: "", t: "고르세요" }].concat(roles), { label: "제안 직무", cls: "s-md" })}</td>
+      <td>${sel(`estimate.labor.${i}.level`, l.level || "", [{ v: "", t: "고르세요" }].concat(levels), { label: "제안 등급", cls: "s-ko5" })}</td>
+      <td>${sel(`estimate.labor.${i}.site`, l.site || "", [{ v: "", t: "기본(100%)" }].concat(sites), { label: "근무지", cls: "s-sm" })}</td>
+      <td>${mmInp(`estimate.labor.${i}.mm`, l.mm || "", "견적 MM", "w-sm")}</td>
+      <td>${inp(`estimate.labor.${i}.unit_price`, l.unit_price, { money: true, kind: "blank-num", cls: "w-lg", ph: won(l.master_rate), label: "제안 단가" })}${l.site_factor !== 100 ? `<span class="cell-cost">근무지 ×${l.site_factor}%</span>` : ""}</td>
+      <td class="num"><b>${won(l.amount)}</b></td>
+      <td class="l">${inp(`estimate.labor.${i}.memo`, l.memo, { cls: "w-lg", label: "비고" })}</td></tr>`).join("");
+    const items = est.items.map((it, i) => `<tr>
+      <td class="c nowrap-cell"><div class="cell-flex">${btn("", "insertRow", ["estimate.items", i], "icon-only ghost ins", "이 줄 아래에 새 줄 넣기", "plus")}${del("estimate.items", i)}</div></td>
+      <td class="l" colspan="2">${inp(`estimate.items.${i}.item_name`, it.item_name, { cls: "w-xl", label: "항목명" })}</td>
+      <td class="c">${chk(`estimate.items.${i}.no_discount`, !!it.no_discount, "할인 제외(고정비)")}</td>
+      <td>${inp(`estimate.items.${i}.qty`, it.qty, { type: "number", step: "0.01", cls: "w-xs", label: "수량" })}</td>
+      <td>${inp(`estimate.items.${i}.unit_price`, it.unit_price, { money: true, cls: "w-lg", label: "단가" })}</td>
+      <td class="num"><b>${won(it.amount)}</b></td>
+      <td class="l">${inp(`estimate.items.${i}.memo`, it.memo, { cls: "w-lg", label: "비고" })}</td></tr>`).join("");
+    const planMm = sumBy(c.details.internal_labor.concat(c.details.external_labor), r => r.total_mm), estMm = sumBy(est.labor, l => l.mm);
+    const missing = est.labor.filter(l => l.missing).length;
+    const stageNames = { initial: "최초 견적", pr: "PR단계 견적", purchase: "구매 견적" };
+    const activeStage = est.apply_stage || "initial";
+    return head("receipt", "견적서", est.applied_to_revenue ? `${stageNames[activeStage] || "견적"} 금액이 계약 매출에 적용됨` : "근무지별 제안 단가 · 최초 / PR단계 / 구매 견적 3단계 비교 · 비할인 고정비",
+      btn(`${stageNames[activeStage] || "선택 단계"} → 계약 매출`, "applyEstimate", [activeStage], "primary sm", "선택된 단계의 견적 금액을 계약 매출로 씁니다"))
+      + `<div class="form-grid compact">${field("견적번호", inp("estimate.estimate_no", p.estimate.estimate_no, { ph: "EST-2026-001" }))}${field("견적일자", inp("estimate.estimate_date", p.estimate.estimate_date, { type: "date" }))}${field("비고", inp("estimate.note", p.estimate.note, { ph: "조건 · 유효기간" }))}</div>
+      <section class="mt">${subHead("인건비 (고객 제안 직무 · 등급 · 근무지)", `견적 MM ${estMm.toFixed(2)} · 인력 계획 MM ${planMm.toFixed(2)}${missing ? ` · 직무 · 등급이 빠진 줄 ${missing}개` : ""}`,
+        btn("인력 계획에서 가져오기", "estimateFromPlan", [], "sm", "인력의 제안 직무 · 등급 · 근무지별로 MM 을 모아 줄을 만듭니다", "users") + btn("줄", "addRow", ["estimate.labor"], "sm", "", "plus"))}
+      <div class="tbl-wrap"><table class="fill est"><thead><tr><th class="w-del"></th><th>제안 직무</th><th>제안 등급</th><th title="근무지별 제안 단가 가중치는 [기준정보 > 제안 단가]에서 설정">근무지</th><th class="est-mm-th">견적 MM</th><th title="비우면 기준정보의 제안 단가 × 근무지 가중치">제안 단가 (/MM)</th><th>금액</th><th class="l">비고</th></tr></thead><tbody>
+        ${labor || empty(8, "[인력 계획에서 가져오기] 또는 [+ 줄]로 제안 직무 · 등급 · 근무지별 인건비를 넣습니다.")}
+        <tr class="total"><td></td><td colspan="3" class="l">인건비 소계</td><td class="num">${estMm.toFixed(2)}</td><td></td><td class="num">${won(est.labor_total)}</td><td></td></tr></tbody></table></div></section>
+      <section class="mt">${subHead("기타 항목 (SW · HW · 해외 출장비 등)", "할인 제외(고정비)에 체크하면 1·2차 할인과 절사 없이 최종 견적 금액에 그대로 합산됩니다",
+        btn("해외 출장비 (고정비)", "addFixedEstimateItem", [], "sm", "할인율과 무관한 비할인 고정비 항목 추가", "plus") + btn("품목", "addRow", ["estimate.items"], "sm", "", "plus"))}
+      <div class="tbl-wrap"><table class="fill est"><thead><tr><th class="w-del"></th><th class="l" colspan="2">항목명</th><th title="체크 시 1·2차 할인 및 절사 대상에서 제외">할인 제외</th><th>수량</th><th>단가</th><th>금액</th><th class="l">비고</th></tr></thead><tbody>
+        ${items || empty(8, "등록된 품목이 없습니다.")}
+        <tr class="total"><td></td><td colspan="5" class="l">기타 항목 소계${est.fixed_items_total ? ` (비할인 고정비 ${won(est.fixed_items_total)}원 포함)` : ""}</td><td class="num">${won(est.items_total)}</td><td></td></tr>
+      </tbody></table></div></section>
+      <section class="mt">${subHead("단계별 견적 금액 비교 (최초 견적 · PR단계 견적 · 구매 견적)", "PR단계 견적과 구매 견적은 모두 최초 견적(할인 대상 합계) 기준으로 독립 계산됩니다 (비할인 고정비는 할인 없이 합산)")}
+      <div class="tbl-wrap"><table class="est-3col"><thead><tr>
+        <th class="l">견적 단계</th>
+        <th class="col-base"><div class="est-stage-hd"><span>최초 견적</span>${activeStage === "initial" ? '<span class="tag ok">선택</span>' : ""}</div></th>
+        <th class="${activeStage === "pr" ? "col-sim" : ""}"><div class="est-stage-hd"><span>PR단계 견적</span>${activeStage === "pr" ? '<span class="tag ok">선택</span>' : ""}</div></th>
+        <th class="${activeStage === "purchase" ? "col-sim" : ""}"><div class="est-stage-hd"><span>구매 견적</span>${activeStage === "purchase" ? '<span class="tag ok">선택</span>' : ""}</div></th>
+      </tr></thead><tbody>
+        <tr><td class="l">할인 대상 합계 (인건비 + 할인 항목)</td><td class="num col-base">${won(est.discountable_subtotal)}</td><td class="num${activeStage === "pr" ? " col-sim" : ""}">${won(est.discountable_subtotal)}</td><td class="num${activeStage === "purchase" ? " col-sim" : ""}">${won(est.discountable_subtotal)}</td></tr>
+        <tr><td class="l">할인율 (최초 견적 기준)</td>
+          <td class="num col-base muted">0%</td>
+          <td class="num${activeStage === "pr" ? " col-sim" : ""}"><span class="est-disc-inp">${inp("estimate.discount_rate", p.estimate.discount_rate || "", { type: "number", step: "0.1", kind: "num", cls: "w-xs", ph: "0", label: "PR단계 할인율(%)" })} %</span></td>
+          <td class="num${activeStage === "purchase" ? " col-sim" : ""}"><span class="est-disc-inp">${inp("estimate.discount2_rate", p.estimate.discount2_rate || "", { type: "number", step: "0.1", kind: "num", cls: "w-xs", ph: "0", label: "구매 견적 할인율(%)" })} %</span></td></tr>
+        <tr><td class="l">할인 금액</td>
+          <td class="num col-base muted">-</td>
+          <td class="num${activeStage === "pr" ? " col-sim" : ""}">${est.stages.pr.discount ? `− ${won(est.stages.pr.discount)}` : "-"}</td>
+          <td class="num${activeStage === "purchase" ? " col-sim" : ""}">${est.stages.purchase.discount ? `− ${won(est.stages.purchase.discount)}` : "-"}</td></tr>
+        <tr><td class="l">절사 ${sel("estimate.round_unit", String(p.estimate.round_unit || 100000), ROUND_UNITS, { kind: "num", label: "절사 단위", cls: "s-md" })}</td>
+          <td class="num col-base">${est.stages.initial.truncation ? `− ${won(est.stages.initial.truncation)}` : "-"}</td>
+          <td class="num${activeStage === "pr" ? " col-sim" : ""}">${est.stages.pr.truncation ? `− ${won(est.stages.pr.truncation)}` : "-"}</td>
+          <td class="num${activeStage === "purchase" ? " col-sim" : ""}">${est.stages.purchase.truncation ? `− ${won(est.stages.purchase.truncation)}` : "-"}</td></tr>
+        ${est.fixed_items_total > 0 ? `<tr class="auto"><td class="l">비할인 고정비 합산 (해외 출장비 등)</td><td class="num col-base">+ ${won(est.fixed_items_total)}</td><td class="num${activeStage === "pr" ? " col-sim" : ""}">+ ${won(est.fixed_items_total)}</td><td class="num${activeStage === "purchase" ? " col-sim" : ""}">+ ${won(est.fixed_items_total)}</td></tr>` : ""}
+        <tr class="total"><td class="l">단계별 견적 금액 (공급가액)</td>
+          <td class="num col-base est-stage-amt">${won(est.stages.initial.supply_total)}</td>
+          <td class="num${activeStage === "pr" ? " col-sim" : ""} est-stage-amt">${won(est.stages.pr.supply_total)}</td>
+          <td class="num${activeStage === "purchase" ? " col-sim" : ""} est-stage-amt">${won(est.stages.purchase.supply_total)}</td></tr>
+        <tr><td class="l">계약 매출 반영</td>
+          <td class="num col-base">${btn(activeStage === "initial" && est.applied_to_revenue ? "적용 중" : "최초 견적 적용", "applyEstimate", ["initial"], activeStage === "initial" ? "primary sm" : "sm", "최초 견적 금액을 계약 매출에 반영")}</td>
+          <td class="num${activeStage === "pr" ? " col-sim" : ""}">${btn(activeStage === "pr" && est.applied_to_revenue ? "적용 중" : "PR단계 적용", "applyEstimate", ["pr"], activeStage === "pr" ? "primary sm" : "sm", "PR단계 견적 금액을 계약 매출에 반영")}</td>
+          <td class="num${activeStage === "purchase" ? " col-sim" : ""}">${btn(activeStage === "purchase" && est.applied_to_revenue ? "적용 중" : "구매 견적 적용", "applyEstimate", ["purchase"], activeStage === "purchase" ? "primary sm" : "sm", "구매 견적 금액을 계약 매출에 반영")}</td></tr>
+      </tbody></table></div></section>`;
+  }
+
+  Object.assign(V.views, { info, internal, external, expense, phase, estimate });
+})(typeof window !== "undefined" ? window : globalThis);

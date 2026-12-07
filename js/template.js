@@ -4,6 +4,7 @@
 //   - 칸에 자리표시 하나만 있으면 값 그대로 (숫자는 숫자로 → 양식의 통화 · % 서식이 적용됨, 비율은 0.4667 같은 소수)
 //   - 글과 섞여 있으면 글자로 바꿔 넣음 (숫자는 1,234 꼴)
 //  칸의 꾸밈 · 병합 · 열 너비 · 인쇄 설정은 그대로. 수식은 반복 줄에 맞춰 칸 참조만 옮기고, 계산한 값도 넣음 (열 때 Excel 이 다시 계산)
+//  12개월 초과 프로젝트는 5Tier 월 열(월13 … 월N)과 검증 시트 행을 자동 확장
 //  숨긴 시트 「검증」이 있으면 양식 수식 값과 프로그램 값을 맞춰 봄 (fill 결과의 check)
 //  쓸 수 있는 값: KEYS (docs/TEMPLATE_KEYS.md 와 같게)
 // =============================================================================
@@ -26,22 +27,21 @@
     ["최근버전이름", "가장 최근 저장한 버전 이름"], ["최근버전매출", "그 버전의 계약 매출"], ["최근버전마진율", "그 버전의 수주마진율 (소수)"],
     ["견적합계", "견적 합계 (인건비 + 기타, 할인 전)"], ["견적할인율", "견적 할인율 (소수)"], ["견적할인액", "할인 금액"], ["견적절사액", "절사 금액"], ["견적공급가", "견적 금액 (할인 · 절사 후)"],
     ["작성일", "출력한 날 YYYY.MM.DD"], ["최종작성일", "프로젝트를 마지막으로 저장한 날 YYYY.MM.DD"],
-    // 원가상세 (달은 첫 달부터 M1 … M12 — 1년까지, 넘는 달은 빠짐)
-    ["월1 … 월12", "달 머리글 (예: 26.01) — 기간 밖은 빈칸"],
-    ["내부인력.이름", "반복 줄: 성명 · 역할 · 영역 · 시스템 · 부서 · 직급 · 제안직무 · 제안등급 · 단가 · 최초단가 · 변경단가 · 변경월 · MM최초 · MM변경 · 총MM · 금액 · M1 … M12(MM)"],
-    ["외주인력.이름", "반복 줄: 성명 · 역할 · 영역 · 시스템 · 부서 · 업체 · 기술등급 · 제안직무 · 제안등급 · 단가 · 최초단가 · 변경단가 · 변경월 · MM최초 · MM변경 · 총MM · 금액 · M1 … M12(MM)"],
-    ["경비항목.이름", "반복 줄: 구분 · 항목 · 설명(기준정보 계정 설명) · 방식 · 기준금액 · 금액 · M1 … M12(금액)"],
-    ["내부합계.이름 · 외주합계.이름 · 인건비합계.이름", "인원수 · 총MM · 표시MM(양식의 1년 MM) · 금액 · M1 … M12(MM) · C1 … C12(인건비) — 내부 · 전체 금액은 OT비용 포함"],
+    // 원가상세 · 5Tier (12개월 초과 시 월13 … 월N 자동 확장)
+    ["월1 … 월N", "달 머리글 (예: 26.01) — 기간 밖은 빈칸, 12개월 초과 시 자동 확장"],
+    ["내부인력.이름", "반복 줄: 성명 · 역할 · 영역 · 시스템 · 부서 · 직급 · 제안직무 · 제안등급 · 단가 · 최초단가 · 1차변경단가 · 1차변경월 · 2차변경단가 · 2차변경월 · 변경단가 · 변경월 · MM최초 · MM1차변경 · MM2차변경 · MM변경 · 총MM · 투입원가 · 보정원가 · 최종원가 · 평균단가 · 금액 · M1 … MN(MM)"],
+    ["외주인력.이름", "반복 줄: 성명 · 역할 · 영역 · 시스템 · 부서 · 업체 · 기술등급 · 제안직무 · 제안등급 · 단가 · 최초단가 · 1차변경단가 · 1차변경월 · 2차변경단가 · 2차변경월 · 변경단가 · 변경월 · MM최초 · MM1차변경 · MM2차변경 · MM변경 · 총MM · 투입원가 · 보정원가 · 최종원가 · 평균단가 · 금액 · M1 … MN(MM)"],
+    ["경비항목.이름", "반복 줄: 구분 · 항목 · 설명(기준정보 계정 설명) · 방식 · 기준금액 · 금액 · M1 … MN(금액)"],
+    ["내부합계.이름 · 외주합계.이름 · 인건비합계.이름", "인원수 · 총MM · 표시MM · 금액 · M1 … MN(MM) · C1 … CN(인건비) — 내부 · 전체 금액은 OT비용 포함"],
     ["재료비항목.이름", "반복 줄: 구분 · 내용 · 금액"],
-    ["재료비합계.이름", "금액 · M1 … M12"],
-    ["경비합계.이름 · 월원가.이름 · 누적원가.이름", "금액 · M1 … M12 (원가: 내부 · 외주 인건비 + 경비)"]
+    ["재료비합계.이름", "금액 · M1 … MN"],
+    ["경비합계.이름 · 월원가.이름 · 누적원가.이름", "금액 · M1 … MN (원가: 내부 · 외주 인건비 + 경비)"]
   ];
-  const MAX_MONTHS = 12;   // 양식은 1년까지 (월1 … 월12)
-  const MODE = { equal_total: "총액 균등", fill_all: "매달 같은 금액", manual: "월별 직접" };
+  const BASE_MONTHS = 12;   // 기본 템플릿 달 열 개수 (월1 … 월12); 초과 시 동적 확장
+  const MODE = PC.DIST_MODE_LABEL;
   const AI_RESERVE = "AI예비비";
 
-  const dot = s => String(s || "").slice(0, 10).replace(/-/g, ".");
-  const lastDay = ym => { const [y, m] = ym.split("-").map(Number); return `${ym}-${String(new Date(y, m, 0).getDate()).padStart(2, "0")}`; };
+  const dot = PC.dotYm, lastDay = PC.lastDayYm;
   const ymd = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 
   // 프로젝트 · 계산 결과 → 자리표시 값. o: { lastSaved: Date (마지막 저장), today: Date }
@@ -78,25 +78,52 @@
     };
   }
 
-  // 원가상세: 사람 · 경비 줄(반복)과 달별 합계 — 첫 달부터 M1 … M12
+  // 원가상세: 사람 · 경비 줄(반복)과 달별 합계 — 첫 달부터 M1 … MN (12개월 초과 시 자동 확장)
   function detailValues(project, calc) {
-    const d = calc.details, months = calc.months.slice(0, MAX_MONTHS), out = {};
-    for (let i = 1; i <= MAX_MONTHS; i++) out[`월${i}`] = months[i - 1] ? `${months[i - 1].slice(2, 4)}.${months[i - 1].slice(5)}` : "";
-    const perMonth = (f, prefix) => Object.fromEntries(Array.from({ length: MAX_MONTHS }, (_, i) => [`${prefix || "M"}${i + 1}`, months[i] ? f(months[i]) : ""]));
-    // 최초 · 변경 단가: 투입한 첫 달의 단가와 마지막으로 바뀐 단가(단가변경 1차 · 2차), 변경월은 모두(26.03/26.05) — MM 은 최초 단가 · 바뀐 뒤로 나눔
+    const d = calc.details, months = calc.months, M = Math.max(BASE_MONTHS, months.length), out = {};
+    const fxOn = !!project.fx_enabled, baseCur = project.base_currency || "KRW";
+    for (let i = 1; i <= M; i++) out[`월${i}`] = months[i - 1] ? `${months[i - 1].slice(2, 4)}.${months[i - 1].slice(5)}` : "";
+    const perMonth = (f, prefix) => Object.fromEntries(Array.from({ length: M }, (_, i) => [`${prefix || "M"}${i + 1}`, months[i] ? f(months[i]) : ""]));
+    // 최초 · 변경 단가: 투입한 첫 달의 단가와 1차 · 2차 변경단가
+    const dotYm = ym => ym ? `${ym.slice(2, 4)}.${ym.slice(5)}` : "";
     const rateSplit = r => {
-      const x = PC.Calc.rateChange(r, calc.months), has = !!months.length;   // 기간 전체 (양식의 달 열은 1년까지지만 MM · 단가는 전체)
-      return { 최초단가: has ? x.first : "", 변경단가: x.changed === null ? "" : x.changed, 변경월: x.steps.map(t => `${t.ym.slice(2, 4)}.${t.ym.slice(5)}`).join("/"),
-        MM최초: x.mmFirst || "", MM변경: x.mmChanged || "" };
+      const x = PC.Calc.rateChange(r, calc.months), has = !!months.length;
+      const s1 = x.steps[0] || null, s2 = x.steps[1] || null;
+      return {
+        최초단가: has ? x.first : "",
+        변경단가: x.changed === null ? "" : x.changed,
+        변경월: x.steps.map(t => dotYm(t.ym)).join("/"),
+        MM최초: x.mmFirst || "",
+        MM변경: x.mmChanged || "",
+        MM1차변경: s1 ? (s1.mm || "") : "",
+        MM2차변경: s2 ? (s2.mm || "") : "",
+        "1차변경단가": s1 ? s1.rate : "",
+        "2차변경단가": s2 ? s2.rate : "",
+        "1차변경월": s1 ? dotYm(s1.ym) : "",
+        "2차변경월": s2 ? dotYm(s2.ym) : ""
+      };
     };
-    const person = (r, kind) => Object.assign({
-      성명: r.name || "", 역할: r.role || "", 영역: r.area || "", 시스템: r.system || "", 부서: r.dept || "", 제안직무: r.prop_role || "", 제안등급: r.prop_level || "",
-      단가: months.length ? r.calc[months[0]].rate : "", 총MM: r.total_mm, 금액: r.total_cost, 근무지: r.site || ""
-    }, rateSplit(r), kind === "internal" ? { 직급: r.grade || "", 기술등급: r.tech_grade || "" } : { 업체: r.vendor || "", 기술등급: r.grade || "" }, perMonth(m => r.calc[m].mm || ""));
+    const person = (r, kind) => {
+      const rs = rateSplit(r);
+      const firstRate = months.length ? r.calc[months[0]].rate : "";
+      const formulaFixed = Math.round(num(r.total_mm) * num(firstRate));
+      const formulaStep = Math.round(num(rs.MM최초) * num(rs.최초단가) + num(rs.MM1차변경) * num(rs["1차변경단가"]) + num(rs.MM2차변경) * num(rs["2차변경단가"]));
+      const isFx = fxOn && !!r.currency && r.currency !== baseCur;
+      const hasAdj = Math.abs(num(r.adj_amount)) > 1e-6;
+      return Object.assign({
+        성명: r.name || "", 역할: r.role || "", 영역: r.area || "", 시스템: r.system || "", 부서: r.dept || "", 제안직무: r.prop_role || "", 제안등급: r.prop_level || "",
+        단가: firstRate, 총MM: r.total_mm,
+        투입원가: r.base_total_cost !== undefined ? r.base_total_cost : r.total_cost,
+        보정원가: r.total_cost, 최종원가: r.total_cost, 금액: r.total_cost,
+        평균단가: r.avg_rate !== undefined ? r.avg_rate : (r.total_mm > 0 ? pyRound(r.total_cost / r.total_mm, 0) : ""),
+        근무지: r.site || "",
+        _formulaFixed: formulaFixed, _formulaStep: formulaStep, _isFx: isFx, _hasAdj: hasAdj
+      }, rs, kind === "internal" ? { 직급: r.grade || "", 기술등급: r.tech_grade || "" } : { 업체: r.vendor || "", 기술등급: r.grade || "" }, perMonth(m => r.calc[m].mm || ""));
+    };
     out.내부인력 = d.internal_labor.map(r => person(r, "internal"));
     out.외주인력 = d.external_labor.map(r => person(r, "external"));
     const sum = (rows, f) => pyRound(rows.reduce((a, r) => a + num(f(r)), 0), 2);
-    const shownMM = rows => pyRound(months.reduce((a, m) => a + sum(rows, r => r.calc[m].mm), 0), 2);   // 양식에 보이는 달(1년)의 MM
+    const shownMM = rows => pyRound(months.reduce((a, m) => a + sum(rows, r => r.calc[m].mm), 0), 2);
     const laborTotal = rows => Object.assign({ 총MM: sum(rows, r => r.total_mm), 표시MM: shownMM(rows), 금액: sum(rows, r => r.total_cost) }, perMonth(m => sum(rows, r => r.calc[m].mm)), perMonth(m => sum(rows, r => r.calc[m].cost), "C"));
     const people = rows => rows.filter(r => num(r.total_mm)).length;
     const ot = d.ot_monthly || {};
@@ -110,9 +137,9 @@
     const accs = (project.settings || {}).expense_accounts || [];
     const descOf = (name, cat) => { const n = String(name || "").trim(), a = accs.find(x => x.account === n && x.category === cat) || accs.find(x => x.account === n); return (a && a.desc) || ""; };
     const exp = [
-      ...d.general_expenses.map(e => ({ 구분: "일반경비", 항목: e.name || "", 설명: descOf(e.name, "general"), 방식: MODE[e.dist_mode] || "", 기준금액: e.dist_mode === "fill_all" ? num(e.unit_input) : e.dist_mode === "manual" ? "" : num(e.total_input), 금액: e.total_cost, m: e.calc_monthly })),
+      ...d.general_expenses.map(e => ({ 구분: "일반경비", 항목: e.name || "", 설명: descOf(e.name, "general"), 방식: MODE[e.dist_mode] || "", 기준금액: (e.dist_mode === "pct_revenue" || e.dist_mode === "pct_cost") ? `${num(e.rate_input)}%` : e.dist_mode === "fill_all" ? num(e.unit_input) : e.dist_mode === "manual" ? "" : num(e.total_input), 금액: e.total_cost, m: e.calc_monthly })),
       ...(d.mm_overheads || []).map(o => ({ 구분: o.category === "mm_internal" ? "인비례(내부)" : "인비례(외주)", 항목: o.account, 설명: descOf(o.account, o.category), 방식: "MM × 기준금액", 기준금액: o.unit_amount, 금액: o.total_cost, m: o.calc_monthly })),
-      ...d.custom_costs.map(e => ({ 구분: "기타경비", 항목: e.name || "", 설명: descOf(e.name, "custom"), 방식: MODE[e.dist_mode] || "", 기준금액: e.dist_mode === "fill_all" ? num(e.unit_input) : e.dist_mode === "manual" ? "" : num(e.total_input), 금액: e.total_cost, m: e.calc_monthly }))
+      ...d.custom_costs.map(e => ({ 구분: "기타경비", 항목: e.name || "", 설명: descOf(e.name, "custom"), 방식: MODE[e.dist_mode] || "", 기준금액: (e.dist_mode === "pct_revenue" || e.dist_mode === "pct_cost") ? `${num(e.rate_input)}%` : e.dist_mode === "fill_all" ? num(e.unit_input) : e.dist_mode === "manual" ? "" : num(e.total_input), 금액: e.total_cost, m: e.calc_monthly }))
     ];
     out.경비항목 = exp.map(e => Object.assign({ 구분: e.구분, 항목: e.항목, 설명: e.설명, 방식: e.방식, 기준금액: e.기준금액, 금액: e.금액 }, perMonth(m => num(e.m[m]))));
     const expM = m => sum(exp, e => e.m[m]);
@@ -121,7 +148,7 @@
     out.월원가 = Object.assign({ 금액: calc.summary.total_cost }, perMonth(monthCost));
     let cum = 0;
     out.누적원가 = Object.assign({ 금액: "" }, perMonth(m => (cum = pyRound(cum + monthCost(m), 2))));
-    out.기간초과 = calc.months.length > MAX_MONTHS ? `※ 기간 ${calc.months.length}개월 중 앞 ${MAX_MONTHS}개월만 표시` : "";
+    out.기간초과 = "";   // 12개월 초과 시 5Tier 열을 동적 확장하므로 잘림 없음
     return out;
   }
 
@@ -136,6 +163,146 @@
   const CELL = /<c\b[^>]*?(?:\/>|>[\s\S]*?<\/c>)/g;
   const ROW = /<row\b[^>]*\/>|<row\b[^>]*>[\s\S]*?<\/row>/g;
   const colNo = ref => [...ref].reduce((n, ch) => n * 26 + ch.charCodeAt(0) - 64, 0);
+  const colName = n => { let s = ""; while (n > 0) { const m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = (n - m - 1) / 26; } return s; };
+
+  // 12개월 초과 시 5Tier 시트의 월 열({{월12}} 뒤) 동적 확장
+  function expandMonthCols(xml, extra, shared) {
+    if (extra <= 0) return { xml, afterCol: 0 };
+    // {{월12}} 칸의 열 번호 찾기 (예: S = 19)
+    let afterCol = 0;
+    for (const cXml of xml.match(CELL) || []) {
+      const tag = /^<c\b[^>]*?\/?>/.exec(cXml)[0], t = cellText(cXml, (/\st="([^"]*)"/.exec(tag) || [])[1], shared);
+      if (t && /^\s*\{\{\s*월12\s*\}\}\s*$/.test(t)) {
+        const ref = (/\br="([A-Z]+)\d+"/.exec(tag) || [])[1];
+        if (ref) { afterCol = colNo(ref); break; }
+      }
+    }
+    if (!afterCol) return { xml, afterCol: 0 };
+    const lastMonthCol = colName(afterCol + extra);
+
+    // 1) <cols> 확장: afterCol 뒤 열을 +extra 밀고, afterCol+1..afterCol+extra에 월 열 너비 삽입
+    const cm = /<cols>([\s\S]*?)<\/cols>/.exec(xml);
+    if (cm) {
+      const entries = cm[1].match(/<col\b[^>]*\/>/g) || [];
+      let monthWidth = "8", monthAttrs = ' width="8" customWidth="1"';
+      const out = [];
+      const attrOf = (t, a) => Number((new RegExp(`\\b${a}="(\\d+)"`).exec(t) || [])[1]);
+      entries.forEach(t => {
+        const a = attrOf(t, "min"), b = attrOf(t, "max");
+        if (a <= afterCol && afterCol <= b) {
+          const wm = /\bwidth="([^"]+)"/.exec(t);
+          if (wm) { monthWidth = wm[1]; monthAttrs = ` width="${monthWidth}" customWidth="1"`; }
+        }
+        if (b <= afterCol) out.push([a, t]);
+        else if (a > afterCol) out.push([a + extra, t.replace(/\bmin="\d+"/, `min="${a + extra}"`).replace(/\bmax="\d+"/, `max="${b + extra}"`)]);
+        else {
+          out.push([a, t.replace(/\bmax="\d+"/, `max="${afterCol}"`)]);
+          out.push([afterCol + extra + 1, t.replace(/\bmin="\d+"/, `min="${afterCol + extra + 1}"`).replace(/\bmax="\d+"/, `max="${b + extra}"`)]);
+        }
+      });
+      out.push([afterCol + 1, `<col min="${afterCol + 1}" max="${afterCol + extra}"${monthAttrs}/>`]);
+      xml = xml.replace(cm[0], `<cols>${out.sort((x, y) => x[0] - y[0]).map(x => x[1]).join("")}</cols>`);
+    }
+
+    // 2) <sheetData> 각 행: afterCol 뒤 칸을 +extra 밀고, afterCol 칸을 복제해 월13..월N · M13..MN · 합계 수식 삽입
+    const afterName = colName(afterCol);
+    xml = xml.replace(/<sheetData>([\s\S]*?)<\/sheetData>/, (m, body) => `<sheetData>${body.replace(ROW, rowXml => {
+      const r = rowNo(rowXml);
+      if (!r || /\/>$/.test(rowXml)) return rowXml;
+      const openTag = /^<row\b[^>]*>/.exec(rowXml)[0];
+      const cells = rowXml.slice(openTag.length, -6).match(CELL) || [];
+      const newCells = [];
+      cells.forEach(cXml => {
+        const tag = /^<c\b[^>]*?\/?>/.exec(cXml)[0];
+        const rm = /\br="([A-Z]+)(\d+)"/.exec(tag);
+        if (!rm) return newCells.push([0, cXml]);
+        const c = colNo(rm[1]), row = rm[2];
+        // 행 안의 SUM(H5:S5) 같은 가로 합계 수식 범위 확장
+        let cur = cXml;
+        if (/<f\b/.test(cur)) {
+          cur = cur.replace(/(<f\b[^>]*>)([\s\S]*?)(<\/f>)/, (fm, a, f, z) => {
+            const uf = X.xmlUnesc(f);
+            const nf = uf.replace(new RegExp(`(:\\$?)${afterName}(\\$?${row})\\b`, "g"), `$1${lastMonthCol}$2`);
+            return a + X.xmlEsc(nf) + z;
+          });
+        }
+        if (c > afterCol) {
+          const nc = colName(c + extra);
+          cur = cur.replace(/^<c\b([^>]*?)\br="[A-Z]+\d+"/, `<c$1r="${nc}${row}"`);
+          newCells.push([c + extra, cur]);
+          return;
+        }
+        newCells.push([c, cur]);
+        if (c === afterCol) {
+          const sAttr = (/\bs="(\d+)"/.exec(tag) || [])[1];
+          const sPart = sAttr !== undefined ? ` s="${sAttr}"` : "";
+          const t = cellText(cXml, (/\st="([^"]*)"/.exec(tag) || [])[1], shared);
+          const fMatch = /<f\b[^>]*>([\s\S]*?)<\/f>/.exec(cXml);
+          for (let k = 1; k <= extra; k++) {
+            const nc = colName(afterCol + k), mIdx = BASE_MONTHS + k;
+            if (t && /^\s*\{\{\s*월12\s*\}\}\s*$/.test(t)) {
+              newCells.push([afterCol + k, `<c r="${nc}${row}"${sPart} t="inlineStr"><is><t>{{월${mIdx}}}</t></is></c>`]);
+            } else if (t && /^\s*\{\{\s*([^.{}\s]+)\.M12\s*\}\}\s*$/.test(t)) {
+              const prefix = /^\s*\{\{\s*([^.{}\s]+)\.M12\s*\}\}\s*$/.exec(t)[1];
+              newCells.push([afterCol + k, `<c r="${nc}${row}"${sPart} t="inlineStr"><is><t>{{${prefix}.M${mIdx}}}</t></is></c>`]);
+            } else if (fMatch) {
+              const nf = Fm.offset(X.xmlUnesc(fMatch[1]), 0, k);
+              newCells.push([afterCol + k, `<c r="${nc}${row}"${sPart}><f>${X.xmlEsc(nf)}</f></c>`]);
+            } else {
+              newCells.push([afterCol + k, `<c r="${nc}${row}"${sPart}/>`]);
+            }
+          }
+        }
+      });
+      newCells.sort((x, y) => x[0] - y[0]);
+      return `${openTag}${newCells.map(x => x[1]).join("")}</row>`;
+    })}</sheetData>`);
+
+    // 3) <mergeCells> 중 afterCol 뒤 열 참조 이동
+    xml = xml.replace(/<mergeCell\b([^>]*?)\bref="([^"]+)"([^>]*?)\/>/g, (m, a, ref, b) => {
+      const nref = ref.replace(/([A-Z]+)(\d+)/g, (cm, col, row) => {
+        const cn = colNo(col);
+        return `${cn > afterCol ? colName(cn + extra) : col}${row}`;
+      });
+      return `<mergeCell${a}ref="${nref}"${b}/>`;
+    });
+    xml = xml.replace(/<dimension\b[^>]*\/>/, "");
+    return { xml, afterCol };
+  }
+
+  // 12개월 초과 시 「검증」 시트 하단에 5Tier 13번째~N번째 달 검증 행 추가
+  function expandCheckMonths(xml, extra, shared, fiveTierAfterCol) {
+    if (extra <= 0 || !fiveTierAfterCol) return xml;
+    const rows = xml.match(ROW) || [];
+    let tplRow = null, tplRowNo = 0;
+    for (const rXml of rows) {
+      for (const cXml of rXml.match(CELL) || []) {
+        const tag = /^<c\b[^>]*?\/?>/.exec(cXml)[0], t = cellText(cXml, (/\st="([^"]*)"/.exec(tag) || [])[1], shared);
+        if (t && /\{\{\s*인건비합계\.M12\s*\}\}/.test(t)) { tplRow = rXml; tplRowNo = rowNo(rXml); break; }
+      }
+      if (tplRow) break;
+    }
+    if (!tplRow || !tplRowNo) return xml;
+    const extraRows = [];
+    for (let k = 1; k <= extra; k++) {
+      const nr = tplRowNo + k, mIdx = BASE_MONTHS + k, mCol = colName(fiveTierAfterCol + k);
+      let rXml = renumber(tplRow, nr);
+      rXml = rXml.replace(CELL, cXml => {
+        const tag = /^<c\b[^>]*?\/?>/.exec(cXml)[0];
+        const col = (/\br="([A-Z]+)\d+"/.exec(tag) || [])[1];
+        const sAttr = (/\bs="(\d+)"/.exec(tag) || [])[1];
+        const sPart = sAttr !== undefined ? ` s="${sAttr}"` : "";
+        if (col === "A") return `<c r="A${nr}"${sPart} t="inlineStr"><is><t>5Tier ${mIdx}번째 달 MM</t></is></c>`;
+        if (col === "B") return `<c r="B${nr}"${sPart}><f>'인력투입계획 점검(5Tier)'!${mCol}7</f></c>`;
+        if (col === "C") return `<c r="C${nr}"${sPart} t="inlineStr"><is><t>{{인건비합계.M${mIdx}}}</t></is></c>`;
+        if (col === "D") return `<c r="D${nr}"${sPart}><f>B${nr}-C${nr}</f></c>`;
+        return cXml;
+      });
+      extraRows.push(rXml);
+    }
+    return xml.replace(tplRow, tplRow + extraRows.join("")).replace(/<dimension\b[^>]*\/>/, "");
+  }
+
   // 열 숨기기: <cols> 의 범위를 열 하나씩 나눠 hidden 을 붙임 (없는 열은 새로)
   function hideCols(xml, set) {
     const m = /<cols>([\s\S]*?)<\/cols>/.exec(xml);
@@ -164,9 +331,6 @@
   // 반복 줄로 줄이 늘어난 시트의 줄 번호 바꾸기. grow: [[템플릿 줄, 늘어난 줄 수]]
   const newRowOf = grow => old => old + grow.filter(([r]) => r < old).reduce((a, [, k]) => a + k, 0);
   // 수식의 칸 참조 옮기기 (sheet 의 원래 r 줄, 반복 j 번째 복사본에 있는 수식)
-  //  - 범위의 끝이 반복 줄이면 늘어난 줄까지 넓힘: SUM(O5:O6) → 사람 3명이면 SUM(O5:O8)
-  //  - 아래 칸은 늘어난 만큼 내림 (다른 시트에서 가리키는 것도: 원가상세!O7 → 원가상세!O9)
-  //  - 반복 줄 안에서 같은 줄을 가리키는 것은 복사본마다 그 줄로: SUM(H5:S5) → SUM(H6:S6)
   function shiftFormula(f, sheet, r0, j, growOf) {
     return Fm.mapRefs(f, t => {
       const target = t.sheet === null ? sheet : Object.keys(growOf).find(n => n.toLowerCase() === String(t.sheet).toLowerCase());
@@ -233,9 +397,6 @@
   const near = (a, b) => Math.abs(a - b) <= Math.max(1e-6, Math.abs(b) * 1e-9);
 
   // 양식(xlsx)을 채워 새 파일(Blob)로. → { blob, used, unknown(모르는 이름), empty(값이 없는 이름), check }
-  //  {{이름}}: 값 하나 · {{묶음.이름}}: vals[묶음] 이 객체면 그 안의 값
-  //  {{목록.이름}}: vals[목록] 이 배열이면 그 줄을 항목 수만큼 복사해서 채움 (반복 줄 — 아래 줄 · 병합 · 인쇄 영역 · 수식 참조는 맞춰 옮김)
-  //  check: { items: [{ name, sheet(양식 수식 값), program(프로그램 값), ok }], failed, problems(계산 못 한 수식) }
   async function fill(src, vals) {
     const buf = src instanceof ArrayBuffer ? src : ArrayBuffer.isView(src) ? src.buffer.slice(src.byteOffset, src.byteOffset + src.byteLength) : await src.arrayBuffer();
     const files = await X.unzip(buf);
@@ -260,11 +421,10 @@
       } else if (has(vals, key)) v = vals[key];
       else known = false;
       if (!known) { unknown.add(key); return ""; }
-      // 값이 없는 칸 알림 — 기간 밖의 달(월N · …MN · …CN)과 반복 줄 · 안내 문구는 빼고
       if (!quiet && (v === "" || v === null || v === undefined) && !(list && key.startsWith(list + ".")) && !/^월\d+$|\.[MC]\d+$|^기간초과$/.test(key)) empty.add(key);
       return v === null || v === undefined ? "" : v;
     };
-    // 칸 하나 채우기 (수식 칸은 칸 참조만 옮김)
+    // 칸 하나 채우기 (수식 칸은 칸 참조만 옮김; 보정원가 칸은 일반 행이면 좌측 투입원가 수식 참조)
     const fillCell = (cXml, list, item, moveF) => {
       const tag = /^<c\b[^>]*?\/?>/.exec(cXml)[0];
       if (/<f\b/.test(cXml)) return moveF ? cXml.replace(/(<f\b[^>]*>)([\s\S]*?)(<\/f>)/, (m, a, f, z) => a + X.xmlEsc(moveF(X.xmlUnesc(f))) + z) : cXml;
@@ -273,6 +433,20 @@
       if (t === null || t === undefined || !t.includes("{{")) return cXml;
       const head = tag.replace(/\s+t="[^"]*"/, "").replace(/\/?>$/, "");   // r · s 등 나머지 속성은 그대로
       const only = /^\s*\{\{\s*([^{}]+?)\s*\}\}\s*$/.exec(t);
+      if (only && /^(내부인력|외주인력)\.보정원가$/.test(only[1])) {
+        const refM = /\br="([A-Z]+)(\d+)"/.exec(tag);
+        const v = resolve(only[1], list, item);
+        if (refM) {
+          const prevCol = colName(colNo(refM[1]) - 1), row = refM[2];
+          if (!item) return `${head}><f>${prevCol}${row}</f></c>`;
+          const expVal = prevCol === "W" ? item._formulaStep : item._formulaFixed;
+          if (!item._isFx && !item._hasAdj && Math.abs(expVal - num(v)) < 0.005) {
+            return `${head}><f>${prevCol}${row}</f></c>`;
+          }
+        }
+        if (typeof v === "number" && Number.isFinite(v)) return `${head}><v>${v}</v></c>`;
+        return `${head}/>`;
+      }
       const v = only ? resolve(only[1], list, item) : t.replace(PH, (m, k) => asText(resolve(k, list, item)));
       if (v === "" || v === null || v === undefined) return `${head}/>`;
       if (typeof v === "number" && Number.isFinite(v)) return `${head}><v>${v}</v></c>`;
@@ -293,10 +467,42 @@
     const rels = {};
     if (relName) (text(relName).match(/<Relationship\b[^>]*>/g) || []).forEach(r => { const id = (/\bId="([^"]+)"/.exec(r) || [])[1], tg = (/\bTarget="([^"]+)"/.exec(r) || [])[1]; if (id && tg) rels[id] = tg.replace(/^\/?xl\//, ""); });
     const sheetOf = {};
-    if (wbName) (text(wbName).match(/<sheet\b[^>]*>/g) || []).forEach(t => { const nm = X.xmlUnesc((/\bname="([^"]*)"/.exec(t) || [])[1] || ""), id = (/\br:id="([^"]+)"/.exec(t) || [])[1]; if (id && rels[id]) sheetOf[`xl/${rels[id]}`.toLowerCase()] = nm; });
+    let firstSheetFile = null;
+    if (wbName) (text(wbName).match(/<sheet\b[^>]*>/g) || []).forEach((t, idx) => {
+      const nm = X.xmlUnesc((/\bname="([^"]*)"/.exec(t) || [])[1] || ""), id = (/\br:id="([^"]+)"/.exec(t) || [])[1];
+      if (id && rels[id]) {
+        const sf = `xl/${rels[id]}`.toLowerCase();
+        sheetOf[sf] = nm;
+        if (idx === 0) firstSheetFile = sf;
+      }
+    });
     const sheetFiles = names.filter(n => /^xl\/worksheets\/[^/]+\.xml$/i.test(n));
     const nameOf = n => sheetOf[n.toLowerCase()] || n;
     const listOf = r => (vals[r] || []).length;
+
+    // 0) 12개월 초과 시 5Tier 월 열 및 검증 시트 동적 확장
+    const monthCount = Object.keys(vals).filter(k => /^월\d+$/.test(k) && vals[k] !== "" && vals[k] !== null && vals[k] !== undefined).length;
+    const extraMonths = Math.max(0, monthCount - BASE_MONTHS);
+    const colShiftOf = {};
+    let fiveTierAfterCol = 0;
+    if (extraMonths > 0) {
+      sheetFiles.forEach(n => {
+        const sname = nameOf(n);
+        if (sname === CHECK_SHEET) return;
+        const xml0 = unshare(text(n));
+        const res = expandMonthCols(xml0, extraMonths, shared);
+        if (res.afterCol) {
+          files[n] = new TextEncoder().encode(res.xml);
+          colShiftOf[sname] = { after: res.afterCol, extra: extraMonths };
+          fiveTierAfterCol = res.afterCol;
+        }
+      });
+      if (fiveTierAfterCol) {
+        const ckFile = sheetFiles.find(n => nameOf(n) === CHECK_SHEET);
+        if (ckFile) files[ckFile] = new TextEncoder().encode(expandCheckMonths(text(ckFile), extraMonths, shared, fiveTierAfterCol));
+      }
+    }
+
     // 1) 시트마다 반복 줄과 늘어날 줄 수 (다른 시트의 수식이 가리키는 칸을 옮기려면 먼저 모두 알아야 함)
     const growOf = {};
     sheetFiles.forEach(n => {
@@ -309,7 +515,12 @@
       const sname = nameOf(n), grow = growOf[sname];
       quiet = sname === CHECK_SHEET;
       let xml = unshare(text(n));
-      // 기간 밖의 달: 머리글 칸이 {{월N}} 이고 값이 없으면 그 열을 숨김 (열을 지우면 수식 · 병합이 어긋나므로 숨기기로)
+      // 첫 번째 시트(사업개요)만 선택 상태로 강제
+      xml = xml.replace(/\s+tabSelected="[01]"/g, "");
+      if (firstSheetFile && n.toLowerCase() === firstSheetFile) {
+        xml = xml.replace(/<sheetView\b/, '<sheetView tabSelected="1"');
+      }
+      // 기간 밖의 달: 머리글 칸이 {{월N}} 이고 값이 없으면 그 열을 숨김
       const hide = new Set();
       (xml.match(CELL) || []).forEach(cXml => {
         const tag = /^<c\b[^>]*?\/?>/.exec(cXml)[0], t = cellText(cXml, (/\st="([^"]*)"/.exec(tag) || [])[1], shared);
@@ -324,7 +535,12 @@
         const items = vals[list].length ? vals[list] : [null];   // 항목이 없으면 빈 줄 하나 (양식의 테두리는 남김)
         return items.map((it, j) => renumber(rowXml, newRow(r) + j).replace(CELL, c => fillCell(c, list, it, f => shiftFormula(f, sname, r, j, growOf)))).join("");
       })}</sheetData>`);
-      const shiftRef = ref => ref.replace(/(\$?[A-Z]+\$?)(\d+)/g, (m, col, row) => `${col}${newRow(Number(row))}`);
+      const csh = colShiftOf[sname];
+      const shiftRef = ref => ref.replace(/(\$?)([A-Z]+)(\$?)(\d+)/g, (m, ca, col, ra, row) => {
+        const cn = colNo(col);
+        const ncol = csh && cn > csh.after ? colName(cn + csh.extra) : col;
+        return `${ca}${ncol}${ra}${newRow(Number(row))}`;
+      });
       if (grow.some(([, k]) => k > 0)) {
         // 병합: 반복 줄 안의 병합은 줄마다 복사, 아래 병합은 밀기
         xml = xml.replace(/<mergeCells\b[^>]*>([\s\S]*?)<\/mergeCells>/, (m, body) => {
@@ -335,7 +551,6 @@
             const g = grow.find(([r]) => r === ra && ra === rb);
             if (g) for (let j = 0; j <= g[1]; j++) out.push(`${a.replace(/\d+/, newRow(ra) + j)}:${(b || a).replace(/\d+/, newRow(ra) + j)}`);
             else {
-              // 여러 줄 병합의 끝이 반복 줄이면 늘어난 줄까지 (예: 5Tier B5:B6 → 마지막 외주 줄까지)
               const end = grow.find(([r]) => r === rb && ra !== rb);
               out.push(`${a.replace(/\d+/, newRow(ra))}:${(b || a).replace(/\d+/, newRow(rb) + (end ? end[1] : 0))}`);
             }
@@ -368,9 +583,10 @@
       items.push({ name, sheet: got === undefined ? null : Fm.isErr(got) ? got.v : got, program: want === undefined ? null : want, ok });
     });
     const check = { items, failed: items.filter(x => !x.ok), problems: ev.problems };
-    // 통합 문서: 반복 줄로 밀린 시트의 인쇄 영역 등 · 열 때 수식 다시 계산
+    // 통합 문서: 반복 줄/확장 열로 밀린 시트의 인쇄 영역 · 첫 시트(사업개요) 활성화 · 열 때 수식 다시 계산
     if (wbName) {
       let w = text(wbName);
+      w = w.replace(/\s+activeTab="\d+"/g, "").replace(/<workbookView\b/, '<workbookView activeTab="0"');
       w = w.replace(/(<definedName\b[^>]*>)([\s\S]*?)(<\/definedName>)/g, (m, a, body, c) => {
         const val = X.xmlUnesc(body).replace(/('?)([^'!,]+)\1!([^,]+)/g, (mm, q, sh, ref) => (growOf[sh] && growOf[sh].shiftRef ? `${q}${sh}${q}!${growOf[sh].shiftRef(ref)}` : mm));
         return `${a}${X.xmlEsc(val)}${c}`;

@@ -20,23 +20,31 @@
       departments: [],           // 부서 — 2개 이상이면 부서 칸 · [부서별] 탭이 나타남
       dept_common_basis: "cost", // 공통경비(부서를 정하지 않은 경비)를 나누는 기준
       approvers: ["", "", "", "", ""],   // 보고서 결재자 (기안(PM) · 검토 · 사업팀장 · 영업팀장 · 본부장) — 인사이동이 있을 때만 바꿈
-      areas: ["PMO", "분석 · 설계", "개발", "테스트", "인프라"],   // 인력의 영역 (마스터)
+      areas: ["PMO", "분석 · 설계", "개발", "테스트", "인프라"],   // 인력의 영역 (프로젝트 설정)
       systems: [],                // 시스템 (프로젝트마다) — 인력마다 하나
       work_sites: ["본사", "고객사", "원격"],   // 근무지 (마스터) — 인력마다 고름
-      // 고객 제안 직무 × 등급 → 제안 단가 (견적서). 등급 체계는 모든 직무가 같음
-      proposal_levels: ["Lvl1", "Lvl2", "Lvl3", "Lvl4", "Lvl5"],
+      site_rate_factors: {},                     // 근무지별 제안 단가 가중치(%) — 비우면 100% (프로젝트 설정)
+      // 고객 제안 직무 × 등급 → 제안 단가 (견적서). L5가 최고 등급
+      proposal_levels: ["L5", "L4", "L3", "L2", "L1"],
       proposal_roles: [
-        { role: "프로젝트관리", rates: { Lvl1: 13000000, Lvl2: 11500000, Lvl3: 10000000, Lvl4: 8500000, Lvl5: 7000000 } },
-        { role: "컨설팅", rates: { Lvl1: 14000000, Lvl2: 12000000, Lvl3: 10500000, Lvl4: 9000000, Lvl5: 7500000 } },
-        { role: "개발", rates: { Lvl1: 11000000, Lvl2: 9500000, Lvl3: 8000000, Lvl4: 6500000, Lvl5: 5500000 } },
-        { role: "테스트", rates: { Lvl1: 9000000, Lvl2: 8000000, Lvl3: 7000000, Lvl4: 6000000, Lvl5: 5000000 } }
+        { role: "PMO", rates: { L5: 14000000, L4: 12500000, L3: 11000000, L2: 9500000, L1: 8000000 } },
+        { role: "분석가", rates: { L5: 13500000, L4: 12000000, L3: 10500000, L2: 9000000, L1: 7500000 } },
+        { role: "개발자", rates: { L5: 12000000, L4: 10500000, L3: 9000000, L2: 7500000, L1: 6200000 } },
+        { role: "UI개발자", rates: { L5: 11500000, L4: 10000000, L3: 8600000, L2: 7200000, L1: 6000000 } }
       ],
       master_version: { name: "", date: "" },   // 마스터를 저장 · 배포할 때 붙이는 이름 · 날짜
-      internal_grades: [{ grade: "수석", rate: 8500000 }, { grade: "책임", rate: 7200000 }, { grade: "선임", rate: 6000000 }, { grade: "전임", rate: 4800000 }],
+      // 내부 직급 L1~L10 (L10이 최고 직급)
+      internal_grades: [
+        { grade: "L10", rate: 10800000 }, { grade: "L9", rate: 10100000 }, { grade: "L8", rate: 9400000 },
+        { grade: "L7", rate: 8700000 }, { grade: "L6", rate: 8000000 }, { grade: "L5", rate: 7300000 },
+        { grade: "L4", rate: 6600000 }, { grade: "L3", rate: 5900000 }, { grade: "L2", rate: 5200000 },
+        { grade: "L1", rate: 4500000 }
+      ],
       external_grades: ["특급", "고급", "중급", "초급"],
       vendor_rates: [
-        { vendor: "파트너A", grade: "특급", rate: 9500000 }, { vendor: "파트너A", grade: "고급", rate: 7800000 }, { vendor: "파트너A", grade: "중급", rate: 6200000 },
-        { vendor: "파트너B", grade: "특급", rate: 9200000 }, { vendor: "파트너B", grade: "고급", rate: 7500000 }, { vendor: "파트너B", grade: "중급", rate: 6000000 }
+        { vendor: "파트너A", grade: "특급", rate: 10200000 }, { vendor: "파트너A", grade: "고급", rate: 8600000 }, { vendor: "파트너A", grade: "중급", rate: 7000000 }, { vendor: "파트너A", grade: "초급", rate: 5500000 },
+        { vendor: "파트너B", grade: "특급", rate: 9600000 }, { vendor: "파트너B", grade: "고급", rate: 8100000 }, { vendor: "파트너B", grade: "중급", rate: 6600000 }, { vendor: "파트너B", grade: "초급", rate: 5200000 },
+        { vendor: "파트너C", grade: "특급", rate: 9000000 }, { vendor: "파트너C", grade: "고급", rate: 7500000 }, { vendor: "파트너C", grade: "중급", rate: 6100000 }, { vendor: "파트너C", grade: "초급", rate: 4800000 }
       ],
       expense_accounts: [
         { account: "출장비", category: "general", desc: "국내/외 출장 경비" },
@@ -53,7 +61,7 @@
   // ---------- 마스터 (전사에서 같이 쓰는 기준정보 — master/master_rates.xlsx 로 배포) ----------
   //  마스터 = 전사 공통 목록(이름)뿐 — 금액(직급 단가 · 변경 단가 · 제안 단가 · 인비례 기준금액)과 프로젝트마다 다른 것(외주업체 단가 · 시스템 · 공통경비 기준)은 넣지 않음
   //  raise_month 는 예전 마스터에 남아 있을 수 있어 지울 목록에 둠
-  const PROJECT_ONLY = ["vendor_rates", "external_rates", "systems", "dept_common_basis", "raise_month"];
+  const PROJECT_ONLY = ["vendor_rates", "external_rates", "systems", "dept_common_basis", "raise_month", "site_rate_factors"];
   function masterOf(settings) {
     const m = clone(settings || {});
     PROJECT_ONLY.forEach(k => { delete m[k]; });
@@ -67,7 +75,7 @@
     ["proposal_roles", "role", "제안 직무", []],
     ["expense_accounts", "account", "경비 계정", ["category", "desc"]]
   ];
-  const NAME_LISTS = [["external_grades", "기술등급"], ["proposal_levels", "제안 등급"], ["areas", "영역"], ["departments", "부서"], ["work_sites", "근무지"]];
+  const NAME_LISTS = [["external_grades", "기술등급"], ["proposal_levels", "제안 등급"], ["departments", "부서"], ["work_sites", "근무지"]];
   const same = (a, b) => JSON.stringify(a === undefined ? null : a) === JSON.stringify(b === undefined ? null : b);
   const show = v => (v && typeof v === "object" ? Object.entries(v).map(([k, x]) => `${k} ${num(x).toLocaleString("ko-KR")}`).join(", ") : typeof v === "number" ? v.toLocaleString("ko-KR") : String(v === undefined || v === "" ? "-" : v));
   // 마스터 b 를 a 에 맞춰 넣었을 때 바뀌는 것 (목록은 더하고 · 같은 이름은 값을 바꿈 — a 에만 있는 것은 그대로 둠, removed: b 에 없는 것)
@@ -125,7 +133,7 @@
     return settings;
   }
 
-  const emptyEstimate = () => ({ estimate_no: "", estimate_date: "", note: "", applied_to_revenue: false, labor: [], items: [], discount_rate: 0, round_unit: 1 });   // 할인율(%) · 절사 단위(원)
+  const emptyEstimate = () => ({ estimate_no: "", estimate_date: "", note: "", applied_to_revenue: false, apply_stage: "", labor: [], items: [], discount_rate: 0, discount2_rate: 0, round_unit: 100000 });   // PR·구매 할인율(%) · 적용 단계 · 절사 단위(원, 기본 100,000원)
 
   function newProject(settings, id) {
     const y = new Date().getFullYear();
@@ -134,9 +142,12 @@
     return {
       project_id: id || `PRJ-${y}-NEW`, project_name: "신규 프로젝트", client_name: "", pm_name: "", sales_rep: "", description: "",
       date_mode: "month", start_date: `${y}-01`, end_date: `${y}-06`, contract_revenue: 0, target_hurdle_rate: 18.0,
+      min_internal_ratio: 0, min_internal_basis: "mm",
       settings: st,
-      internal_labor: [], external_labor: [], general_expenses: [], custom_costs: [], phases: [], estimate: emptyEstimate(), versions: [], dept_revenue: {},
-      project_type: "", ot_cost: 0, materials: []
+      internal_labor: [], external_labor: [], general_expenses: [], custom_costs: [], phases: [], estimate: emptyEstimate(), versions: [], scenarios: [], dept_revenue: {},
+      project_type: "", ot_cost: 0, materials: [],
+      mm_overhead_overrides: {},
+      fx_enabled: false, base_currency: "KRW", fx_rates: Object.assign({}, PC.DEFAULT_FX_RATES || { KRW: 1, USD: 1400, EUR: 1520, JPY: 9.5, CNY: 195 })
     };
   }
 
@@ -161,65 +172,127 @@
     const p = newProject(settings, "PRJ-2026-01");
     const st = p.settings, D = defaultSettings();
     const names = (k, key) => { const l = (st[k] || []).map(x => (key ? x[key] : x)).filter(x => String(x || "").trim()); return l.length ? l : D[k].map(x => (key ? x[key] : x)); };
-    // 직급: 마스터 목록 (금액이 없으면 예시) — 인력 1 = 첫째, 인력 2 = 셋째 직급. 둘 다 3월 단가변경(연봉), 첫째 직급은 5월에 한 번 더
+    const defRateOf = (list, key, val) => { const hit = (list || []).find(x => x[key] === val); return hit ? num(hit.rate) : 0; };
+
+    // 1) 내부 직급 L1~L10 (L10 최고) — 3월(1차 +3.5%) · 5월(2차 +2.0%) 2회 단가 변경
     const gn = names("internal_grades", "grade");
-    st.internal_grades = gn.map((g, i) => { const y = (st.internal_grades || []).find(x => x.grade === g) || {}; return Object.assign({}, y, { grade: g, rate: num(y.rate) || sampleRate("grade", gn, i) }); });
-    const g1 = st.internal_grades[0], g2 = at(st.internal_grades, 2);
-    [g1, g2].forEach(g => { if (isBlank(g.chg1_rate)) Object.assign(g, { chg1_ym: "2026-03", chg1_rate: raised(g.rate) }); });
-    if (isBlank(g1.chg2_rate)) Object.assign(g1, { chg2_ym: "2026-05", chg2_rate: raised(g1.chg1_rate, 1.02) });
-    // 기술등급 · 외주업체 단가 (업체 2곳 × 기술등급 앞 3개). 첫 업체의 둘째 등급은 4월부터 바뀐 단가
+    st.internal_grades = gn.map((g, i) => {
+      const y = (st.internal_grades || []).find(x => x.grade === g) || {};
+      const baseR = num(y.rate) || defRateOf(D.internal_grades, "grade", g) || sampleRate("grade", gn, i);
+      const row = Object.assign({}, y, { grade: g, rate: baseR });
+      if (isBlank(row.chg1_rate)) Object.assign(row, { chg1_ym: "2026-03", chg1_rate: raised(row.rate, 1.035) });
+      if (isBlank(row.chg2_rate)) Object.assign(row, { chg2_ym: "2026-05", chg2_rate: raised(row.chg1_rate, 1.02) });
+      return row;
+    });
+    const gAt = i => at(st.internal_grades, i);
+
+    // 2) 외주 기술등급(특급~초급) · 협력사 3곳 — 5월(1차 +2.5%) 1회 단가 변경
     const xn = names("external_grades");
     st.external_grades = xn;
-    const vendors = [...new Set((st.vendor_rates || []).map(v => v.vendor).filter(Boolean))].slice(0, 2);
-    while (vendors.length < 2) vendors.push(`샘플협력사${"AB"[vendors.length]}`);
+    const vendors = [...new Set((st.vendor_rates || []).map(v => v.vendor).filter(Boolean))].slice(0, 3);
+    while (vendors.length < 3) vendors.push(`파트너${"ABC"[vendors.length]}`);
     const vr = [];
-    vendors.forEach((v, k) => xn.slice(0, 3).forEach((g, i) => {
+    vendors.forEach((v, k) => xn.forEach((g, i) => {
       const y = (st.vendor_rates || []).find(x => x.vendor === v && x.grade === g);
-      vr.push(y ? Object.assign({}, y) : { vendor: v, grade: g, rate: sampleRate("vendor", xn, i) - (numbered(xn) ? 0 : k * 300000) });
+      const dHit = D.vendor_rates.find(x => x.vendor === v && x.grade === g);
+      const baseR = (y && num(y.rate)) || (dHit && num(dHit.rate)) || Math.max(4500000, 10200000 - i * 1500000 - k * 500000);
+      const row = y ? Object.assign({}, y, { rate: baseR }) : { vendor: v, grade: g, rate: baseR };
+      if (isBlank(row.chg1_rate)) Object.assign(row, { chg1_ym: "2026-05", chg1_rate: raised(row.rate, 1.025) });
+      vr.push(row);
     }));
     st.vendor_rates = vr;
-    const v2 = vr.find(x => x.vendor === vendors[0] && x.grade === at(xn, 1));
-    if (v2 && isBlank(v2.chg1_rate)) Object.assign(v2, { chg1_ym: "2026-04", chg1_rate: raised(v2.rate, 1.025) });
-    // 제안 직무 × 등급 → 제안 단가 (비어 있으면 예시)
+
+    // 3) 고객 제안 직무(PMO · 분석가 · 개발자 · UI개발자) × 등급(L5~L1, L5 최고)
     const ln = names("proposal_levels"), rn = names("proposal_roles", "role");
     st.proposal_levels = ln;
-    st.proposal_roles = rn.map(r => { const y = (st.proposal_roles || []).find(x => x.role === r) || {}; const rates = Object.assign({}, y.rates);
-      ln.forEach((l, i) => { if (!num(rates[l])) rates[l] = sampleRate("level", ln, i); }); return Object.assign({}, y, { role: r, rates }); });
+    st.proposal_roles = rn.map((r, ri) => {
+      const y = (st.proposal_roles || []).find(x => x.role === r) || {};
+      const dRole = D.proposal_roles.find(x => x.role === r) || D.proposal_roles[ri % D.proposal_roles.length];
+      const rates = Object.assign({}, y.rates);
+      ln.forEach((l, i) => { if (!num(rates[l])) rates[l] = (dRole && dRole.rates && num(dRole.rates[l])) || Math.max(6000000, 14000000 - i * 1500000); });
+      return Object.assign({}, y, { role: r, rates });
+    });
+
     const area = names("areas"), site = names("work_sites");
     st.areas = area; st.work_sites = site;
-    // 인비례 기준금액은 채워 자동 계산이 보이게
-    st.expense_accounts.forEach(a => { if (a.category === "mm_internal" && !num(a.unit_amount)) a.unit_amount = 300000; if (a.category === "mm_external" && !num(a.unit_amount)) a.unit_amount = 100000; });
-    const acc = c => (st.expense_accounts.find(a => a.category === c) || {}).account;
-    st.systems = ["원가관리", "공정관리"];
+    st.expense_accounts.forEach(a => {
+      if (a.category === "mm_internal" && !num(a.unit_amount)) a.unit_amount = 300000;
+      if (a.category === "mm_external" && !num(a.unit_amount)) a.unit_amount = 100000;
+    });
+    const accsOf = c => st.expense_accounts.filter(a => a.category === c).map(a => a.account);
+    const genAccs = accsOf("general"), cusAccs = accsOf("custom");
+    st.systems = ["PMO", "원가관리", "공정관리", "포털·UI"];
     st.approvers = SAMPLE_APPROVERS.slice();
     const depts = (st.departments || []).filter(x => String(x || "").trim());
     const dept = i => (depts.length > 1 ? depts[i % depts.length] : "");
+
+    const mmSpan = (mStart, mEnd, val) => {
+      const o = {};
+      for (let m = mStart; m <= mEnd; m++) o[`2026-${String(m).padStart(2, "0")}`] = val === undefined ? 1 : val;
+      return o;
+    };
+
+    const gPM = gAt(0), gBA = gAt(2), gArch = gAt(3), gUI = gAt(4); // L10, L8, L7, L6
     Object.assign(p, {
-      project_name: "차세대 원가·공정 시스템 구축", client_name: "대한정밀(주)", pm_name: "김철수 PM", sales_rep: "박영희 매니저", project_type: "SI",
-      description: "1) 착수 전 원가 산정 및 수익성 검토\n2) 1차 선행 분석/설계 후 2차 본 구축 진행\n※ 샘플 — 기준정보 이름은 이 PC 의 마스터, 단가 · 금액은 예시 값입니다",
-      start_date: "2026-01", end_date: "2026-06", contract_revenue: 240000000, target_hurdle_rate: 18.0,
+      project_name: "차세대 ERP·공정 통합 시스템 구축", client_name: "대한정밀(주)", pm_name: "김철수 PM", sales_rep: "박영희 매니저", project_type: "SI",
+      description: "1) 1년(12개월) 통합 SI 구축 원가 산정 및 수익성 검토 (내부 4명 · 외주 8명)\n2) 내부 L1~L10 (3월·5월 단가변경), 외주 특급~초급 (5월 단가변경), AI 툴 라이선스(재료비) 반영\n※ 초기 이익률은 허들(18%) 소폭 미달로 구성되어 시뮬레이션 목표 역산 시연에 바로 활용할 수 있습니다",
+      start_date: "2026-01", end_date: "2026-12", contract_revenue: 1330000000, target_hurdle_rate: 18.0,
       internal_labor: [
-        { name: "김철수", role: "PM", area: at(area, 0), system: "원가관리", dept: dept(0), prop_role: at(rn, 0), prop_level: at(ln, 0), site: at(site, 0), tech_grade: at(xn, 0), grade: g1.grade, base_rate: g1.rate, overhead_eligible: true, target_mm: 6,
-          mm: { "2026-01": 1, "2026-02": 1, "2026-03": 1, "2026-04": 1, "2026-05": 1, "2026-06": 1 } },
-        { name: "이민지", role: "PL/아키텍트", area: at(area, 1), system: "공정관리", dept: dept(1), prop_role: at(rn, 1), prop_level: at(ln, 1), site: at(site, 1), tech_grade: at(xn, 1), grade: g2.grade, base_rate: g2.rate, overhead_eligible: false, target_mm: 4.5,
-          mm: { "2026-01": 0.5, "2026-02": 1, "2026-03": 1, "2026-04": 1, "2026-05": 1, "2026-06": 0 } }
+        { name: "김철수", role: "PM", area: at(area, 0), system: "PMO", dept: dept(0), prop_role: at(rn, 0), prop_level: at(ln, 0), site: at(site, 1), tech_grade: at(xn, 0), grade: gPM.grade, base_rate: gPM.rate, overhead_eligible: true, target_mm: 12, mm: mmSpan(1, 12, 1) },
+        { name: "이민지", role: "업무분석 리드", area: at(area, 1), system: "원가관리", dept: dept(0), prop_role: at(rn, 1), prop_level: at(ln, 1), site: at(site, 1), tech_grade: at(xn, 0), grade: gBA.grade, base_rate: gBA.rate, overhead_eligible: true, target_mm: 10, mm: mmSpan(1, 10, 1) },
+        { name: "박준호", role: "공정 아키텍트", area: at(area, 2), system: "공정관리", dept: dept(1), prop_role: at(rn, 2), prop_level: at(ln, 1), site: at(site, 0), tech_grade: at(xn, 1), grade: gArch.grade, base_rate: gArch.rate, overhead_eligible: true, target_mm: 11, mm: mmSpan(1, 11, 1) },
+        { name: "정수진", role: "UI/UX 리드", area: at(area, 2), system: "포털·UI", dept: dept(1), prop_role: at(rn, 3), prop_level: at(ln, 2), site: at(site, 0), tech_grade: at(xn, 1), grade: gUI.grade, base_rate: gUI.rate, overhead_eligible: true, target_mm: 9, mm: mmSpan(2, 10, 1) }
       ],
-      external_labor: [{ name: "외주개발1", role: "백엔드 개발", area: at(area, 2), system: "공정관리", dept: dept(1), prop_role: at(rn, 2), prop_level: at(ln, 2), site: at(site, 1), vendor: vendors[0], grade: at(xn, 1), custom_rate: "", target_mm: 4, mm: { "2026-02": 1, "2026-03": 1, "2026-04": 1, "2026-05": 1 } }],
-      general_expenses: [{ name: acc("general") || "출장비", dist_mode: "equal_total", total_input: 9000000, unit_input: 0, monthly: {}, memo: "지방 사업장 방문" }],
-      custom_costs: [{ name: acc("custom") || "사전심의·인증비", dist_mode: "fill_all", total_input: 0, unit_input: 400000, monthly: {}, memo: "보안 점검" }],
+      external_labor: [
+        { name: "외주PMO1", role: "PMO 지원", area: at(area, 0), system: "PMO", dept: dept(0), prop_role: at(rn, 0), prop_level: at(ln, 2), site: at(site, 1), vendor: vendors[0], grade: at(xn, 1), custom_rate: "", target_mm: 10, mm: mmSpan(1, 10, 1) },
+        { name: "외주분석1", role: "원가 업무분석", area: at(area, 1), system: "원가관리", dept: dept(0), prop_role: at(rn, 1), prop_level: at(ln, 1), site: at(site, 1), vendor: vendors[0], grade: at(xn, 0), custom_rate: "", target_mm: 8, mm: mmSpan(1, 8, 1) },
+        { name: "외주개발1", role: "원가 백엔드", area: at(area, 2), system: "원가관리", dept: dept(0), prop_role: at(rn, 2), prop_level: at(ln, 2), site: at(site, 1), vendor: vendors[0], grade: at(xn, 1), custom_rate: "", target_mm: 10, mm: mmSpan(3, 12, 1) },
+        { name: "외주개발2", role: "원가 인터페이스", area: at(area, 2), system: "원가관리", dept: dept(0), prop_role: at(rn, 2), prop_level: at(ln, 3), site: at(site, 0), vendor: vendors[1], grade: at(xn, 2), custom_rate: "", target_mm: 8, mm: mmSpan(4, 11, 1) },
+        { name: "외주개발3", role: "공정 백엔드", area: at(area, 2), system: "공정관리", dept: dept(1), prop_role: at(rn, 2), prop_level: at(ln, 2), site: at(site, 1), vendor: vendors[0], grade: at(xn, 1), custom_rate: "", target_mm: 11, mm: mmSpan(2, 12, 1) },
+        { name: "외주개발4", role: "공정 배치·연동", area: at(area, 2), system: "공정관리", dept: dept(1), prop_role: at(rn, 2), prop_level: at(ln, 3), site: at(site, 0), vendor: vendors[1], grade: at(xn, 2), custom_rate: "", target_mm: 9, mm: mmSpan(3, 11, 1) },
+        { name: "외주UI1", role: "프론트엔드 개발", area: at(area, 2), system: "포털·UI", dept: dept(1), prop_role: at(rn, 3), prop_level: at(ln, 2), site: at(site, 0), vendor: vendors[1], grade: at(xn, 1), custom_rate: "", target_mm: 10, mm: mmSpan(3, 12, 1) },
+        { name: "외주QA1", role: "통합 테스트", area: at(area, 3), system: "포털·UI", dept: dept(1), prop_role: at(rn, 3), prop_level: at(ln, 3), site: at(site, 1), vendor: vendors[1], grade: at(xn, 3), custom_rate: "", target_mm: 7, mm: mmSpan(6, 12, 1) }
+      ],
+      general_expenses: [
+        { name: genAccs[0] || "출장비", dist_mode: "equal_total", total_input: 18000000, unit_input: 0, monthly: {}, memo: "고객사·지방 사업장 방문" },
+        { name: genAccs[1] || "회의·식대", dist_mode: "fill_all", total_input: 0, unit_input: 1200000, monthly: {}, memo: "주간보고·야근식대·워크숍" },
+        { name: genAccs[2] || "장비·SW임차", dist_mode: "fill_all", total_input: 0, unit_input: 1500000, monthly: {}, memo: "개발 노트북·테스트 서버 임차" }
+      ],
+      custom_costs: [
+        { name: cusAccs[0] || "사전심의·인증비", dist_mode: "equal_total", total_input: 12000000, unit_input: 0, monthly: {}, memo: "보안 취약점 점검·품질감리" },
+        { name: cusAccs[1] || "예비비", dist_mode: "equal_total", total_input: 15000000, unit_input: 0, monthly: {}, memo: "리스크 대응 예비 비용" }
+      ],
+      materials: [
+        { category: "SW 라이선스", content: "AI 코딩·분석 툴 라이선스 (12명 × 12개월)", amount: 24000000 }
+      ],
       phases: [
-        { title: "1차 선행계약", start_ym: "2026-01", end_ym: "2026-03", revenue: 110000000, override_cost: "" },
-        { title: "2차 본계약", start_ym: "2026-04", end_ym: "2026-06", revenue: 130000000, override_cost: "" }
+        { title: "1차 분석·설계", start_ym: "2026-01", end_ym: "2026-04", revenue: 400000000, override_cost: "" },
+        { title: "2차 본 구축", start_ym: "2026-05", end_ym: "2026-09", revenue: 600000000, override_cost: "" },
+        { title: "3차 테스트·안정화", start_ym: "2026-10", end_ym: "2026-12", revenue: 330000000, override_cost: "" }
       ],
-      estimate: { estimate_no: "EST-2026-0101", estimate_date: "2026-01-05", note: "공급가액 기준", applied_to_revenue: false, discount_rate: 0, round_unit: 1,
-        labor: [{ role: at(rn, 0), level: at(ln, 0), mm: 6, unit_price: "", memo: "" }, { role: at(rn, 1), level: at(ln, 1), mm: 5, unit_price: "", memo: "분석 · 설계" }, { role: at(rn, 2), level: at(ln, 2), mm: 8, unit_price: "", memo: "" }],
-        items: [{ item_name: "원가관리 SW 라이선스", spec: "1식", qty: 1, unit_price: 30000000, memo: "" }] }
+      estimate: {
+        estimate_no: "EST-2026-0101", estimate_date: "2026-01-05", note: "공급가액 기준 (계약 매출 일치)", applied_to_revenue: true, discount_rate: 0, round_unit: 100000,
+        labor: [
+          { role: at(rn, 0), level: at(ln, 0), mm: 12, unit_price: "", memo: "PMO 총괄" },
+          { role: at(rn, 0), level: at(ln, 2), mm: 10, unit_price: "", memo: "PMO 지원" },
+          { role: at(rn, 1), level: at(ln, 1), mm: 18, unit_price: "", memo: "원가·공정 업무분석" },
+          { role: at(rn, 2), level: at(ln, 1), mm: 11, unit_price: "", memo: "아키텍처·공통설계" },
+          { role: at(rn, 2), level: at(ln, 2), mm: 38, unit_price: "", memo: "원가·공정 핵심개발" },
+          { role: at(rn, 3), level: at(ln, 2), mm: 26, unit_price: "", memo: "포털 UI·테스트" }
+        ],
+        items: [
+          { item_name: "AI 코딩·분석 툴 라이선스", spec: "12 User / 1년", qty: 1, unit_price: 28000000, memo: "생산성 향상 도구" },
+          { item_name: "클라우드·테스트 인프라 구축 및 데이터 이관", spec: "1식", qty: 1, unit_price: 98900000, memo: "개발·검증 환경 및 이관 패키지" },
+          { item_name: "보안 취약점 점검·품질감리 지원", spec: "1식", qty: 1, unit_price: 28000000, memo: "사전심의·보안성 검토 대응" }
+        ]
+      }
     });
     // 부서가 2개 이상이면 부서별 매출도 (첫 두 부서)
     if (depts.length > 1) {
-      p.dept_revenue = { [depts[0]]: 140000000, [depts[1]]: 100000000 };
-      p.phases[0].dept_revenue = { [depts[0]]: 70000000, [depts[1]]: 40000000 };
-      p.phases[1].dept_revenue = { [depts[0]]: 70000000, [depts[1]]: 60000000 };
+      p.dept_revenue = { [depts[0]]: 700000000, [depts[1]]: 630000000 };
+      p.phases[0].dept_revenue = { [depts[0]]: 210000000, [depts[1]]: 190000000 };
+      p.phases[1].dept_revenue = { [depts[0]]: 310000000, [depts[1]]: 290000000 };
+      p.phases[2].dept_revenue = { [depts[0]]: 180000000, [depts[1]]: 150000000 };
     }
     return p;
   }
@@ -276,6 +349,9 @@
     //  예전 사람별 승진(promotions, v4) · 인상(rate_changes, v0.9.1)은 더 쓰지 않음 — 열 때 알리고(legacyNote) 지움
     const list = v => (Array.isArray(v) ? v : []).filter(r => r && (!isBlank(r.rate) || r.grade));
     out.internal_labor.forEach(m => { delete m.promotions; delete m.rate_changes; });
+    ["internal_labor", "external_labor", "general_expenses", "custom_costs"].forEach(k => {
+      out[k].forEach(r => { if (r && typeof r === "object") { delete r._sim_virtual; delete r._sim_src; delete r._sim_vkey; delete r._sim_merged_mm; } });
+    });
     delete out.settings.default_promotion_month;
     // 총 MM: 달별 계획의 합 (예전 파일에는 따로 넣은 값이 있을 수 있음)
     const months = monthRange(String(out.start_date || "2026-01"), String(out.end_date || "2026-06"));
@@ -287,13 +363,21 @@
       delete e.rate_changes;
     });
     if (!Array.isArray(out.versions)) out.versions = [];
+    if (!Array.isArray(out.scenarios)) out.scenarios = [];
     ["systems", "proposal_levels", "proposal_roles"].forEach(k => { if (!Array.isArray(out.settings[k])) out.settings[k] = k === "systems" ? [] : clone(defaultSettings()[k]); });
     out.settings.proposal_roles.forEach(r => { if (!r.rates || typeof r.rates !== "object") r.rates = {}; });
     if (!out.settings.master_version) out.settings.master_version = { name: "", date: "" };
     out.internal_labor.concat(out.external_labor).forEach(r => { ["system", "prop_role", "prop_level", "site"].forEach(f => { if (r[f] === undefined) r[f] = ""; }); });
     out.internal_labor.forEach(r => { if (r.tech_grade === undefined) r.tech_grade = ""; });   // 내부 인력의 기술등급 (외주와 같은 목록)
     if (!Array.isArray(out.settings.work_sites)) out.settings.work_sites = clone(defaultSettings().work_sites);
-    if (!Array.isArray(out.materials)) out.materials = [];   // 재료비 [{category, content, amount}]
+    if (!out.settings.site_rate_factors || typeof out.settings.site_rate_factors !== "object") out.settings.site_rate_factors = {};
+    out.min_internal_ratio = Math.min(100, Math.max(0, num(out.min_internal_ratio)));
+    out.min_internal_basis = out.min_internal_basis === "cost" ? "cost" : "mm";
+    if (!Array.isArray(out.materials)) out.materials = [];   // 재료비 [{category, content, dist_mode, amount, monthly}]
+    out.materials = out.materials.map(x => Object.assign({ category: "", content: "", dist_mode: "equal_total", amount: 0, monthly: {} }, x || {}, {
+      dist_mode: (x && x.dist_mode) || "equal_total",
+      monthly: (x && x.monthly && typeof x.monthly === "object") ? x.monthly : {}
+    }));
     out.ot_cost = num(out.ot_cost);                           // OT비용 (프로젝트 전체, 내부 인건비)
     if (!Array.isArray(out.estimate.labor)) out.estimate.labor = [];   // 견적 인건비 (제안 직무 · 등급 · 견적 MM)
     // 결재자는 기준정보(settings.approvers). v0.9.7 에서 프로젝트에 넣었던 이름은 기준정보가 비어 있으면 옮김
@@ -307,7 +391,22 @@
     if (!out.dept_revenue || typeof out.dept_revenue !== "object") out.dept_revenue = {};
     out.phases.forEach(ph => { if (!ph.dept_revenue || typeof ph.dept_revenue !== "object") ph.dept_revenue = {}; });   // 회차 × 부서 매출
     out.estimate = Object.assign(emptyEstimate(), out.estimate || {});
+    if (!["", "initial", "pr", "purchase"].includes(out.estimate.apply_stage)) out.estimate.apply_stage = "";
+    out.external_labor.forEach(e => { e.custom_rate_fixed = !!e.custom_rate_fixed; e.monthly_rates = (e.monthly_rates && typeof e.monthly_rates === "object") ? e.monthly_rates : {}; });
+    out.internal_labor.forEach(r => { if (r.rate_snapshot) r.rate_snapshot = normalizeSnap(r.rate_snapshot); });
+    out.external_labor.forEach(e => {
+      if (e.rate_snapshot) e.rate_snapshot = normalizeSnap(e.rate_snapshot);
+      if (e.manual_final_cost === undefined) e.manual_final_cost = "";
+      e.rate_overridden = !!e.rate_overridden;
+      if (e.override_memo === undefined) e.override_memo = "";
+    });
     if (!Array.isArray(out.estimate.items)) out.estimate.items = [];
+    out.estimate.labor.forEach(l => { if (l && l.site === undefined) l.site = ""; });
+    out.estimate.items.forEach(it => { if (it && it.no_discount === undefined) it.no_discount = false; });
+    if (!out.mm_overhead_overrides || typeof out.mm_overhead_overrides !== "object") out.mm_overhead_overrides = {};
+    out.fx_enabled = !!out.fx_enabled;
+    out.base_currency = out.base_currency || "KRW";
+    out.fx_rates = Object.assign({ KRW: 1, USD: 1400, EUR: 1520, JPY: 9.5, CNY: 195 }, out.fx_rates || {});
     ensureStaffIds(out);
     return out;
   }
@@ -390,15 +489,28 @@
 
   // 버전(기준선): 저장할 때 이름 · 메모를 붙여 그때의 자료를 통째로 남김 (초기 계획 · 실계약 · 수정계약 …) — project.versions[]
   const VERSION_NAMES = ["초기 계획", "실계약", "수정계약", "2차 수정계약", "3차 수정계약"];
-  function snapshot(p) { const d = clone(p); delete d.versions; return d; }
+  const SCENARIO_NAMES = ["외주인력 감축안", "외주 단가 협상안", "내부 공수 조정안", "견적 할인 검토안"];
+  function snapshot(p) { const d = clone(p); delete d.versions; delete d.scenarios; return d; }
   function nextVersionName(p) {
     const used = new Set((p.versions || []).map(v => v.name));
     return VERSION_NAMES.find(n => !used.has(n)) || `${(p.versions || []).length + 1}차 수정계약`;
   }
-  // 버전 자료를 지금 프로젝트로: 자료는 그 버전, 버전 목록 · 파일 이름(ID)은 지금 것
+  function nextScenarioName(p) {
+    const used = new Set((p.scenarios || []).map(s => s.name));
+    return SCENARIO_NAMES.find(n => !used.has(n)) || `시뮬레이션 안 ${(p.scenarios || []).length + 1}`;
+  }
+  // 버전 자료를 지금 프로젝트로: 자료는 그 버전, 버전 · 시나리오 목록 · 파일 이름(ID)은 지금 것
   function restoreVersion(p, v, master) {
     const out = normalize(clone(v.data), master);
     out.versions = p.versions;
+    out.scenarios = p.scenarios || [];
+    out.project_id = p.project_id;
+    return out;
+  }
+  function restoreScenario(p, sc, master) {
+    const out = normalize(clone(sc.data), master);
+    out.versions = p.versions || [];
+    out.scenarios = p.scenarios || [];
     out.project_id = p.project_id;
     return out;
   }
@@ -430,6 +542,84 @@
     return p;
   }
 
-  PC.Model = { changeMonths, ensureStaffIds, isTempEmp, isPlaceholderName, renameTempEmp, empNameConflicts, splitRow, masterGap, PROJECT_ONLY, masterOf, masterChanges, mergeMaster, multiDept, VERSION_NAMES, snapshot, nextVersionName, restoreVersion, CATEGORIES, isMmCategory, defaultSettings, newProject, sampleProject, normalize, fromTemplateRows, emptyEstimate, legacyNote };
+
+  // ---------- 인력별 기준단가 스냅샷 (v1.2.0: 3단계 최초·1차·2차 + 기준정보 동기화) ----------
+  function normalizeSnap(s) {
+    if (!s || typeof s !== "object") return null;
+    const y1 = PC.normalizeYm ? PC.normalizeYm(s.chg1_ym, "") : String(s.chg1_ym || "").trim();
+    const r1 = !isBlank(s.chg1_rate) && num(s.chg1_rate) > 0 ? pyRound(num(s.chg1_rate), 2) : "";
+    const y2 = PC.normalizeYm ? PC.normalizeYm(s.chg2_ym, "") : String(s.chg2_ym || "").trim();
+    const r2 = !isBlank(s.chg2_rate) && num(s.chg2_rate) > 0 ? pyRound(num(s.chg2_rate), 2) : "";
+    return {
+      base: pyRound(num(s.base), 2),
+      chg1_ym: (y1 && r1 !== "") ? y1 : "",
+      chg1_rate: (y1 && r1 !== "") ? r1 : "",
+      chg2_ym: (y1 && r1 !== "" && y2 && y2 > y1 && r2 !== "") ? y2 : "",
+      chg2_rate: (y1 && r1 !== "" && y2 && y2 > y1 && r2 !== "") ? r2 : ""
+    };
+  }
+  function masterSnapshotOf(settings, isExternal, row) {
+    const st = settings || {};
+    if (!isExternal) {
+      const g = (st.internal_grades || []).find(x => x && String(x.grade || "").trim() === String((row && row.grade) || "").trim());
+      if (!g) return normalizeSnap({ base: num(row && row.base_rate) });
+      return normalizeSnap({ base: g.rate, chg1_ym: g.chg1_ym, chg1_rate: g.chg1_rate, chg2_ym: g.chg2_ym, chg2_rate: g.chg2_rate });
+    }
+    const v = String((row && row.vendor) || "").trim(), g = String((row && row.grade) || "").trim();
+    const vr = (st.vendor_rates || []).find(x => x && String(x.vendor || "").trim() === v && String(x.grade || "").trim() === g);
+    if (!vr) {
+      const fb = (st.external_rates || {})[`${v}|${g}`];
+      return normalizeSnap({ base: fb !== undefined ? fb : num(row && row.base_rate) });
+    }
+    return normalizeSnap({ base: vr.rate, chg1_ym: vr.chg1_ym, chg1_rate: vr.chg1_rate, chg2_ym: vr.chg2_ym, chg2_rate: vr.chg2_rate });
+  }
+  function snapDiffers(a, b) {
+    const na = normalizeSnap(a) || { base: 0, chg1_ym: "", chg1_rate: "", chg2_ym: "", chg2_rate: "" };
+    const nb = normalizeSnap(b) || { base: 0, chg1_ym: "", chg1_rate: "", chg2_ym: "", chg2_rate: "" };
+    return na.base !== nb.base || na.chg1_ym !== nb.chg1_ym || na.chg1_rate !== nb.chg1_rate || na.chg2_ym !== nb.chg2_ym || na.chg2_rate !== nb.chg2_rate;
+  }
+  function countRateSyncDiffs(project, isExternal) {
+    const list = (project && (isExternal ? project.external_labor : project.internal_labor)) || [];
+    let diffCnt = 0, ovCnt = 0;
+    list.forEach(r => {
+      if (!r || !r.rate_snapshot) return;
+      const m = masterSnapshotOf(project.settings, isExternal, r);
+      if (isExternal && r.rate_overridden) { ovCnt++; return; }
+      if (snapDiffers(r.rate_snapshot, m)) diffCnt++;
+    });
+    return { diffCnt, ovCnt };
+  }
+  function syncRateSnapshots(project, isExternal, includeOverridden) {
+    const list = (project && (isExternal ? project.external_labor : project.internal_labor)) || [];
+    let updated = 0;
+    list.forEach(r => {
+      if (!r) return;
+      if (isExternal && r.rate_overridden && !includeOverridden) return;
+      r.rate_snapshot = masterSnapshotOf(project.settings, isExternal, r);
+      if (!isExternal) r.base_rate = r.rate_snapshot.base;
+      else if (includeOverridden) { r.rate_overridden = false; r.override_memo = ""; r.custom_rate = ""; }
+      updated++;
+    });
+    return updated;
+  }
+  function ensureRateSnapshots(project) {
+    if (!project) return;
+    (project.internal_labor || []).forEach(r => {
+      if (r && !r.rate_snapshot) r.rate_snapshot = masterSnapshotOf(project.settings, false, r);
+    });
+    (project.external_labor || []).forEach(r => {
+      if (r && !r.rate_snapshot) {
+        const ms = masterSnapshotOf(project.settings, true, r);
+        if (!isBlank(r.custom_rate)) {
+          r.rate_snapshot = normalizeSnap({ base: r.custom_rate, chg1_ym: ms.chg1_ym, chg1_rate: ms.chg1_rate, chg2_ym: ms.chg2_ym, chg2_rate: ms.chg2_rate });
+          r.rate_overridden = true;
+        } else {
+          r.rate_snapshot = ms;
+        }
+      }
+    });
+  }
+
+  PC.Model = { normalizeSnap, masterSnapshotOf, snapDiffers, countRateSyncDiffs, syncRateSnapshots, ensureRateSnapshots, changeMonths, ensureStaffIds, isTempEmp, isPlaceholderName, renameTempEmp, empNameConflicts, splitRow, masterGap, PROJECT_ONLY, masterOf, masterChanges, mergeMaster, multiDept, VERSION_NAMES, SCENARIO_NAMES, snapshot, nextVersionName, nextScenarioName, restoreVersion, restoreScenario, CATEGORIES, isMmCategory, defaultSettings, newProject, sampleProject, normalize, fromTemplateRows, emptyEstimate, legacyNote };
   if (typeof module !== "undefined" && module.exports) module.exports = PC.Model;
 })(typeof window !== "undefined" ? window : globalThis);

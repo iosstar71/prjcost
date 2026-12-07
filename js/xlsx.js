@@ -8,7 +8,7 @@
   "use strict";
   const PC = root.PC || require("./util.js");
   const enc = new TextEncoder();
-  const JSON_CHUNK = 30000;
+  const JSON_CHUNK = 8000;
 
   // ---------- zip ----------
   const CRC = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
@@ -36,6 +36,9 @@
   }
 
   async function inflateRaw(data) {
+    if (typeof require === "function" && typeof process !== "undefined" && process.versions && process.versions.node) {
+      return new Uint8Array(require("zlib").inflateRawSync(data));
+    }
     const ds = new DecompressionStream("deflate-raw");
     const out = await new Response(new Blob([data]).stream().pipeThrough(ds)).arrayBuffer();
     return new Uint8Array(out);
@@ -139,11 +142,12 @@
     const rows = (sh.rows || []).map((row, ri) => {
       const r = Array.isArray(row) ? { cells: row } : row || { cells: [] };
       const raw = (r.cells || []).slice();
-      if (r.merge) {   // 합친 칸의 나머지도 같은 꾸밈 (테두리가 끊기지 않게)
-        const sty = (raw[r.merge[0]] && raw[r.merge[0]].s) || r.style || "body";
-        for (let k = r.merge[0] + 1; k <= r.merge[1]; k++) if (raw[k] === undefined || raw[k] === "") raw[k] = { v: "", s: sty };
-        merges.push(`${colName(r.merge[0])}${ri + 1}:${colName(r.merge[1])}${ri + 1}`);
-      }
+      const rowMerges = r.merges ? r.merges : (r.merge ? [r.merge] : []);
+      rowMerges.forEach(m => {   // 합친 칸의 나머지도 같은 꾸밈 (테두리가 끊기지 않게)
+        const sty = (raw[m[0]] && raw[m[0]].s) || r.style || "body";
+        for (let k = m[0] + 1; k <= m[1]; k++) if (raw[k] === undefined || raw[k] === "") raw[k] = { v: "", s: sty };
+        merges.push(`${colName(m[0])}${ri + 1}:${colName(m[1])}${ri + 1}`);
+      });
       const cells = raw.map((c, ci) => {
         const cell = c !== null && typeof c === "object" && "v" in c ? c : { v: c };
         const v = cell.v;
@@ -171,20 +175,24 @@
     const pr = pg && pg.fitWidth ? `<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>` : "";
     const fmt = sh.rowHeight ? `<sheetFormatPr defaultRowHeight="${sh.rowHeight}" customHeight="1"/>` : "";
     const setup = pg ? `<pageMargins left="0.5" right="0.5" top="0.6" bottom="0.6" header="0.3" footer="0.3"/><pageSetup paperSize="9" orientation="${pg.landscape ? "landscape" : "portrait"}"${pg.fitWidth ? ' fitToWidth="1" fitToHeight="0"' : ""}/>` : "";
+    const dvs = (sh.validations || []).filter(v => v && v.sqref && v.formula);
+    const dvXml = dvs.length ? `<dataValidations count="${dvs.length}">${dvs.map(v => `<dataValidation type="${v.type || "list"}" allowBlank="${v.allowBlank === false ? "0" : "1"}" showInputMessage="1" showErrorMessage="1" sqref="${xmlEsc(v.sqref)}"><formula1>${xmlEsc(v.formula)}</formula1></dataValidation>`).join("")}</dataValidations>` : "";
     return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">${pr}${view}${fmt}${cols}<sheetData>${rows}</sheetData>${merges.length ? `<mergeCells count="${merges.length}">${merges.map(m => `<mergeCell ref="${m}"/>`).join("")}</mergeCells>` : ""}${setup}</worksheet>`;
+<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">${pr}${view}${fmt}${cols}<sheetData>${rows}</sheetData>${merges.length ? `<mergeCells count="${merges.length}">${merges.map(m => `<mergeCell ref="${m}"/>`).join("")}</mergeCells>` : ""}${dvXml}${setup}</worksheet>`;
   }
 
   const hasFormula = sh => (sh.rows || []).some(row => ((Array.isArray(row) ? row : (row && row.cells) || [])).some(c => c && typeof c === "object" && c.f));
-  function build(sheets) {
+  function build(sheets, opts) {
     const n = sheets.length;
+    const defs = ((opts && opts.definedNames) || (sheets && sheets.definedNames) || []).filter(d => d && d.name && d.formula);
+    const defsXml = defs.length ? `<definedNames>${defs.map(d => `<definedName name="${xmlEsc(d.name)}">${xmlEsc(d.formula)}</definedName>`).join("")}</definedNames>` : "";
     const files = [
       { name: "[Content_Types].xml", data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>${sheets.map((_, i) => `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join("")}</Types>` },
       { name: "_rels/.rels", data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>` },
       { name: "xl/workbook.xml", data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>${sheets.map((s, i) => `<sheet name="${xmlEsc(String(s.name).slice(0, 31))}" sheetId="${i + 1}"${s.hidden ? ' state="hidden"' : ""} r:id="rId${i + 1}"/>`).join("")}</sheets>${sheets.some(hasFormula) ? '<calcPr fullCalcOnLoad="1"/>' : ""}</workbook>` },
+<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>${sheets.map((s, i) => `<sheet name="${xmlEsc(String(s.name).slice(0, 31))}" sheetId="${i + 1}"${s.hidden ? ' state="hidden"' : ""} r:id="rId${i + 1}"/>`).join("")}</sheets>${defsXml}${sheets.some(hasFormula) ? '<calcPr fullCalcOnLoad="1"/>' : ""}</workbook>` },
       { name: "xl/_rels/workbook.xml.rels", data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${sheets.map((_, i) => `<Relationship Id="rId${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join("")}<Relationship Id="rId${n + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>` },
     ];

@@ -1,0 +1,65 @@
+/* =============================================================================
+   IOSTAR-PM Cost — Theme Layer (2종 정예 체제: Light · Dark · 공통 디자인 문법)
+   ============================================================================= */
+@layer theme {
+:root {
+  /* Light — 순수 무채색(Neutral Gray) 캔버스 + 단일 슬레이트-블루 포인트 */
+  --bg: #EFEFF1; --card: #FFFFFF; --sub: #F6F6F8; --line: #DCDDE2; --line-strong: #9CA0AB;
+  --text: #111318; --text-sub: #363A45; --muted: #646975;
+  --primary: #1F5185; --primary-hover: #173E68; --primary-tint: #E6EFF9; --on-primary: #FFFFFF; --active-badge-bg: rgba(255, 255, 255, 0.22); --heat-rgb: 31, 81, 133;
+  --ok: #1E6B52; --ok-bg: #E4F2EC; --warn: #94601E; --warn-bg: #F7ECDC; --bad: #B83A3A; --bad-bg: #F9E6E6;
+  --chip: #EAEBED; --focus: rgba(31, 81, 133, 0.34);
+  --base-col: #F3F4F6; --base-col-head: #E8EAEE; --sim-col: #EFF4FA; --sim-col-head: #DCE7F5;
+  --c1: #1F5185; --c2: #4E79A7; --c3: #94601E; --c5: #8E95A2;   /* 원가 구성 막대 */
+  --shadow: 0 1px 2px rgba(17, 19, 24, 0.07);
+  --card-shadow: 0 1px 3px rgba(17, 19, 24, 0.08), 0 4px 12px rgba(17, 19, 24, 0.04);
+  --overlay-bg: rgba(15, 23, 42, 0.45);
+  --shadow-seg: 0 1px 2px rgba(17, 19, 24, 0.12);
+  --shadow-dialog: 0 20px 40px rgba(15, 23, 42, 0.25);
+  --shadow-toast: 0 6px 18px rgba(15, 23, 42, 0.14);
+  --shadow-sticky-r: 2px 0 6px rgba(15, 23, 42, 0.06);
+  --radius-xs: 4px; --radius-sm: 6px; --radius: 10px; --radius-lg: 12px; --radius-pill: 999px;
+  --z-cell: 3; --z-head: 5; --z-head-fz: 6; --z-head-top: 7; --z-sticky: 30; --z-modal: 100; --z-popover: 150; --z-toast: 200;
+  --btn-bg: linear-gradient(180deg, #FFFFFF 0%, #F6F7F9 100%); --btn-border: #9CA0AB;
+  --btn-shadow: 0 1px 2px rgba(17, 19, 24, 0.10), inset 0 -1px 0 rgba(17, 19, 24, 0.09);
+  --btn-hover-bg: #F0F2F6; --btn-hover-border: #1F5185;
+  --btn-primary-bg: linear-gradient(180deg, #255D96 0%, #1B4878 100%); --btn-primary-border: #173E68;
+  --btn-primary-hover: linear-gradient(180deg, #1F5185 0%, #153960 100%);
+  --btn-primary-shadow: 0 1px 3px rgba(23, 62, 104, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.18);
+  --inp-border: #9CA0AB; --nav-bg: #FFFFFF; --tab-hover-bg: #F4F5F7; --tab-active-bg: color-mix(in srgb, var(--primary) 6%, transparent);
+  --info-bg: #F3F4F6;
+  --fs-scale: 1; --fs-2xs: calc(10px * var(--fs-scale)); --fs-xs: calc(11px * var(--fs-scale)); --fs-sm: calc(12px * var(--fs-scale)); --fs-base: calc(13px * var(--fs-scale)); --fs: var(--fs-base); --fs-md: var(--fs-base); --fs-lg: calc(16px * var(--fs-scale)); --fs-xl: calc(18px * var(--fs-scale));
+  color-scheme: light;
+}
+
+[data-theme="dark"] {
+  /* Dark — 4단 명도 계층(#0E1116 → #161A22 → #1F2530 → #252C38) · 2단 표/버튼 선 · 차분한 선명 블루(#5899D6) */
+  --bg: #0E1116; --card: #161A22; --sub: #1F2530; --line: #2F3644; --line-strong: #475266;
+  --text: #F0F2F5; --text-sub: #BCC5D3; --muted: #8692A6;
+  --primary: #5899D6; --primary-hover: #70ACE3; --primary-tint: #1B2A3D; --on-primary: #0B121E; --active-badge-bg: rgba(11, 18, 30, 0.24); --heat-rgb: 88, 153, 214;
+  --ok: #8FD3B3; --ok-bg: #1B2A24; --warn: #E3C35A; --warn-bg: #2C2618; --bad: #FCA5A5; --bad-bg: #2E1D1F;
+  --chip: #252C38; --focus: rgba(88, 153, 214, 0.42);
+  --base-col: #1A202B; --base-col-head: #232B39; --sim-col: #192638; --sim-col-head: #22354D;
+  --c1: #5899D6; --c2: #4474A3; --c3: #D9AE3F; --c5: #64748B;
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+  --card-shadow: 0 1px 3px rgba(0, 0, 0, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.04);
+  --overlay-bg: rgba(0, 0, 0, 0.68);
+  --shadow-seg: none;
+  --shadow-dialog: 0 20px 40px rgba(0, 0, 0, 0.60);
+  --shadow-toast: 0 6px 18px rgba(0, 0, 0, 0.50);
+  --shadow-sticky-r: 2px 0 6px rgba(0, 0, 0, 0.42);
+  --btn-bg: linear-gradient(180deg, #272F3D 0%, #202632 100%); --btn-border: #475266;
+  --btn-shadow: 0 1px 2px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.07);
+  --btn-hover-bg: #2D3647; --btn-hover-border: #5899D6;
+  --btn-primary-bg: linear-gradient(180deg, #64A5E0 0%, #4E8EC9 100%); --btn-primary-border: #4481BA;
+  --btn-primary-hover: linear-gradient(180deg, #74B1E8 0%, #5899D6 100%);
+  --btn-primary-shadow: 0 1px 3px rgba(0, 0, 0, 0.40), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+  --inp-border: #475266; --nav-bg: #161A22; --tab-hover-bg: #1F2530; --tab-active-bg: color-mix(in srgb, var(--primary) 12%, transparent);
+  --info-bg: #1C2330;
+  color-scheme: dark;
+}
+
+:root[data-theme="dark"] .btn.ghost-danger:hover { background: var(--bad-bg); }
+:root[data-theme="dark"] .kpi-val { color: var(--text); }
+:root[data-theme="dark"] table.est-3col th.col-sim, :root[data-theme="dark"] table.est-3col td.col-sim { background: var(--sim-col); }
+}

@@ -11,7 +11,7 @@
   const MONTH = /^(\d{4})\s*[-./년]\s*(\d{1,2})/;
   const TRUE = /^(y|yes|true|1|o|v|✓|✔|예|포함)$/i;
   // 경비 분배 방식: 화면 이름 · 줄인 말 · 코드 모두 받음
-  const MODE_OF = v => (/fill|매달|월별\s*동일|같은/.test(v) ? "fill_all" : /manual|직접|달마다/.test(v) ? "manual" : "equal_total");
+  const MODE_OF = v => (/pct_revenue|매출\s*비율/.test(v) ? "pct_revenue" : /pct_cost|직접원가\s*비율|원가\s*비율/.test(v) ? "pct_cost" : /equal_active|투입월\s*균등/.test(v) ? "equal_active" : /mm_prop|투입공수|공수\s*비례/.test(v) ? "mm_prop" : /fill|매달|월별\s*동일|같은/.test(v) ? "fill_all" : /manual|직접|달마다/.test(v) ? "manual" : "equal_total");
   const parse = (t, raw) => {
     const v = String(raw === undefined || raw === null ? "" : raw).trim();
     if (t === "num") return v === "" ? 0 : num(v);
@@ -21,7 +21,7 @@
     if (t === "cat") return /외주/.test(v) || v === "mm_external" ? "mm_external" : /인비례|내부/.test(v) || v === "mm_internal" ? "mm_internal" : /기타|custom/.test(v) ? "custom" : "general";
     if (t === "blank-num") return v === "" ? "" : num(v);
     if (t === "bool") return TRUE.test(v);
-    if (t === "month") { const m = MONTH.exec(v); return m ? `${m[1]}-${m[2].padStart(2, "0")}` : ""; }
+    if (t === "month") { if (PC.DatePicker) { const pm = PC.DatePicker.parseMonth(v); return pm || ""; } const m = MONTH.exec(v); return m ? `${m[1]}-${m[2].padStart(2, "0")}` : ""; }
     return v;
   };
   // 엑셀이 복사한 글: 탭 = 칸, 줄바꿈 = 줄. 따옴표로 묶인 칸 안의 줄바꿈 · 탭도 처리
@@ -72,9 +72,9 @@
       document.addEventListener("change", e => this.onNewRow(e), true);
     },
     table: el => (el && el.closest ? el.closest("table.grid") : null),
-    rows: tbl => [...tbl.tBodies[0].rows].filter(r => r.dataset.row !== undefined || r.classList.contains("new-row")),
-    ctrl: td => (td ? td.querySelector("input[data-bind], select[data-bind], input[data-new]") : null),
-    cols: tbl => JSON.parse(tbl.dataset.cols),
+    rows: tbl => [...tbl.tBodies[0].rows].filter(r => (r.dataset.row !== undefined && !r.classList.contains("labor-amt-row")) || r.classList.contains("new-row")),
+    ctrl: td => (td ? td.querySelector("input[data-bind], select[data-bind], input[data-ext-final], input[data-mm-ov], input[data-new]") : null),
+    cols: tbl => (tbl && tbl.dataset && tbl.dataset.cols ? JSON.parse(tbl.dataset.cols) : []),
     // 열 = 칸 위치 (첫 칸은 지우기 버튼). 입력칸이 없는 칸(자동 계산된 달 금액 등)이 있어도 열이 어긋나지 않음
     pos(el) {
       const tbl = this.table(el), tr = el.closest("tr"), td = el.closest("td");
@@ -101,8 +101,15 @@
       const caretAt = (end) => { try { return el.selectionStart === el.selectionEnd && el.selectionStart === (end ? el.value.length : 0); } catch (er) { return true; } };
       const textLike = el.tagName === "INPUT" && /^(text|number)$/.test(el.type);
       let to = null;
-      if (e.key === "ArrowDown" || (e.key === "Enter" && !e.shiftKey)) to = [r + 1, c, -1];
-      else if (e.key === "ArrowUp" || (e.key === "Enter" && e.shiftKey)) to = [r - 1, c, -1];
+      const nextVisRow = (from, step) => {
+        const allRows = this.rows(tbl);
+        for (let nr = from + step; nr >= 0 && nr < allRows.length; nr += step) {
+          if (!allRows[nr].classList.contains("sim-diff-hidden")) return nr;
+        }
+        return -1;
+      };
+      if (e.key === "ArrowDown" || (e.key === "Enter" && !e.shiftKey)) to = [nextVisRow(r, 1), c, -1];
+      else if (e.key === "ArrowUp" || (e.key === "Enter" && e.shiftKey)) to = [nextVisRow(r, -1), c, -1];
       else if (e.key === "ArrowLeft" && (el.type === "checkbox" || el.tagName === "SELECT" || (textLike && (el.type === "number" || caretAt(false))))) to = [r, c - 1, -1];
       else if (e.key === "ArrowRight" && (el.type === "checkbox" || el.tagName === "SELECT" || (textLike && (el.type === "number" || caretAt(true))))) to = [r, c + 1, 1];
       else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "r") { e.preventDefault(); e.stopPropagation(); return this.fillRight(el); }
@@ -121,6 +128,7 @@
       const name = el.value.trim();
       if (!name) return;
       const list = el.dataset.new, cols = this.cols(this.table(el));
+      if (!cols.length) return;
       this.h.pushUndo();
       const i = this.h.newRow(list);
       const k = Math.max(0, cols.findIndex(c => c.b === (el.dataset.newKey || cols[0].b)));   // 새 줄에 친 글이 들어갈 열 (보통 첫 열, 인력 표는 성명)
@@ -131,8 +139,8 @@
 
     // 오른쪽 채우기: 이 달 값을 뒤의 모든 달에 (Ctrl+R) — 인력 MM · 경비 월별 금액
     fillRight(el) {
-      const tbl = this.table(el), { r, c } = this.pos(el), cols = this.cols(tbl), list = tbl.dataset.list;
-      if (!cols[c] || !cols[c].fill || r >= this.h.listAt(list).length) return;
+      const tbl = this.table(el), { r, c } = this.pos(el), cols = this.cols(tbl), list = tbl && tbl.dataset ? tbl.dataset.list : "";
+      if (!list || !cols[c] || !cols[c].fill || r >= this.h.listAt(list).length) return;
       const v = parse(cols[c].t, el.value);
       this.h.pushUndo();
       for (let k = c; k < cols.length; k++) if (cols[k].fill) this.h.setCell(list, r, cols[k].b, v);
@@ -151,7 +159,8 @@
       this.paste(tbl, el, parseTsv(text));
     },
     paste(tbl, el, data) {
-      const cols = this.cols(tbl), list = tbl.dataset.list, { r, c } = this.pos(el);
+      const cols = this.cols(tbl), list = tbl && tbl.dataset ? tbl.dataset.list : "", { r, c } = this.pos(el);
+      if (!list || !cols.length) return;
       let colIdx = null, lines = data;
       const hm = headerMap(data[0] || [], cols);
       if (hm) { colIdx = hm; lines = data.slice(1); }
@@ -189,16 +198,27 @@
     const left = [0];
     for (let k = 0; k < n && k < head.cells.length; k++) left.push(left[k] + head.cells[k].getBoundingClientRect().width);
     left.forEach((v, k) => t.style.setProperty(`--fz${k}`, `${v}px`));
-    const wrap = t.closest(".tbl-wrap"), off = !wrap || left[left.length - 1] > wrap.clientWidth * 0.75;   // 좁은 화면: 고정하면 달 칸이 안 보이므로 고정하지 않음
+    const wrap = t.closest(".tbl-wrap");
+    const tooWide = !wrap || left[left.length - 1] > wrap.clientWidth * 0.75;
+    // 좁은 화면(태블릿 등)에서 앞 열 전체가 75%를 넘으면 고정을 끄지 않고 마지막 고정 열(성명) 1칸만 단독 고정
+    const singleCol = tooWide && n >= 2 && wrap && (left[n] - left[n - 1]) < wrap.clientWidth * 0.5 ? n - 1 : -1;
+    const off = tooWide && singleCol < 0;
+    if (singleCol >= 0) t.style.setProperty("--fz0", "0px");
     [...t.rows].forEach(row => {
+      if (row.classList.contains("labor-amt-row")) return;   // rowspan="2" 하단 월별 금액 행은 좌측 고정 열이 없음
       let col = 0;
       [...row.cells].forEach(cell => {
-        const span = cell.colSpan || 1, inside = !off && col + span <= n;
+        const span = cell.colSpan || 1;
+        const isSingle = singleCol >= 0 && col === singleCol && span === 1;
+        const inside = singleCol >= 0 ? isSingle : (!off && col + span <= n);
         cell.classList.toggle("fz", inside);
-        cell.classList.toggle("fz-last", inside && col + span === n);
-        for (let k = 0; k < n; k++) cell.classList.toggle(`fz${k}`, inside && col === k);
+        cell.classList.toggle("fz-last", singleCol >= 0 ? isSingle : (inside && col + span === n));
+        for (let k = 0; k < n; k++) {
+          const activeK = singleCol >= 0 ? (isSingle && k === 0) : (inside && col === k);
+          cell.classList.toggle(`fz${k}`, activeK);
+        }
         // 고정 범위에서 시작해 넘어가는 칸(합계 줄 제목): 칸은 움직이고 글자만 제자리에
-        if (!off && !inside && col < n && span > 1 && cell.textContent.trim() && !cell.querySelector(".fz-text")) {
+        if (!off && singleCol < 0 && !inside && col < n && span > 1 && cell.textContent.trim() && !cell.querySelector(".fz-text")) {
           const t2 = document.createElement("span");
           t2.className = `fz-text fz${col}`;
           while (cell.firstChild) t2.appendChild(cell.firstChild);
