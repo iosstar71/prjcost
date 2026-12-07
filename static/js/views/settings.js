@@ -14,7 +14,8 @@
   } = V;
 
   const SETTING_GROUPS = [
-    { id: "project", label: "프로젝트 설정", desc: "이 프로젝트에만 적용 — 단가 · 금액 · 영역 · 시스템 · 외환", tabs: [
+    { id: "project", label: "프로젝트 설정", desc: "이 프로젝트에만 적용 — 사용 기능 · 단가 · 금액 · 영역 · 시스템 · 외환", tabs: [
+      { id: "features", label: "사용 기능" },
       { id: "rates", label: "인건비 단가" },
       { id: "vendors", label: "외주업체 단가", count: st => (st.vendor_rates || []).length },
       { id: "proposal_rates", label: "제안 단가" },
@@ -62,11 +63,14 @@
       + gridTable({ order: true, list: "settings.internal_grades", rows: st.internal_grades || [], newLabel: "직급 입력", cols: [text("grade", "직급"), moneyCol("rate", "기준단가"), ...stepCols()] })
       + stepNotes(st.internal_grades || [], r => r.grade)
       + fromMaster("직급")}</div>`;
-    else if (sub === "vendors") body = `<div class="vendor-rates-wrap">${subHead("외주업체별 기술등급 단가 · 단가변경", "외주 인력의 적용단가를 비워 두면 이 단가 · 단가변경은 변경1 · 변경2까지 · " + GRID_HINT, bulkBtn("vendor_rates"))
+    else if (sub === "vendors") {
+      const chg = M.feat(p, "vendorRateChange");   // 사용 기능 '외주 단가 변경'을 끄면 변경 차수 · 변경 월 칸을 숨김
+      body = `<div class="vendor-rates-wrap">${subHead(chg ? "외주업체별 기술등급 단가 · 단가변경" : "외주업체별 기술등급 단가", "외주 인력의 적용단가를 비워 두면 이 단가 · " + (chg ? "단가변경은 변경1 · 변경2까지 · " : "단가변경은 [사용 기능 > 외주 단가 변경]을 켜면 · ") + GRID_HINT, chg ? bulkBtn("vendor_rates") : "")
       + gridTable({ order: true, list: "settings.vendor_rates", rows: st.vendor_rates || [], newLabel: "업체 입력", cols: [text("vendor", "업체"),
         { b: "grade", t: "text", l: "기술등급", th: `<th>기술등급</th>`, cell: (r, base) => `<td>${sel(`${base}.grade`, r.grade || "", st.external_grades || [], { label: "기술등급", cls: "s-sm" })}</td>` },
-        moneyCol("rate", "기준단가"), ...stepCols()] })
-      + stepNotes(st.vendor_rates || [], r => `${r.vendor || ""} ${r.grade || ""}`)}</div>`;
+        moneyCol("rate", "기준단가"), ...(chg ? stepCols() : [])] })
+      + (chg ? stepNotes(st.vendor_rates || [], r => `${r.vendor || ""} ${r.grade || ""}`) : "")}</div>`;
+    }
     else if (sub === "proposal_rates") {
       const levels = st.proposal_levels || [], sites = st.work_sites || [], sf = st.site_rate_factors || {};
       const siteRows = sites.map(s => `<tr><td class="l ro">${esc(s)}</td><td>${inp(`settings.site_rate_factors.${s}`, sf[s] === undefined ? "" : sf[s], { type: "number", step: "1", kind: "blank-num", cls: "w-sm", ph: "100", label: `${s} 가중치(%)` })} %</td><td class="l muted">${PC.Calc.siteRateFactor(st, s) === 100 ? "기본 단가 그대로" : `제안 단가의 ${PC.Calc.siteRateFactor(st, s)}% 적용`}</td></tr>`).join("");
@@ -74,16 +78,25 @@
         + gridTable({ fixed: true, list: "settings.proposal_roles", rows: st.proposal_roles || [], cols: [roCol("role", "제안 직무"),
           ...levels.map(l => ({ b: `rates.${l}`, t: "blank-num", l, th: `<th>${esc(l)}</th>`, cell: (r, base) => `<td>${inp(`${base}.rates.${l}`, (r.rates || {})[l], { money: true, kind: "blank-num", cls: "w-md", label: `${r.role} ${l}` })}</td>` }))] })
         + fromMaster("제안 직무 · 등급")
-        + narrow(subHead("근무지별 제안 단가 가중치 (%)", "근무지에 따라 견적 단가를 달리할 때 입력 (예: 본사 100%, 고객사 105%, 원격 95%, 해외 120%) — 비우면 100%")
+        + (M.feat(p, "sites") ? narrow(subHead("근무지별 제안 단가 가중치 (%)", "근무지에 따라 견적 단가를 달리할 때 입력 (예: 본사 100%, 고객사 105%, 원격 95%, 해외 120%) — 비우면 100%")
           + `<div class="tbl-wrap flat"><table><thead><tr><th class="l">근무지</th><th>가중치 (%)</th><th class="l">적용 설명</th></tr></thead><tbody>${siteRows || empty(3, "등록된 근무지가 없습니다.")}</tbody></table></div>`
-          + fromMaster("근무지"));
+          + fromMaster("근무지")) : "");
+    }
+    else if (sub === "features") {
+      const use = M.featureUse(p), f = p.features || {};
+      body = narrow(`<section class="sub-card">${subHead("사용 기능", "이 프로젝트에서 쓸 기능만 켭니다 — 끈 기능은 화면에서 숨고, 계산은 늘 자료대로입니다")}
+        <div class="feat-list">${M.FEATURES.map(x => {
+          const on = !!f[x.id], n = use[x.id], lock = on && n > 0;
+          return `<label class="feat-item${lock ? " locked" : ""}" data-feature="${esc(x.id)}"><input type="checkbox" data-act="toggleFeature" data-args="${args(x.id)}"${on ? " checked" : ""}${lock ? " disabled" : ""}><span class="feat-name">${esc(x.label)}</span><span class="muted fs-sm">${esc(x.desc)}</span>${lock ? `<span class="tag warn" title="자료를 지우거나 기본값으로 바꾸면 끌 수 있습니다">사용 중 · 자료 ${n}건</span>` : "<span></span>"}</label>`;
+        }).join("")}</div>
+        <p class="muted fs-sm mt">파일을 열거나 올릴 때 · 작업용 사업검토서를 반영할 때, 자료가 있는 기능은 자동으로 켜집니다 (끄지는 않음). 새 프로젝트는 모두 꺼진 채로 시작하고 [새 프로젝트] 창에서 고를 수 있습니다.</p></section>`);
     }
     else if (sub === "systems") body = narrow(subHead("시스템", "인력마다 시스템 하나 — [투입 현황]에서 시스템별로 봅니다")
       + gridTable({ order: true, list: "settings.systems", rows: st.systems || [], newLabel: "시스템 입력", cols: [text("", "시스템")] }));
     else if (sub === "fx") body = narrow(`<section class="sub-card">${subHead("외환 · 다중 통화 설정", "해외 프로젝트·해외출장비 등 외화가 포함될 때 사용 (기본 OFF)")}
       <p class="muted">외환 사용을 켜면 인력·경비·재료비의 성명/항목 옆에 작은 통화 버튼(예: <b>$</b>)이 표시됩니다. 버튼을 눌러 항목별 통화와 환율을 지정할 수 있으며, 2개 이상 통화가 사용되면 <b>원가 구성</b>과 상단 요약에 통화별 분리 금액과 환율 환산 총액이 함께 표시됩니다.</p>
       <div class="form-grid mt">
-        ${field("외환(다중 통화) 사용", `<label class="sim-chk-inline">${chk("fx_enabled", !!p.fx_enabled, "외환 사용")}<span>체크 시 인력·경비 항목별 통화 버튼 및 외환 편집기 활성화</span></label>`, { full: true })}
+        ${field("외환(다중 통화) 사용", `<label class="sim-chk-inline"><input type="checkbox" data-act="toggleFeature" data-args="${args("fx")}" aria-label="외환 사용"${p.fx_enabled ? " checked" : ""}><span>체크 시 인력·경비 항목별 통화 버튼 및 외환 편집기 활성화 — [사용 기능 > 외환 사용]과 같음</span></label>`, { full: true })}
         ${p.fx_enabled ? field("기본 통화", sel("base_currency", p.base_currency || "KRW", CURRENCIES.map(x => ({ v: x.code, t: `${x.sym} ${x.name}` }))), { help: "프로젝트 기본 표시·집계 통화 (예: USD 선택 시 모든 항목에 $ 표시)" }) : ""}
       </div>
       ${p.fx_enabled ? `<div class="fx-rates-box mt">${CURRENCIES.filter(x => x.code !== "KRW").map(x => field(`기준 환율 (${x.code} → 원)`, inp(`fx_rates.${x.code}`, (p.fx_rates || {})[x.code] ?? x.defRate, { money: true, cls: "w-sm", label: `${x.code} 환율` }))).join("")}</div>` : ""}
@@ -110,7 +123,7 @@
       + gridTable({ order: true, list: "settings.expense_accounts", rows: st.expense_accounts || [], newLabel: "계정 입력", cols: [text("account", "계정"),
         { b: "category", t: "cat", l: "구분", th: `<th>구분</th>`, cell: (r, base) => `<td>${sel(`${base}.category`, r.category || "general", M.CATEGORIES, { label: "구분", cls: "s-md" })}</td>` },
         text("desc", "설명", "w-xl")] });
-    else if (sub === "depts") body = narrow(subHead("부서", "부서를 2개 이상 넣으면 인력 · 경비에 부서 칸과 [부서별] 탭이 나타납니다. 하나 이하면 지금 화면 그대로입니다")
+    else if (sub === "depts") body = narrow(subHead("부서", "[프로젝트 설정 > 사용 기능 > 복수 부서]를 켜면 인력 · 경비에 부서 칸과 [부서별] 탭이 나타납니다")
       + gridTable({ order: true, list: "settings.departments", rows: st.departments || [], newLabel: "부서 입력", cols: [text("", "부서")] }));
     else if (sub === "transfer") {
       const srcs = (ctx.settingsSources || []);

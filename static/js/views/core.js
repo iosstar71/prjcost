@@ -127,7 +127,7 @@
       ],
       propCols: [
         ...propCols(p),
-        siteCol(p),
+        ...(M.feat(p, "sites") ? [siteCol(p)] : []),
         { b: "overhead_eligible", t: "bool", l: "인비례", th: `<th title="내부 인비례 경비(MM × 기준금액)를 매길 인력 — 같은 사람의 일부 달만 빼려면 [이 달부터 나누기]로 나눠 한 줄만 체크">인비례</th>`, cell: (r, base) => `<td class="c">${chk(`${base}.overhead_eligible`, r.overhead_eligible, "인비례")}</td>` },
         empCol(p, "사번", "사번 — 비우면 임시 ID(프로젝트ID-I01). 프로젝트 · 연도가 바뀌어도 같은 사람을 잇는 키")
       ]
@@ -162,7 +162,7 @@
       ],
       propCols: [
         ...propCols(p),
-        siteCol(p),
+        ...(M.feat(p, "sites") ? [siteCol(p)] : []),
         { b: "overhead_eligible", t: "bool", l: "인비례", th: `<th title="외주 인비례 경비(MM × 기준금액)를 매길 인력 — 기본 체크">인비례</th>`, cell: (r, base) => `<td class="c">${chk(`${base}.overhead_eligible`, r.overhead_eligible !== false, "인비례")}</td>` },
         empCol(p, "사번/ID", "외부 ID (선택) — 비우면 임시 ID(프로젝트ID-E01)")
       ]
@@ -181,15 +181,18 @@
 
   // ---------------- 경비 (일반 · 인비례 · 기타) ----------------
   const MODES = [{ v: "equal_total", t: "총액 균등 분배" }, { v: "equal_active", t: "투입월 균등 분배" }, { v: "mm_prop", t: "투입공수 비례" }, { v: "fill_all", t: "매달 같은 금액" }, { v: "manual", t: "월별 직접 입력" }, { v: "by_phase", t: "회차별 금액 (분할계약)" }, { v: "pct_revenue", t: "매출 비율 (%)" }, { v: "pct_cost", t: "직접원가 비율 (%)" }];
+  // 사용 기능 '분배 방식 고도화'를 끄면 기본 3가지만 (지금 고른 방식은 그대로 보여 줌)
+  const modesOf = (p, r) => (M.feat(p, "advDist") ? MODES : MODES.filter(m => M.BASIC_DIST.includes(m.v) || m.v === ((r && r.dist_mode) || "equal_total")));
   const MAT_MODES = [{ v: "equal_total", t: "총액 균등 분배" }, { v: "equal_active", t: "투입월 균등 분배" }, { v: "mm_prop", t: "투입공수 비례" }, { v: "manual", t: "월별 직접 입력" }];
   function expenseGrid(list, p, c, label, diffSet, filterOn) {
     const months = c.months, rows = c.details[list], baseCur = p.base_currency || "KRW";
     const cat = list === "general_expenses" ? "general" : "custom";
+    const modesFor = r => modesOf(p, r);
     const accounts = (p.settings.expense_accounts || []).filter(a => a.category === cat).map(a => `<option value="${esc(a.account)}"></option>`).join("");
     const leftCols = [
       { b: "name", t: "text", l: "계정", th: `<th class="l">계정 / 항목</th>`, cell: (r, base, i) => `<td class="l"><div class="name-fx-wrap">${inp(`${base}.name`, r.name, { cls: "w-lg", list: `acc_${list}`, label: "계정" })}${r._sim_src === "ai" || r._sim_virtual ? '<span class="sim-virt-tag" title="시나리오 시뮬레이션에서 자동 생성된 행">시뮬생성</span>' : ""}${(r.dist_mode === "pct_revenue" || r.dist_mode === "pct_cost") ? "" : fxBadge(p, list, i, r)}</div></td>` },
       ...(M.multiDept(p) ? [{ b: "dept", t: "dept", l: "부서", th: `<th title="비우면 공통 — 부서별 손익에서 기준에 따라 나눔">부서</th>`, cell: (r, base) => `<td>${sel(`${base}.dept`, r.dept || "", [{ v: "", t: "공통" }].concat(deptChoices(p)), { label: "부서", cls: "s-md" })}</td>` }] : []),
-      { b: "dist_mode", t: "mode", l: "분배", th: `<th>분배 방식</th>`, cell: (r, base) => `<td>${sel(`${base}.dist_mode`, r.dist_mode || "equal_total", MODES, { label: "분배 방식", cls: "s-mode" })}</td>` },
+      { b: "dist_mode", t: "mode", l: "분배", th: `<th>분배 방식</th>`, cell: (r, base) => `<td>${sel(`${base}.dist_mode`, r.dist_mode || "equal_total", modesFor(r), { label: "분배 방식", cls: "s-mode" })}</td>` },
       { b: "@amount", t: "num", l: "금액", th: `<th title="총액 균등: 전체 금액 / 매달 같은 금액: 한 달 금액 / 비율(%): 매출·직접원가 대비 %">입력 금액 · 비율</th>`, cell: (r, base) => {
         if (r.dist_mode === "manual") return `<td class="c"><span class="tag">달마다</span></td>`;
         if (r.dist_mode === "by_phase") return `<td class="c"><button type="button" class="tag tag-link" data-act="showTab" data-args="${args("phase")}" title="[분할계약]의 회차별 경비 표에서 회차마다 금액을 넣습니다">회차별</button></td>`;
@@ -448,7 +451,7 @@
         <td class="num">${isFx ? fxAmt(tot, e.currency) : won(tot)}</td>
         ${phases.map((_, k) => `<td class="${byPh ? "phase-edit-cell" : "num muted"}">${byPh ? inp(`${list}.${i}.phase_amounts.${k}`, (e.phase_amounts || [])[k] || "", { money: true, kind: "blank-num", cls: "phase-rev-inp", ph: "0", label: `${e.name || ""} ${k + 1}회차 금액` }) : (isFx ? fxAmt(amts[k], e.currency) : won(amts[k]))}</td>`).join("")}</tr>`;
     }).join("");
-    const expTable = phases.length && expRows.length ? `<section class="mt">${subHead("회차별 경비", "분배 방식이 '회차별 금액'인 경비는 회차마다 금액을 넣으면 그 회차의 달에 똑같이 나눕니다 (인비례 · 비율 경비 제외)")}
+    const expTable = phases.length && expRows.length && M.feat(p, "advDist") ? `<section class="mt">${subHead("회차별 경비", "분배 방식이 '회차별 금액'인 경비는 회차마다 금액을 넣으면 그 회차의 달에 똑같이 나눕니다 (인비례 · 비율 경비 제외)")}
       <p class="phase-exp-note">${icon("info")}<b>회차별 금액배정을 해제하려면 [경비] 탭에서 그 경비의 분배 방식을 바꾸세요.</b> 이 화면에서는 해제할 수 없습니다.</p>
       <div class="tbl-wrap"><table class="phase-exp"><thead><tr><th class="l">경비</th><th>분배</th><th>합계</th>${phases.map((_, k) => `<th>${k + 1}회차</th>`).join("")}</tr></thead><tbody>${expBody}</tbody></table></div></section>` : "";
 
@@ -464,11 +467,12 @@
   function estimate(p, c) {
     const est = c.estimate, st = p.settings;
     const roles = (st.proposal_roles || []).map(x => x.role), levels = st.proposal_levels || [], sites = st.work_sites || [];
+    const showSite = M.feat(p, "sites");   // 사용 기능: 복수 근무지
     const labor = est.labor.map((l, i) => `<tr${l.missing ? ' class="bad-row"' : ""}>
       <td class="c nowrap-cell"><div class="cell-flex">${btn("", "insertRow", ["estimate.labor", i], "icon-only ghost ins", "이 줄 아래에 새 줄 넣기", "plus")}${del("estimate.labor", i)}</div></td>
       <td>${sel(`estimate.labor.${i}.role`, l.role || "", [{ v: "", t: "고르세요" }].concat(roles), { label: "제안 직무", cls: "s-md" })}</td>
       <td>${sel(`estimate.labor.${i}.level`, l.level || "", [{ v: "", t: "고르세요" }].concat(levels), { label: "제안 등급", cls: "s-ko5" })}</td>
-      <td>${sel(`estimate.labor.${i}.site`, l.site || "", [{ v: "", t: "기본(100%)" }].concat(sites), { label: "근무지", cls: "s-sm" })}</td>
+      ${showSite ? `<td>${sel(`estimate.labor.${i}.site`, l.site || "", [{ v: "", t: "기본(100%)" }].concat(sites), { label: "근무지", cls: "s-sm" })}</td>` : ""}
       <td>${mmInp(`estimate.labor.${i}.mm`, l.mm || "", "견적 MM", "w-sm")}</td>
       <td>${inp(`estimate.labor.${i}.unit_price`, l.unit_price, { money: true, kind: "blank-num", cls: "w-lg", ph: won(l.master_rate), label: "제안 단가" })}${l.site_factor !== 100 ? `<span class="cell-cost">근무지 ×${l.site_factor}%</span>` : ""}</td>
       <td class="num"><b>${won(l.amount)}</b></td>
@@ -490,9 +494,9 @@
       + `<div class="form-grid compact">${field("견적번호", inp("estimate.estimate_no", p.estimate.estimate_no, { ph: "EST-2026-001" }))}${field("견적일자", inp("estimate.estimate_date", p.estimate.estimate_date, { type: "date" }))}${field("비고", inp("estimate.note", p.estimate.note, { ph: "조건 · 유효기간" }))}</div>
       <section class="mt">${subHead("인건비 (고객 제안 직무 · 등급 · 근무지)", `견적 MM ${estMm.toFixed(2)} · 인력 계획 MM ${planMm.toFixed(2)}${missing ? ` · 직무 · 등급이 빠진 줄 ${missing}개` : ""}`,
         btn("인력 계획에서 가져오기", "estimateFromPlan", [], "sm", "인력의 제안 직무 · 등급 · 근무지별로 MM 을 모아 줄을 만듭니다", "users") + btn("줄", "addRow", ["estimate.labor"], "sm", "", "plus"))}
-      <div class="tbl-wrap"><table class="fill est"><thead><tr><th class="w-del"></th><th>제안 직무</th><th>제안 등급</th><th title="근무지별 제안 단가 가중치는 [기준정보 > 제안 단가]에서 설정">근무지</th><th class="est-mm-th">견적 MM</th><th title="비우면 기준정보의 제안 단가 × 근무지 가중치">제안 단가 (/MM)</th><th>금액</th><th class="l">비고</th></tr></thead><tbody>
-        ${labor || empty(8, "[인력 계획에서 가져오기] 또는 [+ 줄]로 제안 직무 · 등급 · 근무지별 인건비를 넣습니다.")}
-        <tr class="total"><td></td><td colspan="3" class="l">인건비 소계</td><td class="num">${estMm.toFixed(2)}</td><td></td><td class="num">${won(est.labor_total)}</td><td></td></tr></tbody></table></div></section>
+      <div class="tbl-wrap"><table class="fill est"><thead><tr><th class="w-del"></th><th>제안 직무</th><th>제안 등급</th>${showSite ? `<th title="근무지별 제안 단가 가중치는 [기준정보 > 제안 단가]에서 설정">근무지</th>` : ""}<th class="est-mm-th">견적 MM</th><th title="비우면 기준정보의 제안 단가 × 근무지 가중치">제안 단가 (/MM)</th><th>금액</th><th class="l">비고</th></tr></thead><tbody>
+        ${labor || empty(showSite ? 8 : 7, "[인력 계획에서 가져오기] 또는 [+ 줄]로 제안 직무 · 등급 · 근무지별 인건비를 넣습니다.")}
+        <tr class="total"><td></td><td colspan="${showSite ? 3 : 2}" class="l">인건비 소계</td><td class="num">${estMm.toFixed(2)}</td><td></td><td class="num">${won(est.labor_total)}</td><td></td></tr></tbody></table></div></section>
       <section class="mt">${subHead("기타 항목 (SW · HW · 해외 출장비 등)", "할인 제외(고정비)에 체크하면 1·2차 할인과 절사 없이 최종 견적 금액에 그대로 합산됩니다",
         btn("해외 출장비 (고정비)", "addFixedEstimateItem", [], "sm", "할인율과 무관한 비할인 고정비 항목 추가", "plus") + btn("품목", "addRow", ["estimate.items"], "sm", "", "plus"))}
       <div class="tbl-wrap"><table class="fill est"><thead><tr><th class="w-del"></th><th class="l" colspan="2">항목명</th><th title="체크 시 1·2차 할인 및 절사 대상에서 제외">할인 제외</th><th>수량</th><th>단가</th><th>금액</th><th class="l">비고</th></tr></thead><tbody>

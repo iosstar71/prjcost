@@ -145,7 +145,7 @@
       if (PC.SettingsIO.isSettingsBook(wb)) return Object.assign(PC.SettingsIO.fromWorkbook(wb), { label: fileObj.name });
       const json = PC.Workbook.readStateJson(wb);
       if (!json || !json.settings) throw new Error(`${fileObj.name} 은(는) 프로젝트 파일 · 설정 파일이 아닙니다.`);
-      return { settings: json.settings, groups: PC.SettingsIO.GROUPS.map(g => g.id), warnings: [], label: `${json.project_id || fileObj.name} ${json.project_name || ""}`.trim() };
+      return { settings: json.settings, features: M.normalize(json, json.settings).features, groups: PC.SettingsIO.GROUPS.map(g => g.id), warnings: [], label: `${json.project_id || fileObj.name} ${json.project_name || ""}`.trim() };
     },
     async exists(file) { return !!(await this._file(await this._sub("projects"), file)); },
     // 저장: ① 다른 곳에서 먼저 바뀌었으면 멈춤 ② 지금 파일을 backups 로 복사 ③ 새로 씀. 이전 저장 이력은 이어 붙임

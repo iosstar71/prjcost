@@ -28,6 +28,7 @@
       ["영업대표", project.sales_rep], ["프로젝트 Type", project.project_type || ""], ["시작일/월", project.start_date || project.start_ym], ["종료일/월", project.end_date || project.end_ym],
       ["외화 사용", project.fx_enabled ? "Y" : "N"], ["기본 통화", project.base_currency || "KRW"],
       ...(project.fx_enabled ? [["적용 환율", fxRateTxt]] : []),
+      ["사용 기능", PC.Model ? (PC.Model.FEATURES.filter(f => PC.Model.feat(project, f.id)).map(f => f.label).join(", ") || "없음") : ""],
       ["프로젝트 설명", { v: project.description || "", s: "wrap" }, textHeight(project.description, 46)],
       ["계약 매출(원)", s.revenue], ["총 원가(원)", s.total_cost], ["예상 이익(원)", s.profit], ["예상 이익률(%)", { v: s.margin_rate, s: "dec" }],
       ["목표 허들(%)", { v: s.hurdle_rate, s: "dec" }], ["허들 대비(%p)", { v: s.hurdle_gap, s: s.hurdle_met ? "ok" : "warn" }],

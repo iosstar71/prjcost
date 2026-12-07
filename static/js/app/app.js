@@ -943,6 +943,25 @@
       try { localStorage.setItem("prjcost.kpiCollapsed", S.kpiCollapsed ? "1" : "0"); } catch (e) {}
       renderKpis();
     },
+    // [기준정보 > 프로젝트 설정 > 사용 기능] 켜기 · 끄기 — 자료가 있으면 끄지 않음 (자료를 자동으로 지우지 않음)
+    toggleFeature(id) {
+      const p = S.proj, def = M.FEATURES.find(x => x.id === id);
+      if (!def) return;
+      if (!p.features) p.features = M.allFeatures(false);
+      if (p.features[id]) {
+        const n = M.featureUse(p)[id];
+        if (n > 0) { render(); return UI.toast(`${def.label}: 자료 ${n}건이 있어 끌 수 없습니다 — 지우거나 기본값으로 바꾸면 끌 수 있습니다.`, "error"); }
+      }
+      pushUndo();
+      p.features[id] = !p.features[id];
+      if (id === "fx") p.fx_enabled = p.features.fx;   // 계산이 읽는 외환 스위치
+      if (id === "depts" && p.features.depts && M.multiDept(p)) {   // 켜면 부서가 없는 인력은 첫 부서로 (부서를 넣을 때와 같음)
+        const d0 = (p.settings.departments || []).find(d => String(d).trim());
+        if (d0) p.internal_labor.concat(p.external_labor).forEach(r => { if (!r.dept) r.dept = d0; });
+      }
+      render();
+      UI.toast(`${def.label}을(를) ${p.features[id] ? "켰습니다" : "껐습니다"}.`, "ok");
+    },
     resetFinalCost(i) {
       const row = (S.proj.external_labor || [])[i];
       if (!row || PC.isBlank(row.manual_final_cost)) return;
@@ -1462,22 +1481,34 @@
       if (!guardSandbox()) return;
       if (!(await guardDirty())) return;
       const srcs = (S.list || []).map(x => x.file).concat(S.settingsFiles || []);
-      let from = "";
-      if (srcs.length) {
-        const r = await UI.form("새 프로젝트", "다른 프로젝트의 설정(단가 · 경비 계정 · 조직 · 결재자)을 복사해 시작할 수 있습니다. 비우면 마스터 기본값으로 시작합니다.",
-          [{ key: "from", label: "설정 복사할 프로젝트", value: "", choices: [{ v: "", t: "복사 안 함 (기본값)" }].concat(srcs.map(f => ({ v: f, t: f })) ) }], "만들기");
-        if (!r) return;
-        from = r.from;
-      }
+      // 사용 기능 6개를 고름 (새 프로젝트는 모두 끔). 설정을 복사할 프로젝트를 고르면 그 프로젝트의 선택을 처음 값으로
+      const fields = (srcs.length ? [{ key: "from", label: "설정 복사할 프로젝트", value: "", choices: [{ v: "", t: "복사 안 함 (기본값)" }].concat(srcs.map(f => ({ v: f, t: f }))) }] : [])
+        .concat(M.FEATURES.map(x => ({ key: `f_${x.id}`, label: x.label, hint: x.desc, check: true, value: false })));
+      let pickSeq = 0;
+      const onChange = async (key, value, set) => {
+        if (key !== "from") return;
+        const seq = ++pickSeq;
+        let f = M.allFeatures(false);
+        if (value) { try { f = (await Store.readSettingsSource(value)).features || f; } catch (e) { console.warn("[App] features of", value, e); } }
+        if (seq === pickSeq) M.FEATURE_IDS.forEach(id => set(`f_${id}`, !!f[id]));
+      };
+      const r = await UI.form("새 프로젝트", `${srcs.length ? "다른 프로젝트의 설정(단가 · 경비 계정 · 조직 · 결재자)을 복사해 시작할 수 있습니다. 비우면 마스터 기본값으로 시작합니다.\n" : ""}사용 기능: 켠 기능만 화면에 보입니다 — 나중에 [기준정보 > 프로젝트 설정 > 사용 기능]에서 바꿀 수 있습니다.`, fields, "만들기", { onChange });
+      if (!r) return;
+      const from = r.from || "";
       const p = M.newProject(S.master);
+      M.FEATURE_IDS.forEach(id => { p.features[id] = !!r[`f_${id}`]; });
+      let copied = !!from;
       if (from) {
         try {
           const src = await Store.readSettingsSource(from);
           p.settings = PC.SettingsIO.importSettings(p, src.settings, { mode: "replace", groups: src.groups }).settings;
-        } catch (e) { UI.toast(`설정을 읽지 못해 기본값으로 시작합니다: ${e.message}`, "error"); from = ""; }
+        } catch (e) { UI.toast(`설정을 읽지 못해 기본값으로 시작합니다: ${e.message}`, "error"); copied = false; }
       }
+      const use = M.featureUse(p);   // 복사한 설정에 자료(외주 단가 변경 · 근무지 가중치 등)가 있으면 켜기만
+      M.FEATURE_IDS.forEach(id => { if (use[id] > 0) p.features[id] = true; });
+      p.fx_enabled = p.features.fx;
       setProject(p, null, null);
-      if (from) UI.toast(`${from} 의 설정을 복사해 새 프로젝트를 만들었습니다.`, "ok");
+      if (from && copied) UI.toast(`${from} 의 설정을 복사해 새 프로젝트를 만들었습니다.`, "ok");
     },
     // [기준정보 > 설정 주고받기]
     async importSettingsFrom() {
@@ -1549,8 +1580,9 @@
       const note = S.noted.has(file) ? "" : M.legacyNote(r.raw, curCalc());
       S.noted.add(file);
       const gap = M.masterGap(r.project.settings, S.master);
-      if (note) UI.choose("계산 방식이 바뀐 자료가 있습니다", note, [{ id: "ok", label: "확인", cls: "primary" }]);
-      else UI.toast(`${r.project.project_id} 을(를) 열었습니다.${gap ? ` ${masterGapText(gap)}` : ""}`);
+      const fnote = M.featureNote(r.project);
+      if (note) { UI.choose("계산 방식이 바뀐 자료가 있습니다", note, [{ id: "ok", label: "확인", cls: "primary" }]); if (fnote) UI.toast(fnote, "ok"); }
+      else UI.toast(`${r.project.project_id} 을(를) 열었습니다.${gap ? ` ${masterGapText(gap)}` : ""}${fnote ? `\n${fnote}` : ""}`);
     } catch (e) { UI.toast(e.message, "error"); await refreshList(); }
   }
   // 가져온 설정 → 고르기 창 → 적용 (단가가 바뀌면 [단가 불러오기] 알림)
@@ -1684,18 +1716,21 @@
       [{ id: "cancel", label: "취소" }, { id: "ok", label: same ? "버전 저장 후 반영" : "새 프로젝트로 열기", cls: "primary" }]);
     if (ok !== "ok") return;
     if (!same) {
-      setProject(M.normalize(r.next, S.master), null, null);
+      const np = M.normalize(r.next, S.master), fnote = M.featureNote(np);
+      setProject(np, null, null);
       S.savedRev = -1;
       renderSaveState();
-      return UI.toast(`${fileName} 로 새 프로젝트를 만들었습니다. [저장]하면 projects 폴더에 기록합니다.`, "ok");
+      return UI.toast(`${fileName} 로 새 프로젝트를 만들었습니다. [저장]하면 projects 폴더에 기록합니다.${fnote ? `\n${fnote}` : ""}`, "ok");
     }
     pushUndo(true);
     const p = S.proj, no = (p.versions || []).reduce((m, v) => Math.max(m, v.no || 0), 0) + 1;
     const versions = (p.versions || []).concat([{ no, name: "엑셀 반영 전", memo: fileName, saved_at: PC.nowText(), data: M.snapshot(p) }]);
     S.proj = M.normalize(Object.assign(r.next, { versions }), S.master);
+    const fnote = M.featureNote(S.proj);
     render();
-    if (S.file) { if (await save(false)) UI.toast(`${fileName} 을(를) 반영하고 저장했습니다 (반영 전 자료는 V${no}. 엑셀 반영 전).`, "ok"); }
-    else UI.toast(`${fileName} 을(를) 반영했습니다 — 반영 전 자료는 V${no}. 엑셀 반영 전. [저장]을 눌러 기록하세요.`, "ok");
+    const fline = fnote ? `\n${fnote}` : "";
+    if (S.file) { if (await save(false)) UI.toast(`${fileName} 을(를) 반영하고 저장했습니다 (반영 전 자료는 V${no}. 엑셀 반영 전).${fline}`, "ok"); }
+    else UI.toast(`${fileName} 을(를) 반영했습니다 — 반영 전 자료는 V${no}. 엑셀 반영 전. [저장]을 눌러 기록하세요.${fline}`, "ok");
   }
   async function upload(fileObj) {
     if (!fileObj) return;
@@ -1707,7 +1742,8 @@
       S.savedRev = -1;   // 아직 폴더에 없음 → 저장 안 됨
       renderSaveState();
       const gap = M.masterGap(p.settings, S.master);
-      UI.toast(`${fileObj.name} 을(를) 열었습니다. [저장]하면 projects 폴더에 새 파일로 기록합니다.${gap ? ` ${masterGapText(gap)}` : ""}`);
+      const fnote = M.featureNote(p);
+      UI.toast(`${fileObj.name} 을(를) 열었습니다. [저장]하면 projects 폴더에 새 파일로 기록합니다.${gap ? ` ${masterGapText(gap)}` : ""}${fnote ? `\n${fnote}` : ""}`);
     } catch (e) { UI.toast(`열지 못했습니다: ${e.message}`, "error"); }
   }
 

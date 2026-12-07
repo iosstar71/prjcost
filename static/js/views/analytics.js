@@ -28,14 +28,15 @@
   ];
   function stats(p, c, ctx) {
     const o = ctx.olap || { r1: "kind", r2: "area", c1: "q", c2: "month", metric: "mm", scope: "all", mode: "flat", heat: false, collapsed: {} };
-    const dims = PC.Calc.OLAP_DIMS.filter(d => d.id !== "dept" || M.multiDept(p));
+    const dims = PC.Calc.OLAP_DIMS.filter(d => (d.id !== "dept" || M.multiDept(p)) && (d.id !== "site" || M.feat(p, "sites")));
     const dimLabel = Object.fromEntries(dims.map(d => [d.id, d.label]));
+    const hiddenDims = PC.Calc.OLAP_DIMS.filter(d => !dims.includes(d)).map(d => d.id);   // 끈 사용 기능의 차원 (부서 · 근무지)
     const optDims = (cur, withNone) => (withNone ? `<option value="none"${cur === "none" ? " selected" : ""}>없음 (1단계)</option>` : "")
       + dims.map(d => `<option value="${d.id}"${cur === d.id ? " selected" : ""}>${esc(d.label)}</option>`).join("");
 
     const saved = ctx.olapSaved || [];
     const curSig = `${o.r1}|${o.r2}|${o.c1}|${o.c2}|${o.metric}`;
-    const recOpts = `<option value="">추천 조합 선택…</option>` + OLAP_RECOMMENDED.map(r => { const sig = `${r.r1}|${r.r2}|${r.c1}|${r.c2}|${r.metric}`; return `<option value="${r.id}"${sig === curSig ? " selected" : ""}>${esc(r.label)}</option>`; }).join("");
+    const recOpts = `<option value="">추천 조합 선택…</option>` + OLAP_RECOMMENDED.filter(r => ![r.r1, r.r2, r.c1, r.c2].some(x => hiddenDims.includes(x))).map(r => { const sig = `${r.r1}|${r.r2}|${r.c1}|${r.c2}|${r.metric}`; return `<option value="${r.id}"${sig === curSig ? " selected" : ""}>${esc(r.label)}</option>`; }).join("");
     const myChips = saved.map((sp, idx) => {
       const sig = `${sp.r1}|${sp.r2}|${sp.c1}|${sp.c2}|${sp.metric}`;
       return `<span class="olap-chip${sig === curSig ? " active" : ""}">

@@ -133,6 +133,52 @@
     return settings;
   }
 
+  // ---- 사용 기능: 프로젝트마다 켠 기능만 화면에 보임 (계산은 늘 자료대로) — project.features ----
+  const FEATURES = [
+    { id: "fx", label: "외환 사용", desc: "인력 · 경비 항목의 통화 단추와 환율 칸" },
+    { id: "sites", label: "복수 근무지", desc: "인력 · 견적의 근무지 열과 근무지별 제안 단가 가중치" },
+    { id: "depts", label: "복수 부서 (매출 · 원가 분리)", desc: "인력 · 경비의 부서 열과 [부서별] 탭" },
+    { id: "vendorRateChange", label: "외주 단가 변경", desc: "외주업체 단가의 변경 차수 · 변경 월 칸" },
+    { id: "costAdj", label: "원가 보정", desc: "외주 최종원가 직접 수정과 [보정 초기화] (끄면 읽기만)" },
+    { id: "advDist", label: "분배 방식 고도화", desc: "경비 분배의 회차별 금액 · 매출 % · 직접원가 % (끄면 총액 균등 · 투입월 균등 · MM 비례만)" }
+  ];
+  const FEATURE_IDS = FEATURES.map(f => f.id);
+  const allFeatures = on => FEATURE_IDS.reduce((o, k) => { o[k] = !!on; return o; }, {});
+  const ADV_DIST = ["by_phase", "pct_revenue", "pct_cost"];
+  const BASIC_DIST = ["equal_total", "equal_active", "mm_prop"];
+  const feat = (p, id) => !!(p && p.features && p.features[id]);
+  const nonKrw = c => !!c && String(c) !== "KRW";
+  const filled = v => String(v === undefined || v === null ? "" : v).trim() !== "";
+  // 기능마다 쓰고 있는 자료 건수 — 0 이 아니면 그 기능을 끌 수 없고, 열 때 자동으로 켬
+  function featureUse(p) {
+    p = p || {};
+    const st = p.settings || {};
+    const rows = k => (Array.isArray(p[k]) ? p[k] : []).filter(r => r && typeof r === "object");
+    const labor = rows("internal_labor").concat(rows("external_labor"));
+    const exps = rows("general_expenses").concat(rows("custom_costs"));
+    const estLabor = ((p.estimate && Array.isArray(p.estimate.labor)) ? p.estimate.labor : []).filter(r => r && typeof r === "object");
+    const mmAccs = (Array.isArray(st.expense_accounts) ? st.expense_accounts : []).filter(a => a && isMmCategory(a.category));
+    const fx = labor.concat(exps, rows("materials"), mmAccs).filter(r => nonKrw(r.currency)).length + (nonKrw(p.base_currency) ? 1 : 0);
+    const siteRows = labor.concat(estLabor).filter(r => filled(r.site));
+    const sf = st.site_rate_factors || {};
+    const factors = Object.keys(sf).filter(k => filled(k) && !isBlank(sf[k]) && num(sf[k]) > 0 && pyRound(num(sf[k]), 2) !== 100).length;
+    const sites = (new Set(siteRows.map(r => String(r.site).trim())).size >= 2 ? siteRows.length : 0) + factors;
+    const deptRows = labor.concat(exps).filter(r => filled(r.dept));
+    const revs = [p.dept_revenue].concat((Array.isArray(p.phases) ? p.phases : []).map(ph => ph && ph.dept_revenue))
+      .flatMap(o => (o && typeof o === "object" ? Object.keys(o).filter(k => filled(k) && num(o[k]) !== 0) : []));
+    const depts = new Set(deptRows.map(r => String(r.dept).trim()).concat(revs)).size >= 2 ? deptRows.length + revs.length : 0;
+    const vendorRateChange = (Array.isArray(st.vendor_rates) ? st.vendor_rates : [])
+      .filter(v => v && (filled(v.chg1_ym) || filled(v.chg2_ym) || num(v.chg1_rate) !== 0 || num(v.chg2_rate) !== 0)).length;
+    const costAdj = rows("external_labor").filter(e => !isBlank(e.manual_final_cost)).length;
+    const advDist = exps.filter(e => ADV_DIST.includes(e.dist_mode)).length;
+    return { fx, sites, depts, vendorRateChange, costAdj, advDist };
+  }
+  // 열 때 자료를 보고 켠 기능 (normalize 가 남김) → 알림 한 줄 (없으면 "")
+  const featureNote = p => {
+    const on = (p && p._featuresOn) || [];
+    return on.length ? `자료가 있어 사용 기능을 켰습니다: ${on.map(id => FEATURES.find(f => f.id === id).label).join(" · ")}` : "";
+  };
+
   const emptyEstimate = () => ({ estimate_no: "", estimate_date: "", note: "", applied_to_revenue: false, apply_stage: "", labor: [], items: [], discount_rate: 0, discount2_rate: 0, round_unit: 100000 });   // PR·구매 할인율(%) · 적용 단계 · 절사 단위(원, 기본 100,000원)
 
   function newProject(settings, id) {
@@ -146,7 +192,8 @@
       settings: st,
       internal_labor: [], external_labor: [], general_expenses: [], custom_costs: [], phases: [], estimate: emptyEstimate(), versions: [], scenarios: [], dept_revenue: {},
       project_type: "", ot_cost: 0, materials: [],
-      fx_enabled: false, base_currency: "KRW", fx_rates: Object.assign({}, PC.DEFAULT_FX_RATES || { KRW: 1, USD: 1400, EUR: 1520, JPY: 9.5, CNY: 195 })
+      fx_enabled: false, base_currency: "KRW", fx_rates: Object.assign({}, PC.DEFAULT_FX_RATES || { KRW: 1, USD: 1400, EUR: 1520, JPY: 9.5, CNY: 195 }),
+      features: allFeatures(false)   // 새 프로젝트는 모두 끔
     };
   }
 
@@ -295,6 +342,8 @@
       p.phases[1].dept_revenue = { [depts[0]]: 310000000, [depts[1]]: 290000000 };
       p.phases[2].dept_revenue = { [depts[0]]: 180000000, [depts[1]]: 150000000 };
     }
+    p.features = allFeatures(true);   // 샘플은 모든 기능을 켬
+    p.fx_enabled = true;
     return p;
   }
 
@@ -411,6 +460,15 @@
     out.fx_enabled = !!out.fx_enabled;
     out.base_currency = out.base_currency || "KRW";
     out.fx_rates = Object.assign({ KRW: 1, USD: 1400, EUR: 1520, JPY: 9.5, CNY: 195 }, out.fx_rates || {});
+    // 사용 기능: 파일에 없으면(v1.6 이전) 외환은 예전 fx_enabled 를 따름. 자료가 있는 기능은 켜기만 함 (끄지 않음)
+    const src = p && p.features && typeof p.features === "object" ? p.features : null;
+    const f = allFeatures(false);
+    if (src) FEATURE_IDS.forEach(k => { f[k] = !!src[k]; }); else f.fx = out.fx_enabled;
+    const use = featureUse(out), turned = FEATURE_IDS.filter(k => !f[k] && use[k] > 0);
+    turned.forEach(k => { f[k] = true; });
+    out.features = f;
+    out.fx_enabled = f.fx;   // 계산이 읽는 외환 스위치는 사용 기능과 같이 움직임
+    Object.defineProperty(out, "_featuresOn", { value: turned, enumerable: false, configurable: true, writable: true });
     ensureStaffIds(out);
     return out;
   }
@@ -488,8 +546,8 @@
     return changed;
   }
 
-  // 부서가 2개 이상일 때만 부서 칸 · 탭을 보여 줌 (하나 이하면 지금과 같은 화면)
-  const multiDept = p => ((p && p.settings && p.settings.departments) || []).filter(d => String(d).trim()).length >= 2;
+  // 부서 칸 · [부서별] 탭: 사용 기능 '복수 부서'를 켰을 때만
+  const multiDept = p => feat(p, "depts");
 
   // 버전(기준선): 저장할 때 이름 · 메모를 붙여 그때의 자료를 통째로 남김 (초기 계획 · 실계약 · 수정계약 …) — project.versions[]
   const VERSION_NAMES = ["초기 계획", "실계약", "수정계약", "2차 수정계약", "3차 수정계약"];
@@ -665,6 +723,6 @@
     });
   }
 
-  PC.Model = { unknownRefs, fixUnknownRefs, normalizeSnap, masterSnapshotOf, snapDiffers, countRateSyncDiffs, syncRateSnapshots, ensureRateSnapshots, changeMonths, ensureStaffIds, isTempEmp, isPlaceholderName, renameTempEmp, empNameConflicts, splitRow, masterGap, PROJECT_ONLY, masterOf, masterChanges, mergeMaster, multiDept, VERSION_NAMES, SCENARIO_NAMES, snapshot, nextVersionName, nextScenarioName, restoreVersion, restoreScenario, CATEGORIES, isMmCategory, defaultSettings, newProject, sampleProject, normalize, fromTemplateRows, emptyEstimate, legacyNote };
+  PC.Model = { FEATURES, FEATURE_IDS, ADV_DIST, BASIC_DIST, allFeatures, feat, featureUse, featureNote, unknownRefs, fixUnknownRefs, normalizeSnap, masterSnapshotOf, snapDiffers, countRateSyncDiffs, syncRateSnapshots, ensureRateSnapshots, changeMonths, ensureStaffIds, isTempEmp, isPlaceholderName, renameTempEmp, empNameConflicts, splitRow, masterGap, PROJECT_ONLY, masterOf, masterChanges, mergeMaster, multiDept, VERSION_NAMES, SCENARIO_NAMES, snapshot, nextVersionName, nextScenarioName, restoreVersion, restoreScenario, CATEGORIES, isMmCategory, defaultSettings, newProject, sampleProject, normalize, fromTemplateRows, emptyEstimate, legacyNote };
   if (typeof module !== "undefined" && module.exports) module.exports = PC.Model;
 })(typeof window !== "undefined" ? window : globalThis);

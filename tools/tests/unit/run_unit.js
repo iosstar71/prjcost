@@ -198,7 +198,32 @@ eq("monthRange reversed → start month only", PC.monthRange("2026-05", "2026-02
   eq("output name: 양식_ID_이름_최종작성일", T.outName("Offline사업검토서.xlsx", { project_id: "PRJ-1", project_name: "A/B 구축" }, new Date(2026, 10, 25)), "Offline사업검토서_PRJ-1_A_B 구축_20261125.xlsx");
   const mv = M.normalize({ approvers: ["홍", "", "", "", ""], settings: SETTINGS() }, SETTINGS());
   eq("approvers live in settings; old per-project names move there", [mv.settings.approvers[0], mv.approvers], ["홍", undefined]);
-  // 보고서: 4개 시트(부서 2개 이상), 제목 · 회색 이름 칸 · 원가 구성 총 원가 = 계산 결과
+  // 사용 기능 (v1.7.0): 자료 → 기능 판정 · 새 프로젝트는 모두 끔 · 샘플은 모두 켬 · 열 때 자료가 있는 기능은 켜기만
+  const F0 = { fx: 0, sites: 0, depts: 0, vendorRateChange: 0, costAdj: 0, advDist: 0 };
+  const ftNew = M.normalize(M.newProject(SETTINGS()), SETTINGS());
+  eq("features: a new project has everything off and no data", [M.FEATURE_IDS.filter(k => ftNew.features[k]), M.featureUse(ftNew), M.featureNote(ftNew)], [[], F0, ""]);
+  const ftSample = M.sampleProject(SETTINGS());
+  eq("features: the sample project has everything on", [M.FEATURE_IDS.every(k => ftSample.features[k]), ftSample.fx_enabled], [true, true]);
+  const ftFix = SAMPLE();
+  eq("features: a file without features turns on what its data uses (fixture: 3 sites in use, 1 vendor rate change)", [M.featureUse(ftFix), ftFix._featuresOn, ftFix.features.depts], [Object.assign({}, F0, { sites: 3, vendorRateChange: 1 }), ["sites", "vendorRateChange"], false]);
+  eq("features: the auto-on note names them", M.featureNote(ftFix), "자료가 있어 사용 기능을 켰습니다: 복수 근무지 · 외주 단가 변경");
+  const ftUse = M.normalize(M.newProject(SETTINGS()), SETTINGS());
+  ftUse.internal_labor = [{ name: "A", site: "본사", dept: "SI", currency: "USD", mm: {} }, { name: "B", site: "본사", dept: "AI", mm: {} }];
+  ftUse.external_labor = [{ name: "C", vendor: "V", grade: "특급", manual_final_cost: 5000000, mm: {} }];
+  ftUse.general_expenses = [{ name: "출장", dist_mode: "pct_revenue", rate_input: 2 }, { name: "식대", dist_mode: "fill_all" }];
+  ftUse.custom_costs = [{ name: "예비", dist_mode: "by_phase", phase_amounts: [] }];
+  ftUse.settings.site_rate_factors = { 고객사: 105, 본사: 100, 원격: "" };
+  ftUse.settings.vendor_rates = [{ vendor: "V", grade: "특급", rate: 1, chg1_ym: "2026-03", chg1_rate: 2 }, { vendor: "V", grade: "고급", rate: 1, chg1_ym: "", chg1_rate: "" }];
+  eq("features: data counts (one site in use = not multiple, weight 105% counts; 2 departments; fill_all is basic)", M.featureUse(ftUse), { fx: 1, sites: 1, depts: 2, vendorRateChange: 1, costAdj: 1, advDist: 2 });
+  ftUse.features = M.allFeatures(false); ftUse.fx_enabled = false;
+  const ftOpen = M.normalize(JSON.parse(JSON.stringify(ftUse)), SETTINGS());
+  eq("features: opening turns on every feature with data, fx_enabled follows", [M.FEATURE_IDS.every(k => ftOpen.features[k]), ftOpen.fx_enabled, ftOpen._featuresOn.length], [true, true, 6]);
+  const ftKeep = M.normalize(Object.assign(M.newProject(SETTINGS()), { features: Object.assign(M.allFeatures(false), { costAdj: true }), fx_enabled: true }), SETTINGS());
+  eq("features: auto only turns on — a saved choice without data stays, a saved 'off' wins over the old fx_enabled", [ftKeep.features.costAdj, ftKeep.features.fx, ftKeep.fx_enabled, ftKeep._featuresOn], [true, false, false, []]);
+  eq("features: old file without features keeps its fx_enabled", M.normalize({ fx_enabled: true, settings: SETTINGS() }, SETTINGS()).features.fx, true);
+  eq("features: departments column only when the feature is on", [M.multiDept(ftFix), M.multiDept(Object.assign({}, ftFix, { features: { depts: true } }))], [false, true]);
+  // 보고서: 4개 시트(부서 기능을 켜면), 제목 · 회색 이름 칸 · 원가 구성 총 원가 = 계산 결과
+  dp.features.depts = true;
   load(["report"]);
   const rs = PC.Report.sheets(dp, PC.Calc.calculateProjectCost(dp, dp.settings));
   const flat = rs[0].rows.flatMap(r => r.cells.map(x => (x ? x.v : "")));

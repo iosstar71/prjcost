@@ -202,7 +202,7 @@ table.comp tfoot tr + tr td { border-top: 1px solid var(--line); }
 .notice-box.notice-error { --nt-c: var(--bad); background: var(--bad-bg); border-color: var(--bad); }
 .notice-ico { flex: 0 0 auto; display: inline-grid; place-items: center; width: 18px; height: 20px; color: var(--nt-c); }
 .notice-ico svg { width: 15px; height: 15px; }
-.notice-text { min-width: 0; }
+.notice-text { min-width: 0; white-space: pre-line; }
 .notice-x { flex: 0 0 auto; margin-left: 4px; border: 0; background: transparent; color: var(--muted); font-size: var(--fs-xs); cursor: pointer; padding: 2px 6px; border-radius: var(--radius-sm); }
 .notice-x:hover { background: var(--chip); color: var(--text); }
 .notice-act { flex: 0 0 auto; margin-left: 8px; border: 1px solid currentColor; background: transparent; color: var(--primary); font-size: var(--fs-xs); font-weight: 700; cursor: pointer; padding: 2px 8px; border-radius: var(--radius-sm); }
@@ -223,6 +223,15 @@ table.grid td.rate-step-2 { box-shadow: inset 4px 0 0 color-mix(in srgb, var(--o
 /* 입력 창 (버전 저장) */
 .dialog-form { display: grid; gap: 12px; margin-bottom: 18px; }
 .dialog-form input, .dialog-form textarea { width: 100%; }
+.dialog-form .check-field { display: flex; flex-direction: row; align-items: flex-start; gap: 8px; }
+.dialog-form .check-field input { width: auto; margin-top: 3px; }
+.dialog-form .check-field small { display: block; color: var(--muted); font-weight: 400; }
+.dialog-form .form-group-title { font-weight: 700; margin-top: 4px; }
+/* 사용 기능 카드 */
+.feat-list { display: grid; gap: 8px; }
+.feat-item { display: grid; grid-template-columns: auto minmax(160px, auto) 1fr auto; align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--radius-sm); cursor: pointer; }
+.feat-item .feat-name { font-weight: 700; }
+.feat-item.locked { cursor: default; background: var(--sub); }
 /* 버전 비교: 차이 색 — 매출 · 이익이 늘면 좋음(초록), 원가 · MM 이 늘면 주의(빨강) */
 .up-good { color: var(--ok); font-weight: 700; }
 .up-bad { color: var(--bad); font-weight: 700; }

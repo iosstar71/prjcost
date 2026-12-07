@@ -110,18 +110,22 @@
       const tid = `dlgTitle_${++_dlgSeq}`;
       const ov = document.createElement("div");
       ov.className = "overlay";
-      const ctl = (f, i) => f.choices
+      const ctl = (f, i) => f.check
+        ? `<input type="checkbox" data-key="${esc(f.key)}"${f.value ? " checked" : ""}>`
+        : f.choices
         ? `<select data-key="${esc(f.key)}">${f.choices.map(o => `<option value="${esc(o.v)}"${String(o.v) === String(f.value) ? " selected" : ""}>${esc(o.t)}</option>`).join("")}</select>`
         : f.multiline
         ? `<textarea rows="3" data-key="${esc(f.key)}" placeholder="${esc(f.ph || "")}">${esc(f.value || "")}</textarea>`
         : `<input type="text" data-key="${esc(f.key)}" value="${esc(f.value || "")}" placeholder="${esc(f.ph || "")}"${f.options ? ` list="dlgList${_dlgSeq}_${i}"` : ""}>${f.options ? `<datalist id="dlgList${_dlgSeq}_${i}">${f.options.map(o => `<option value="${esc(o)}"></option>`).join("")}</datalist>` : ""}`;
       ov.innerHTML = `<div class="dialog" role="dialog" aria-modal="true" aria-labelledby="${tid}"><h3 id="${tid}">${esc(title)}</h3>${message ? `<p>${esc(message)}</p>` : ""}
-        <div class="dialog-form">${fields.map((f, i) => `<label class="field"><span>${esc(f.label)}</span>${ctl(f, i)}</label>`).join("")}</div><p class="form-err" role="alert"></p>
+        <div class="dialog-form">${fields.map((f, i) => f.check
+          ? `<label class="field check-field">${ctl(f, i)}<span>${esc(f.label)}${f.hint ? `<small>${esc(f.hint)}</small>` : ""}</span></label>`
+          : `<label class="field"><span>${esc(f.label)}</span>${ctl(f, i)}</label>`).join("")}</div><p class="form-err" role="alert"></p>
         <div class="actions"><button type="button" class="btn" data-id="cancel">취소</button><button type="button" class="btn primary" data-id="ok">${esc(okLabel || "확인")}</button></div></div>`;
       let release = () => {};
       const done = ok => {
         const out = {};
-        ov.querySelectorAll("[data-key]").forEach(el => { out[el.dataset.key] = el.value.trim(); });
+        ov.querySelectorAll("[data-key]").forEach(el => { out[el.dataset.key] = el.type === "checkbox" ? el.checked : el.value.trim(); });
         const err = ok && o.validate ? o.validate(out) : "";
         if (err) { const p = ov.querySelector(".form-err"); p.textContent = err; return; }
         document.removeEventListener("keydown", onKey, true); release(); ov.remove();
@@ -131,6 +135,9 @@
         if (e.key === "Escape") { e.stopPropagation(); done(false); }
         else if (e.key === "Enter" && !e.isComposing && e.keyCode !== 229 && e.target.tagName === "INPUT" && ov.contains(e.target)) { e.preventDefault(); e.stopPropagation(); done(true); }
       };
+      // o.onChange(key, value, set): 칸이 바뀔 때 다른 칸을 채움 — set(key, value)
+      const setField = (k, v) => { const el = ov.querySelector(`[data-key="${k}"]`); if (!el) return; if (el.type === "checkbox") el.checked = !!v; else el.value = v; };
+      if (o.onChange) ov.addEventListener("change", e => { const el = e.target.closest("[data-key]"); if (el) o.onChange(el.dataset.key, el.type === "checkbox" ? el.checked : el.value, setField); });
       ov.addEventListener("click", e => { const b = e.target.closest("button[data-id]"); if (b) done(b.dataset.id === "ok"); else if (e.target === ov) done(false); });
       document.addEventListener("keydown", onKey, true);
       document.body.appendChild(ov);

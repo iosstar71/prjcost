@@ -104,6 +104,12 @@ const has = c => { try { execFileSync("which", [c], { stdio: "ignore" }); return
 
     // 3) 탭마다
     await shot("03_info", { el: "#panel" });
+    // 새 프로젝트 창: 사용 기능 6개 (저장 안 됨 확인 창이 먼저 뜨지 않게 잠깐 저장된 것으로)
+    await page.evaluate(() => { const S = PC.App.S; S._keepRev = S.savedRev; S.savedRev = S.rev; PC.App.A.newProject(); });
+    await page.waitForSelector(".dialog");
+    await shot("03_new_project", { el: ".dialog" });
+    await closeDialog();
+    await page.evaluate(() => { const S = PC.App.S; S.savedRev = S._keepRev; delete S._keepRev; });
     await tab("internal");
     await mark([['[data-act="distribute"]', "1", "tl"], ['[data-act="distributeRange"]', "2", "tl"], ['[data-act="sortRows"]', "3", "tl"]]);
     await shot("04_internal", { el: "#panel" });
@@ -139,7 +145,7 @@ const has = c => { try { execFileSync("which", [c], { stdio: "ignore" }); return
     await shot("13_save_version", { el: ".dialog" });
     await closeDialog();
     await tab("settings");
-    for (const s of ["rates", "vendors", "proposal_rates", "fx", "forms", "grades", "masterfile", "transfer"]) { await sub(s); await shot(`14_set_${s}`, { el: "#panel" }); }
+    for (const s of ["features", "rates", "vendors", "proposal_rates", "fx", "forms", "grades", "masterfile", "transfer"]) { await sub(s); await shot(`14_set_${s}`, { el: "#panel" }); }
     await sub("rates"); await page.click('[data-act="bulkChangeMonths"]'); await page.waitForSelector(".dialog");
     await shot("14_bulk_months", { el: ".dialog" });
     await closeDialog();

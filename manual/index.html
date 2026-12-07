@@ -75,7 +75,7 @@
 <div class="layout">
   <nav class="toc" aria-label="목차">
     <div class="title">IOSTAR-PM Cost</div>
-    <div class="ver">사용자 매뉴얼 · v1.6.1</div>
+    <div class="ver">사용자 매뉴얼 · v1.7.0</div>
     <a href="#start">1. 시작하기</a>
     <a href="#screen">2. 화면 구성 · 테마 · 넓게 보기</a>
     <a href="#project">3. 프로젝트 만들기 · 개요</a>
@@ -133,6 +133,24 @@
       <p>왼쪽에는 프로젝트 기본정보(ID, 명칭, 고객사, PM, 영업대표, 기간 입력 단위 <code>월/일자</code>, 시작·종료, 계약 매출, 목표 허들률, <b>내부인력 목표율(%) 및 기준(MM/원가)</b>, 프로젝트 Type, 설명)를 입력하고, 오른쪽에서는 <b>원가 구성 트리</b>(계약 매출 · 총 원가 · 예상 이익/이익률 · 내부/외주/재료비/경비/기타경비 비중 · 공수 구성)를 실시간으로 확인합니다.</p>
       <figure><img src="img/03_info.png" alt="프로젝트 개요 및 원가 구성 트리" loading="lazy"><figcaption>프로젝트 개요 — 좌측 기본정보 입력과 우측 실시간 원가 구성 트리</figcaption></figure>
       <div class="tip"><b>내부인력 최소 투입비율</b>목표율(%)을 입력하면 공수(MM) 또는 원가 기준으로 내부인력 비중을 실시간 점검해 미달 시 인력 탭과 시뮬레이션에 경고 및 필요 전환 MM을 안내합니다.</div>
+      <h3 id="features">사용 기능 — 필요한 기능만 켜기</h3>
+      <p>프로젝트마다 아래 6가지 기능을 <b>켠 때만</b> 화면에 보입니다. 끈 기능은 칸 · 탭만 숨고 <b>계산은 늘 자료대로</b>입니다. <span class="btn">새 프로젝트</span> 창에서 고르고(모두 꺼진 채로 시작, 설정을 복사할 프로젝트를 고르면 그 프로젝트의 선택이 처음 값), 나중에 [기준정보 › 프로젝트 설정 › 사용 기능]에서 바꿉니다. 샘플 프로젝트는 모두 켜져 있습니다.</p>
+      <figure class="small"><img src="img/03_new_project.png" alt="새 프로젝트 창 — 사용 기능 6개" loading="lazy"><figcaption>[새 프로젝트] 창 — 설정 복사할 프로젝트와 사용 기능 6개</figcaption></figure>
+      <table>
+        <thead><tr><th>기능</th><th>끄면 숨는 것</th><th>자동으로 켜는 조건</th></tr></thead>
+        <tbody>
+          <tr><td>외환 사용</td><td>통화 단추 · 환율 칸</td><td>원화가 아닌 항목이 있음</td></tr>
+          <tr><td>복수 근무지</td><td>근무지 열 · 근무지별 단가 가중치</td><td>근무지 2곳 이상 쓰임 또는 가중치가 100% 아님</td></tr>
+          <tr><td>복수 부서 (매출 · 원가 분리)</td><td>부서 열 · [부서별] 탭</td><td>부서 2개 이상 쓰임</td></tr>
+          <tr><td>외주 단가 변경</td><td>외주업체 단가의 변경 차수 · 변경 월 칸</td><td>변경 차수가 있는 업체 단가</td></tr>
+          <tr><td>원가 보정</td><td>외주 최종원가 직접 수정(읽기만) · [보정 초기화]</td><td>보정 금액이 있는 사람</td></tr>
+          <tr><td>분배 방식 고도화</td><td>경비 분배는 총액 균등 · 투입월 균등 · MM 비례만, [분할계약]의 회차별 경비 표</td><td>회차별 · 매출 % · 직접원가 % 를 쓰는 경비</td></tr>
+        </tbody>
+      </table>
+      <ul>
+        <li><b>자동 켜기</b>: 파일을 열거나 올릴 때 · 작업용 사업검토서를 반영할 때, 자료가 있는 기능은 저절로 켜지고 알림 한 줄로 알려 줍니다. 끄지는 않습니다.</li>
+        <li><b>끄기 잠금</b>: 자료가 있는 기능은 "사용 중 · 자료 n건"으로 잠겨 끌 수 없습니다. 자료를 지우거나 기본값으로 바꾸면 끌 수 있습니다 (자료를 자동으로 지우지 않음).</li>
+      </ul>
     </section>
 
     <!-- 4 -->
@@ -160,7 +178,7 @@
       <h3>외주 인력 — 최종원가 보정 · 개별 3단계 단가 · 외화(FX)</h3>
       <figure><img src="img/06_external.png" alt="외주 인력 탭" loading="lazy"><figcaption>외주 인력 — 협력사·등급별 3단계 단가, 최종원가 수기 보정, 월별 금액 편집</figcaption></figure>
       <ul>
-        <li><b>최종원가 직접 보정</b>: 외주 인력의 <code>최종원가</code> 칸에 계약 금액을 직접 입력하면 <code>최종원가 − 투입원가</code> 차액이 마지막 투입월(0 MM 턴키 인력은 프로젝트 마지막 월)에 자동 반영됩니다. 1조 원 이상 초대형 금액도 입력 길이에 맞춰 칸 폭이 자동 확장됩니다.</li>
+        <li><b>최종원가 직접 보정</b> (<a href="#features">사용 기능</a> '원가 보정'을 켰을 때 — 끄면 최종원가는 읽기만): 외주 인력의 <code>최종원가</code> 칸에 계약 금액을 직접 입력하면 <code>최종원가 − 투입원가</code> 차액이 마지막 투입월(0 MM 턴키 인력은 프로젝트 마지막 월)에 자동 반영됩니다. 1조 원 이상 초대형 금액도 입력 길이에 맞춰 칸 폭이 자동 확장됩니다.</li>
         <li><b>개별 3단계 단가·변경월 수정</b>: 행의 단가 표시줄에서 <span class="btn">기준단가·변경월 수정</span>을 누르면 해당 인력만 별도 기준단가와 1·2차 변경월·단가를 설정하거나 기준정보 기본값으로 복원할 수 있습니다. <b>내부 인력도 같은 방법</b>으로 정하며 "내부 개별단가"로 표시됩니다.</li>
         <li><b>개별단가 보호</b>: 기준정보 단가가 바뀌어 [단가 불러오기]를 할 때 개별단가 줄은 기본으로 빠집니다. 함께 맞추기를 고르면 개별단가 표시도 지워집니다.</li>
         <li><b>외화(FX) 인력</b>: 다중 통화를 켜면 각 인력 이름 옆 통화 배지를 클릭해 USD·EUR·JPY·CNY 등 원통화 단가와 개별 환율을 관리할 수 있습니다.</li>
@@ -210,8 +228,8 @@
       </ul>
       <figure><img src="img/08_stats.png" alt="투입현황 분석 OLAP 피벗" loading="lazy"><figcaption>투입현황 분석 — 다차원 OLAP 피벗과 히트맵·추천 조합</figcaption></figure>
 
-      <h3>부서별 손익 (부서가 2개 이상일 때 자동 표시)</h3>
-      <p>기준정보에 부서가 2개 이상 등록되면 <b>부서별</b> 탭이 활성화되어, 부서별 매출 배분·인건비·경비·이익률 및 분할계약 회차별 부서 손익을 비교합니다.</p>
+      <h3>부서별 손익 (사용 기능 '복수 부서'를 켰을 때)</h3>
+      <p><a href="#features">사용 기능</a>에서 <b>복수 부서</b>를 켜면 인력 · 경비에 부서 열과 <b>부서별</b> 탭이 나타나, 부서별 매출 배분·인건비·경비·이익률 및 분할계약 회차별 부서 손익을 비교합니다.</p>
       <figure><img src="img/09_dept.png" alt="부서별 손익 탭" loading="lazy"><figcaption>부서별 손익 — 부서별 매출·원가·이익률 집계</figcaption></figure>
     </section>
 
@@ -281,24 +299,25 @@
     <!-- 12 -->
     <section id="settings">
       <h2><span class="no">12</span>기준정보 · 마스터 · 외화(FX) <a class="top" href="#">맨 위로</a></h2>
-      <p><b>기준정보</b>는 프로젝트마다 달라지는 <b>프로젝트 설정</b>(인건비 단가, 외주업체 단가, 제안 단가·근무지 가중치, 외화 환율, 시스템, 결재자, 보고서 양식·샘플)과 전사 공통 <b>마스터</b>(직급·기술등급, 제안 직무·등급, 담당 영역, 근무지, 경비 계정, 부서, 마스터 파일)로 나뉩니다.</p>
+      <p><b>기준정보</b>는 프로젝트마다 달라지는 <b>프로젝트 설정</b>(사용 기능, 인건비 단가, 외주업체 단가, 제안 단가·근무지 가중치, 외화 환율, 시스템, 결재자, 보고서 양식·샘플)과 전사 공통 <b>마스터</b>(직급·기술등급, 제안 직무·등급, 담당 영역, 근무지, 경비 계정, 부서, 마스터 파일)로 나뉩니다.</p>
+      <figure><img src="img/14_set_features.png" alt="프로젝트 설정 — 사용 기능" loading="lazy"><figcaption>사용 기능 — 체크 6개와 한 줄 설명, 자료가 있는 기능은 "사용 중 · 자료 n건"으로 잠금 (<a href="#features">사용 기능</a>)</figcaption></figure>
       <div class="pair">
         <figure><img src="img/14_set_rates.png" alt="프로젝트 설정 — 인건비 단가" loading="lazy"><figcaption>인건비 단가 — 직급별 기준단가 및 1·2차 변경월·단가</figcaption></figure>
-        <figure><img src="img/14_set_vendors.png" alt="프로젝트 설정 — 외주업체 단가" loading="lazy"><figcaption>외주업체 단가 — 협력사·등급별 1·2차 단가 변경</figcaption></figure>
+        <figure><img src="img/14_set_vendors.png" alt="프로젝트 설정 — 외주업체 단가" loading="lazy"><figcaption>외주업체 단가 — 협력사·등급별 1·2차 단가 변경 (사용 기능 '외주 단가 변경'을 켰을 때)</figcaption></figure>
       </div>
       <div class="pair">
         <figure class="small"><img src="img/14_bulk_months.png" alt="변경월 일괄 등록" loading="lazy"><figcaption>[변경월 일괄 등록] — 1·2차 변경월을 모든 줄에 일괄 적용</figcaption></figure>
-        <figure><img src="img/14_set_proposal_rates.png" alt="제안 단가 및 근무지 가중치" loading="lazy"><figcaption>제안 단가(직무 × 등급) 및 근무지별 단가 가중치(%)</figcaption></figure>
+        <figure><img src="img/14_set_proposal_rates.png" alt="제안 단가 및 근무지 가중치" loading="lazy"><figcaption>제안 단가(직무 × 등급) 및 근무지별 단가 가중치(%) — 가중치는 사용 기능 '복수 근무지'를 켰을 때</figcaption></figure>
       </div>
       <div class="pair">
-        <figure><img src="img/14_set_fx.png" alt="외화 환율 설정" loading="lazy"><figcaption>외화(FX) 설정 — 다중 통화 활성화, 기본 통화 및 통화별 환율</figcaption></figure>
+        <figure><img src="img/14_set_fx.png" alt="외화 환율 설정" loading="lazy"><figcaption>외화(FX) 설정 — 다중 통화 활성화(사용 기능 '외환 사용'과 같음), 기본 통화 및 통화별 환율</figcaption></figure>
         <figure><img src="img/14_set_grades.png" alt="마스터 — 직급 · 기술등급" loading="lazy"><figcaption>마스터 &gt; 직급 · 기술등급 (▲/▼ 순서 조정 지원)</figcaption></figure>
       </div>
       <h3>프로젝트 설정 주고받기</h3>
       <ul>
         <li><b>다른 프로젝트에서 가져오기</b>: [기준정보 › 설정 주고받기]에서 저장된 프로젝트나 설정 파일을 고르고 <span class="btn">가져오기</span>. 묶음(단가 · 경비 계정 · 조직 · 결재자 …)과 방식(더하기 · 덮어쓰기 · 바꾸기)을 고르면 바뀌는 내용을 미리 보여 줍니다. <kbd>Ctrl</kbd>+<kbd>Z</kbd> 로 되돌릴 수 있습니다.</li>
         <li><b>설정 엑셀</b>: <span class="btn">설정 엑셀 저장</span>은 프로젝트 파일과 같은 폴더에 <code>&lt;ID&gt;_설정.xlsx</code> 로 저장합니다(폴더를 연결하지 않았으면 내려받기). 엑셀에서 고친 뒤 <span class="btn">설정 엑셀 올리기</span>로 같은 창에서 가져옵니다.</li>
-        <li><b>새 프로젝트</b>: <span class="btn">새 프로젝트</span>를 누르면 설정을 복사할 프로젝트를 고를 수 있습니다("복사 안 함" = 마스터 기본값).</li>
+        <li><b>새 프로젝트</b>: <span class="btn">새 프로젝트</span>를 누르면 설정을 복사할 프로젝트("복사 안 함" = 마스터 기본값)와 <a href="#features">사용 기능</a> 6개를 고릅니다. 복사할 프로젝트를 고르면 그 프로젝트의 사용 기능이 처음 값으로 들어갑니다.</li>
         <li><b>프로젝트 ID 바꾸기</b>: 저장한 프로젝트의 ID 칸은 읽기 전용이고 옆의 <span class="btn">ID 변경</span>을 누릅니다. 새 ID 와 파일 처리(<b>파일 이름도 바꾸기</b> — 예전 파일은 <code>backups/renamed/</code> 로, <b>새 파일로 복사</b> — 지금 파일은 그대로)를 고르면 바로 저장합니다. 같은 ID · 이미 있는 파일 이름은 창에서 알려 줍니다.</li>
       </ul>
       <figure><img src="img/14_set_transfer.png" alt="프로젝트 설정 주고받기" loading="lazy"><figcaption>설정 주고받기 — 다른 프로젝트 · 설정 엑셀에서 가져오기, 설정 엑셀 저장 · 올리기</figcaption></figure>

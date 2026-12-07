@@ -192,7 +192,7 @@
     if (snap.chg2_ym) stepParts.push(`<span class="fx-arrow">→</span><span class="fx-step s2">2차(${esc(ymShort(snap.chg2_ym))}~) ${won(snap.chg2_rate)}</span>`);
     if (r.rate_overridden) stepParts.push(`<span class="tag warn" title="${esc(r.override_memo || "기준정보 단가와 다른 개별 단가 — [최신 기준단가 불러오기]에서 기본으로 빠짐")}">${isExt ? "개별단가" : "내부 개별단가"}</span>`);
 
-    const acts = `<div class="fx-acts">${isExt && hasAdj ? btn("최종원가 보정 초기화", "resetFinalCost", [idx], "sm", "수기 최종원가를 지우고 투입원가(자동)로 되돌립니다", "reset") : ""}${btn("기준단가·변경월 수정", "openRateOverrideModal", [idx, isExt ? "external_labor" : "internal_labor"], "sm", `이 ${isExt ? "외주" : "내부"} 인력의 최초 단가 및 1·2차 변경월/단가를 개별 수정합니다`, "settings")}</div>`;
+    const acts = `<div class="fx-acts">${isExt && hasAdj && M.feat(p, "costAdj") ? btn("최종원가 보정 초기화", "resetFinalCost", [idx], "sm", "수기 최종원가를 지우고 투입원가(자동)로 되돌립니다", "reset") : ""}${btn("기준단가·변경월 수정", "openRateOverrideModal", [idx, isExt ? "external_labor" : "internal_labor"], "sm", `이 ${isExt ? "외주" : "내부"} 인력의 최초 단가 및 1·2차 변경월/단가를 개별 수정합니다`, "settings")}</div>`;
 
     return `<div class="fx-main">
       <span class="fx-badge">Info</span>
@@ -321,13 +321,14 @@
       + `</span>`;
 
     // 기본 상시 원가 3열: 최종원가 · 투입원가 · 평균단가
+    const adjOn = M.feat(p, "costAdj");
     const costCols = [
       {
-        b: isExt ? "manual_final_cost" : "@final_cost", t: isExt ? "blank-num" : "skip", l: "최종원가",
+        b: isExt && adjOn ? "manual_final_cost" : "@final_cost", t: isExt && adjOn ? "blank-num" : "skip", l: "최종원가",
         th: `<th title="${isExt ? "외주 인력 최종 계약 원가 — 직접 수정 시 차액(최종원가−투입원가)을 마지막 투입월에 자동 보정합니다" : "내부 인력 최종원가 (읽기 전용 · 투입원가와 동일)"}">최종원가</th>`,
         cell: (r, base, i) => {
           const isFx = p.fx_enabled && r.currency && r.currency !== baseCur;
-          if (!isExt) {
+          if (!isExt || !adjOn) {   // 내부 인력 · 사용 기능 '원가 보정'을 끈 외주 인력: 읽기만
             const mainAmt = isFx ? fxAmt(r.orig_total_cost !== undefined ? r.orig_total_cost : r.total_cost, r.currency) : won(r.total_cost);
             return `<td class="num cost-cell-ro cost-final-ro">${mainAmt}${isFx ? `<span class="cell-cost">${won(r.total_cost)}</span>` : ""}</td>`;
           }

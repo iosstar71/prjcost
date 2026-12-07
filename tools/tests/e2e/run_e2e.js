@@ -88,15 +88,27 @@ const FIX = JSON.parse(fs.readFileSync(path.join(load.TESTS, "fixtures/sample_v1
     await page.waitForFunction(() => !document.getElementById("saveState").classList.contains("dirty"));
 
     // 새 프로젝트 → 데모 → 저장 → 목록 · 지우기
+    await page.evaluate(() => PC.App.A.toggleFeature("costAdj"));   // 복사할 프로젝트의 사용 기능 하나를 켜 저장 → 새 프로젝트 창의 처음 값
+    await page.keyboard.press("Control+s");
+    await page.click('.dialog button[data-id="force"]', { timeout: 1500 }).catch(() => {});   // 바로 앞 시험의 덮어쓰기 뒤라 다시 물을 수 있음
+    await page.waitForFunction(() => !document.getElementById("saveState").classList.contains("dirty"));
     const srcGrades = await page.evaluate(() => PC.App.S.proj.settings.internal_grades.map(g => g.grade).join());
     await page.click('[data-act="newProject"]');
     // 저장한 프로젝트가 있으면 설정을 복사할지 물음 — 방금 저장한 파일을 고름
     await page.waitForSelector(".overlay select", { timeout: 3000 });
     const srcOpts = await page.$$eval(".overlay select option", o => o.map(x => x.value));
-    await page.selectOption(".overlay select", srcOpts.find(v => /PRJ-V4-OLD/.test(v)) || srcOpts[1]);
+    const fBlank = await page.$$eval('.overlay input[type="checkbox"][data-key^="f_"]', o => o.map(x => x.checked));
+    const srcPick = srcOpts.find(v => /PRJ-V4-OLD/.test(v)) || srcOpts[1];
+    await page.selectOption(".overlay select", srcPick);
+    const fSrc = await page.evaluate(async f => { const x = (await PC.Store.readSettingsSource(f)).features; return PC.Model.FEATURE_IDS.map(k => !!x[k]); }, srcPick);
+    await page.waitForFunction(w => [...document.querySelectorAll('.overlay input[type="checkbox"][data-key^="f_"]')].map(x => x.checked).join() === w.join(), fSrc, { timeout: 3000 }).catch(() => {});
+    const fForm = await page.$$eval('.overlay input[type="checkbox"][data-key^="f_"]', o => o.map(x => x.checked));
     await page.click('.overlay button[data-id="ok"]');
     await page.waitForFunction(() => !document.querySelector(".overlay") && PC.App.S.file === null, null, { timeout: 3000 }).catch(() => {});
     const newGrades = await page.evaluate(() => PC.App.S.proj.settings.internal_grades.map(g => g.grade).join());
+    const fNew = await page.evaluate(() => PC.Model.FEATURE_IDS.map(k => !!PC.App.S.proj.features[k]));
+    check("New project window: 6 feature checkboxes, all off at first; picking a project to copy sets them to that project's choices",
+      fBlank.length === 6 && !fBlank.some(Boolean) && fSrc.some(Boolean) && fForm.join() === fSrc.join() && fNew.join() === fSrc.join(), JSON.stringify({ fBlank, fSrc, fForm, fNew }));
     check("New project can start from another project's settings", srcOpts.length >= 2 && newGrades === srcGrades && !!newGrades, JSON.stringify({ srcOpts, srcGrades, newGrades }));
     // 데모 채우기는 기준정보 > 기본값 · 데모
     await page.click('[data-act="showTab"][data-args*="settings"]');
@@ -298,6 +310,20 @@ const FIX = JSON.parse(fs.readFileSync(path.join(load.TESTS, "fixtures/sample_v1
     const y1 = await page.locator(".dp-title").textContent().catch(() => "");
     check("Date picker: the prev/next buttons change the year and keep the picker open", !!y0 && !!y1 && y0 !== y1, JSON.stringify({ y0, y1 }));
     await page.keyboard.press("Escape"); await page.mouse.click(5, 5);
+    // 사용 기능 '분배 방식 고도화': 끄면 회차별 경비 표가 없고 경비 분배는 기본 3가지만(지금 고른 방식은 보임), 켜면 모두
+    const advOff = await page.evaluate(() => ({ btn: document.querySelectorAll('#panel [data-act="setExpByPhase"]').length, tbl: !!document.querySelector("#panel table.phase-exp") }));
+    const distOpts = () => page.$$eval('select[data-bind="general_expenses.0.dist_mode"] option', o => o.map(x => x.value));
+    await page.click('[data-act="showTab"][data-args*="expense"]');
+    const modesOff = await distOpts();
+    await page.click('[data-act="showTab"][data-args*="settings"]');
+    await page.evaluate(id => PC.App.A.showSettings(id), "features");
+    await page.click('[data-feature="advDist"] input');
+    await page.waitForFunction(() => PC.App.S.proj.features.advDist, null, { timeout: 3000 }).catch(() => {});
+    await page.click('[data-act="showTab"][data-args*="expense"]');
+    const modesOn = await distOpts();
+    await page.click('[data-act="showTab"][data-args*="phase"]');
+    check("Features: '분배 방식 고도화' off = basic distribution choices only and no contract expense table; turned on = all 8 choices and the table",
+      advOff.btn === 0 && !advOff.tbl && modesOff.length <= 4 && !modesOff.some(v => ["by_phase", "pct_revenue", "pct_cost"].includes(v)) && modesOn.length === 8, JSON.stringify({ advOff, modesOff, modesOn }));
     // 회차별 경비: [회차별로] 는 금액 그대로 바꾸고, 회차 칸에 넣으면 그 회차 원가로
     const tot0 = await page.evaluate(() => PC.App.S.calc.summary.total_cost);
     await page.locator('#panel [data-act="setExpByPhase"]').first().click();
@@ -317,7 +343,7 @@ const FIX = JSON.parse(fs.readFileSync(path.join(load.TESTS, "fixtures/sample_v1
     await page.evaluate(() => { const S = PC.App.S, r = S.proj.internal_labor.find(x => x.overhead_eligible !== false) || S.proj.internal_labor[0], m = S.calc.months[1]; r.mm[m] = PC.num(r.mm[m]) + 1; PC.App.render(); });
     const oh1 = await oh(), ohInputs = await page.locator("#panel table.mm-oh-grid tbody td.num input").count();
     check("MM overhead: follows an MM change right away; month cells are read-only", oh1 > oh0 && ohInputs === 0 && !(await page.locator('#panel [data-act="loadMmPlan"]').count()), JSON.stringify({ oh0, oh1, ohInputs }));
-    await page.evaluate(j => { PC.App.S.proj = JSON.parse(j); PC.App.render(); }, keepProj);
+    await page.evaluate(j => { PC.App.S.proj = JSON.parse(j); PC.App.S.proj.features.advDist = true; PC.App.render(); }, keepProj);
 
     // 분배 방식을 바꾸면 지금 합계를 새 규칙으로 다시 나눔 (0 이 되지 않음)
     await page.click('[data-act="showTab"][data-args*="expense"]');
@@ -465,17 +491,20 @@ const FIX = JSON.parse(fs.readFileSync(path.join(load.TESTS, "fixtures/sample_v1
     check("Expense table works like the staffing table (paste rows; month paste switches to monthly input, other months kept)", ex1.join() === "회의비,fill_all,500000,3000000" && ex2.mode === "manual" && ex2.m["2026-03"] === 100 && ex2.m["2026-04"] === 200 && ex2.m["2026-01"] === 1500000, JSON.stringify({ ex1, ex2 }));
     await page.keyboard.press("Control+z"); await page.keyboard.press("Control+z");
 
-    // 부서: 하나 이하면 지금 화면 그대로, 2개 이상이면 부서 칸 · [부서별] 탭 (외주 인력도 부서, 매출은 입력)
+    // 부서: 사용 기능 '복수 부서'를 켜야 부서 칸 · [부서별] 탭 (부서를 2개 넣어도 끈 동안은 그대로). 켜면 부서 없는 인력은 첫 부서로
     const noDept = await page.evaluate(() => ({ tab: !!document.querySelector('[data-act="showTab"][data-args*="dept"]'), col: document.querySelectorAll('[data-bind$=".dept"]').length }));
     await page.click('[data-act="showTab"][data-args*="settings"]');
     await page.evaluate(id => PC.App.A.showSettings(id), "depts");
     await page.fill('input[data-new="settings.departments"]', "SI사업부"); await page.keyboard.press("Enter");
     await page.waitForFunction(() => PC.App.S.proj.settings.departments.length === 1, null, { timeout: 3000 }).catch(() => {});
     await page.evaluate(() => document.activeElement.blur());
-    const oneDept = await page.evaluate(() => !!document.querySelector('[data-act="showTab"][data-args*="dept"]'));
     await page.fill('input[data-new="settings.departments"]', "AI사업부"); await page.keyboard.press("Enter");
     await page.waitForFunction(() => PC.App.S.proj.settings.departments.length === 2, null, { timeout: 3000 }).catch(() => {});
     await page.evaluate(() => document.activeElement.blur());
+    const oneDept = await page.evaluate(() => !!document.querySelector('[data-act="showTab"][data-args*="dept"]') || document.querySelectorAll('[data-bind$=".dept"]').length > 0);
+    await page.evaluate(id => PC.App.A.showSettings(id), "features");
+    await page.click('[data-feature="depts"] input');
+    await page.waitForFunction(() => PC.App.S.proj.features.depts, null, { timeout: 3000 }).catch(() => {});
     await page.click('[data-act="showTab"][data-args*="external"]');
     await page.selectOption(B("external_labor.0.dept"), "AI사업부");
     await page.click('[data-act="showTab"][data-args*="internal"]');
@@ -486,14 +515,22 @@ const FIX = JSON.parse(fs.readFileSync(path.join(load.TESTS, "fixtures/sample_v1
     await page.waitForFunction(() => (PC.App.S.proj.dept_revenue || {})["AI사업부"] === 100000000, null, { timeout: 3000 }).catch(() => {});
     await page.waitForTimeout(50);
     const dv = await page.evaluate(() => ({ rows: [...document.querySelectorAll(".dept-tbl tbody tr")].map(r => r.cells[0].innerText.trim()), total: document.querySelector(".dept-tbl tr.total").cells[7].innerText.trim(), cost: PC.App.S.calc.summary.total_cost, warn: !!document.querySelector(".note-warn"), ext: PC.Calc.deptSummary(PC.App.S.proj, PC.App.S.calc).rows.find(g => g.dept === "AI사업부").external_labor }));
-    check("Departments: hidden with 0-1 departments; with 2, staff without one go to the first department, department columns and a Department P&L tab (external staff mapped, revenue entered, total = project cost)",
+    check("Departments: hidden while the 복수 부서 feature is off (even with 2 departments); turned on, staff without one go to the first department, department columns and a Department P&L tab (external staff mapped, revenue entered, total = project cost)",
       !noDept.tab && noDept.col === 0 && !oneDept && newDept.join() === "SI사업부,SI사업부" && dv.rows.join() === "SI사업부,AI사업부,합계 (통합)" && dv.total === dv.cost.toLocaleString("ko-KR") && !dv.warn && dv.ext > 0, JSON.stringify({ noDept, oneDept, newDept, dv }));
     // 부서 이름을 바꾸면 인력 · 매출도 따라감
     await page.click('[data-act="showTab"][data-args*="settings"]');
+    await page.evaluate(id => PC.App.A.showSettings(id), "depts");
     await page.fill(B("settings.departments.1"), "AI본부"); await page.keyboard.press("Tab");
     await page.waitForFunction(() => PC.App.S.proj.settings.departments[1] === "AI본부", null, { timeout: 3000 }).catch(() => {});
     const rn = await page.evaluate(() => [PC.App.S.proj.external_labor[0].dept, PC.App.S.proj.dept_revenue["AI본부"]]);
     check("Renaming a department carries over to staff and department revenue", rn[0] === "AI본부" && rn[1] === 100000000, JSON.stringify(rn));
+    // 자료가 있는 기능은 잠금 — 끄기를 막고 알림 (자료는 그대로)
+    await page.evaluate(id => PC.App.A.showSettings(id), "features");
+    const lk = await page.evaluate(() => { const el = document.querySelector('[data-feature="depts"]'); return { dis: el.querySelector("input").disabled, tag: el.textContent }; });
+    await page.evaluate(() => PC.App.A.toggleFeature("depts"));
+    const lkAfter = await page.evaluate(() => ({ on: PC.App.S.proj.features.depts, toast: (document.querySelector(".notice-text") || {}).textContent || "" }));
+    check("Features: a feature with data is locked ('사용 중 · 자료 n건') and turning it off is refused with a notice", lk.dis && /사용 중 · 자료 \d+건/.test(lk.tag) && lkAfter.on === true && lkAfter.toast.includes("끌 수 없습니다"), JSON.stringify({ lk, lkAfter }));
+    await page.evaluate(id => PC.App.A.showSettings(id), "depts");
     if (shotDir) { await page.click('[data-act="showTab"][data-args*="dept"]'); await page.screenshot({ path: path.join(shotDir, "light_dept.png"), fullPage: true }); await page.click('[data-act="showTab"][data-args*="internal"]'); await page.screenshot({ path: path.join(shotDir, "light_internal_dept.png") }); }
     // 분할계약 회차 × 부서: 회차마다 부서별 표 (매출은 회차 × 부서 입력, 원가 합 = 회차 원가), [부서별] 탭에서 회차 고르기
     await page.click('[data-act="showTab"][data-args*="phase"]');
