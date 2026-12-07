@@ -23,10 +23,11 @@ const has = c => { try { execFileSync("which", [c], { stdio: "ignore" }); return
   const browser = await chromium.launch();
   const ctx = await browser.newContext({ viewport: { width: W, height: H }, deviceScaleFactor: 1, acceptDownloads: true });
   const page = await ctx.newPage();
+  page.setDefaultTimeout(20000);
   const errors = [];
   page.on("pageerror", e => errors.push(e.message));
   // node tools/make_manual_shots.js 10_phase 14_set_transfer → 그 그림만 다시 찍음 (화면이 바뀐 그림만)
-  const ONLY = process.argv.slice(2);
+  const ONLY = process.argv.slice(2), done = new Set();
   const shot = async (name, o = {}) => {
     if (ONLY.length && !ONLY.includes(name)) return;
     const file = path.join(OUT, `${name}.png`);
@@ -35,6 +36,7 @@ const has = c => { try { execFileSync("which", [c], { stdio: "ignore" }); return
     else if (o.el) { await page.locator(o.el).first().screenshot({ path: file }); }
     else await page.screenshot({ path: file, fullPage: !!o.full, clip: o.clip });
     console.log("  [OK]", name);
+    if (ONLY.length && ONLY.every(n => fs.existsSync(path.join(OUT, `${n}.png`)) && done.add(name) && ONLY.every(x => done.has(x)))) { await browser.close(); process.exit(0); }   // 고른 그림을 다 찍으면 끝
   };
   // 번호 표시: [[선택자, 번호, 위치("tl" 왼쪽 위 · "tr" 오른쪽 위 · "l" 왼쪽 가운데)]]
   const mark = marks => page.evaluate(ms => {
@@ -80,6 +82,8 @@ const has = c => { try { execFileSync("which", [c], { stdio: "ignore" }); return
       p.project_type = "SI-AD";
       p.settings.departments = ["SI사업부", "AI사업부"];
       p.settings.approvers = ["김철수", "이검토", "박사업", "최영업", "정본부"];
+      const ren = { "사업1팀": "SI사업부", "사업2팀": "AI사업부" };   // 샘플 부서 이름을 그림용으로
+      p.internal_labor.concat(p.external_labor, p.general_expenses, p.custom_costs).forEach(r => { if (ren[r.dept]) r.dept = ren[r.dept]; });
       p.internal_labor[0].dept = "SI사업부"; p.internal_labor[1].dept = "AI사업부"; p.external_labor[0].dept = "AI사업부";
       p.dept_revenue = { "SI사업부": 140000000, "AI사업부": 100000000 };
       p.phases[0].dept_revenue = { "SI사업부": 70000000, "AI사업부": 40000000 };
