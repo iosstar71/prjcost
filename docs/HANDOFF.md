@@ -13,7 +13,8 @@
 - 연계 프로그램 규칙 `docs/LINKED_APP_STANDARD.md`, Prism(Gemini 에서 작업) 전달용 `docs/PRISM_STANDARD.md` — 통합 시트 열을 바꾸면 PRISM_STANDARD §6 도 함께
 - Pop 테마는 SimpleL 계열 고유 (Cost · Prism 은 Light · Dark)
 - 고지문은 `legal/THIRD_PARTY_NOTICES.txt` (v1.7.1)
-- 검토 중: 색 변수 이름은 Cost 이름을 표준으로, SimpleL 이 별명으로 맞추는 안 · 테마 값 light · dark · pop (사용자 결정 전)
+- 색 변수 이름 = Cost 이름이 제품군 표준 (`--text` · `--bg` · `--line` · `--ok` · `--warn` · `--bad` …). SimpleL 은 예전 이름을 별명으로 남기고 맞춤 (SimpleL v1.9.22 에서)
+- 테마 저장 값 = `light` · `dark` · `pop` (SimpleL 의 urban-slate → light, electric → pop). Cost 는 이미 light · dark
 
 ## v1.7.0 에서 정한 것 (사용 기능)
 - 기능 6개 · 숨는 것 · 자동 켜기 조건은 `Model.FEATURES` · `featureUse`, 문서는 `docs/DATA_MODEL.md` 의 features 줄
