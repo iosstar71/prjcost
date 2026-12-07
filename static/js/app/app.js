@@ -110,7 +110,6 @@
     if (M.ensureRateSnapshots) M.ensureRateSnapshots(S.proj);
     S.calc = Calc.calculateProjectCost(S.proj, S.master);
     S.calcRev = S.rev;
-    M.fixMmOverheads(S.proj, S.calc);   // 새 인비례 계정 · 새 달만 계획값으로 (금액은 그대로)
     const focus = storm ? null : focusBind ? { attr: "bind", val: focusBind } : captureFocus();
     renderKpis();
     renderTabs();
@@ -333,7 +332,7 @@
   function captureFocus() {
     const a = document.activeElement;
     if (!a || !a.dataset) return null;
-    for (const attr of ["bind", "extFinal", "mmOv", "simBind", "simStaff", "simExp", "simStudio"]) {
+    for (const attr of ["bind", "extFinal", "simBind", "simStaff", "simExp", "simStudio"]) {
       if (a.dataset[attr]) {
         let start = null, end = null;
         try { start = a.selectionStart; end = a.selectionEnd; } catch (e) { /* number · month · select */ }
@@ -344,7 +343,7 @@
   }
   function restoreFocus(f) {
     if (!f) return;
-    const selMap = { bind: "[data-bind]", extFinal: "[data-ext-final]", mmOv: "[data-mm-ov]", simBind: "[data-sim-bind]", simStaff: "[data-sim-staff]", simExp: "[data-sim-exp]", simStudio: "[data-sim-studio]" };
+    const selMap = { bind: "[data-bind]", extFinal: "[data-ext-final]", simBind: "[data-sim-bind]", simStaff: "[data-sim-staff]", simExp: "[data-sim-exp]", simStudio: "[data-sim-studio]" };
     const el = [...document.querySelectorAll(selMap[f.attr] || "[data-bind]")].find(e => e.dataset[f.attr] === f.val);
     if (!el) return;
     el.focus();
@@ -437,10 +436,7 @@
           if (Object.entries(r.monthly).some(([ym, v]) => !mSet.has(ym) && num(v) > 0)) outCnt++;
         }
       }));
-      Object.values(p.mm_overhead_overrides || {}).forEach(mMap => {
-        if (mMap && Object.entries(mMap).some(([ym, v]) => !mSet.has(ym) && !PC.isBlank(v) && num(v) > 0)) outCnt++;
-      });
-      if (outCnt > 0) UI.toast(`기간 밖 월에 입력된 수기 경비·인비례 항목 ${outCnt}건은 합계에서 제외됩니다.`, "info");
+      if (outCnt > 0) UI.toast(`기간 밖 월에 입력된 수기 경비 항목 ${outCnt}건은 합계에서 제외됩니다.`, "info");
     } else if (path === "date_mode") {   // 월 ↔ 일자: 값 모양만 바꿈
       const toDate = (v, end) => (String(v || "").length === 7 ? `${v}-${end ? "28" : "01"}` : v);
       p.start_date = value === "date" ? toDate(p.start_date, false) : String(p.start_date || "").slice(0, 7);
@@ -478,32 +474,6 @@
     if (/^settings\.external_grades\.\d+$/.test(path)) { p.external_labor.forEach(r => { if (r.grade === oldV) r.grade = newV; }); p.internal_labor.forEach(r => { if (r.tech_grade === oldV) r.tech_grade = newV; }); return (p.settings.vendor_rates || []).forEach(v => { if (v.grade === oldV) v.grade = newV; }); }
     if (/^settings\.expense_accounts\.\d+\.account$/.test(path)) {
       p.general_expenses.concat(p.custom_costs).forEach(e => { if (e.name === oldV) e.name = newV; });
-      if (oldV && newV && oldV !== newV) [p.mm_overhead_overrides, p.mm_overhead_fixed].forEach(ovs => {
-        if (!ovs) return;
-        ["mm_internal", "mm_external"].forEach(cat => {
-          const ok = `${cat}:${oldV}`, nk = `${cat}:${newV}`;
-          if (ok in ovs) { ovs[nk] = Object.assign({}, ovs[ok], ovs[nk] || {}); delete ovs[ok]; }
-        });
-      });
-      return;
-    }
-    const mmCatM = /^settings\.expense_accounts\.(\d+)\.category$/.exec(path);
-    if (mmCatM) {
-      const ovs = p.mm_overhead_overrides;
-      const accObj = (p.settings.expense_accounts || [])[Number(mmCatM[1])];
-      const accName = accObj ? String(accObj.account || "") : "";
-      // 대상 인력이 바뀌면 계획값은 새 대상의 MM 으로 처음부터 (새 계정처럼)
-      if (p.mm_overhead_fixed && accName && oldV !== newV) delete p.mm_overhead_fixed[`${oldV}:${accName}`];
-      if (ovs && accName && oldV && oldV !== newV && (oldV === "mm_internal" || oldV === "mm_external")) {
-        const ok = `${oldV}:${accName}`;
-        if (ok in ovs) {
-          if (newV === "mm_internal" || newV === "mm_external") {
-            const nk = `${newV}:${accName}`;
-            ovs[nk] = Object.assign({}, ovs[ok], ovs[nk] || {});
-          }
-          delete ovs[ok];
-        }
-      }
       return;
     }
     const m = /^settings\.(areas|departments)\.\d+$/.exec(path);
@@ -948,25 +918,6 @@
       render();
       UI.toast(next ? `V${v.no}. ${v.name} 을(를) 프로젝트 기준선(Baseline)으로 지정했습니다.` : `V${v.no}. ${v.name} 기준선 지정을 해제했습니다.`, "ok");
     },
-    resetMmOverhead(ovKey) {
-      const ovs = S.proj.mm_overhead_overrides || {};
-      if (!ovs[ovKey]) return;
-      pushUndo();
-      delete ovs[ovKey];
-      render();
-      UI.toast("인비례 경비의 월별 수기 조정을 지우고 계획값으로 되돌렸습니다.", "ok");
-    },
-    // 인비례 경비 [변경계획 불러오기] — key 를 주면 그 계정만
-    async loadMmPlan(key) {
-      const pending = Calc.mmOverheadPending(S.proj, curCalc()).filter(g => !key || g.key === key);
-      if (!pending.length) return UI.toast("인비례 경비 계획값이 지금 MM 으로 계산한 값과 같습니다.", "info");
-      const picks = await PC.AppModals.openMmPlanModal(pending);
-      if (!picks) return;
-      pushUndo();
-      const n = M.loadMmPlan(S.proj, curCalc(), picks);
-      render();
-      UI.toast(`인비례 경비 ${n}개월을 지금 MM 기준으로 반영했습니다. Ctrl+Z 로 되돌릴 수 있습니다.`, "ok");
-    },
     toggleCompGroup(scope, key) {
       const sc = scope || "info";
       const cur = (S.compOpen && S.compOpen[sc]) || {};
@@ -1190,9 +1141,6 @@
       if (list === "phases") {
         S.phaseHidden = {};
         ["general_expenses", "custom_costs"].forEach(k => (S.proj[k] || []).forEach(e => { if (Array.isArray(e.phase_amounts)) e.phase_amounts.splice(i, 1); }));   // 회차별 금액도 같은 칸을 지움
-      }
-      if (list === "settings.expense_accounts" && removed && (removed.category === "mm_internal" || removed.category === "mm_external")) {
-        [S.proj.mm_overhead_overrides, S.proj.mm_overhead_fixed].forEach(st => { if (st) delete st[`${removed.category}:${removed.account || ""}`]; });
       }
       if ((list === "general_expenses" || list === "custom_costs" || list === "materials") && S.sim && S.sim.expense_overrides) {
         const nextOv = {};
@@ -1598,7 +1546,7 @@
     try {
       const r = await Store.loadProject(file, S.master);
       setProject(r.project, file, r.mtime);
-      const note = S.noted.has(file) ? "" : M.legacyNote(r.raw);
+      const note = S.noted.has(file) ? "" : M.legacyNote(r.raw, curCalc());
       S.noted.add(file);
       const gap = M.masterGap(r.project.settings, S.master);
       if (note) UI.choose("계산 방식이 바뀐 자료가 있습니다", note, [{ id: "ok", label: "확인", cls: "primary" }]);
@@ -1804,29 +1752,6 @@
       if (e.target.dataset.changeAct) return A[e.target.dataset.changeAct](e.target.dataset.key, e.target.value);
       if (e.target.id === "settingsInput") { const f = e.target.files && e.target.files[0]; e.target.value = ""; if (f) A.uploadSettings(f); return; }
       if (e.target.id === "masterInput") { const f = e.target.files && e.target.files[0]; e.target.value = ""; if (f) A.uploadMaster(f); return; }
-      if (e.target.dataset && e.target.dataset.mmOv) {
-        const raw = e.target.dataset.mmOv;
-        const pos = raw.lastIndexOf(":");
-        const ovKey = raw.slice(0, pos), ym = raw.slice(pos + 1);
-        const cur = e.target.dataset.cur || S.proj.base_currency || "KRW";
-        const isFx = !!(S.proj.fx_enabled && cur !== (S.proj.base_currency || "KRW"));
-        const autoV = e.target.dataset.auto !== undefined ? num(e.target.dataset.auto) : null;
-        const rawStr = e.target.value.trim();
-        pushUndo();
-        const all = S.proj.mm_overhead_overrides || (S.proj.mm_overhead_overrides = {});
-        const map = Object.assign({}, all[ovKey] || {});
-        if (rawStr === "") {
-          delete map[ym];
-        } else {
-          const val = isFx ? PC.pyRound(Math.max(0, num(rawStr)), 2) : Math.round(Math.max(0, num(rawStr)));
-          if (autoV !== null && Math.abs(val - autoV) < (isFx ? 0.005 : 0.5)) delete map[ym];
-          else map[ym] = val;
-        }
-        if (Object.keys(map).length) all[ovKey] = map;
-        else delete all[ovKey];
-        render();
-        return;
-      }
       if (e.target.dataset && e.target.dataset.simGoalTarget) {
         S.simCmp.goalTargets = S.simCmp.goalTargets || {};
         S.simCmp.goalTargets[e.target.dataset.simGoalTarget] = e.target.value;
@@ -2000,8 +1925,8 @@
         if (!typing) { e.preventDefault(); if (k === "y" || e.shiftKey) redo(); else undo(); }
         return;
       }
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") { e.preventDefault(); const a = document.activeElement; if (a && a.dataset && (a.dataset.bind || a.dataset.mmOv || a.dataset.extFinal !== undefined)) a.blur(); save(false); }
-      else if (e.key === "Enter" && e.target.matches("input[data-bind], input[data-ext-final], input[data-mm-ov], input[data-sim-bind], input[data-sim-staff], input[data-sim-exp], input[data-sim-studio]")) e.target.dispatchEvent(new Event("change", { bubbles: true }));
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") { e.preventDefault(); const a = document.activeElement; if (a && a.dataset && (a.dataset.bind || a.dataset.extFinal !== undefined)) a.blur(); save(false); }
+      else if (e.key === "Enter" && e.target.matches("input[data-bind], input[data-ext-final], input[data-sim-bind], input[data-sim-staff], input[data-sim-exp], input[data-sim-studio]")) e.target.dispatchEvent(new Event("change", { bubbles: true }));
     });
     PC.Grid.init({
       proj: () => S.proj, pushUndo, render,

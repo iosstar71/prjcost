@@ -310,16 +310,13 @@ const FIX = JSON.parse(fs.readFileSync(path.join(load.TESTS, "fixtures/sample_v1
     const after0 = await page.evaluate(() => PC.App.S.calc.phases[0].cost);
     const amt0 = await page.evaluate(() => PC.App.S.proj.general_expenses.concat(PC.App.S.proj.custom_costs).find(x => x.dist_mode === "by_phase").phase_amounts[0]);
     check("Expense by contract: switching keeps the amount; an entered contract amount goes to that contract", bp === 2 && Math.abs(tot1 - tot0) < 2 && amt0 === 1000000 && after0 !== before0, JSON.stringify({ bp, tot0, tot1, amt0, before0, after0 }));
-    // 인비례 계획값: MM 을 바꾸면 금액은 그대로 · [변경계획 불러오기] 창에서 고른 달만 반영
+    // 인비례: MM 을 바꾸면 금액이 바로 따라가고, 달 칸은 읽기 전용 (고칠 칸 · 불러오기 단추 없음)
     await page.click('[data-act="showTab"][data-args*="expense"]');
     const oh = () => page.evaluate(() => PC.App.S.calc.details.mm_overheads.reduce((t, o) => t + o.total_cost, 0));
     const oh0 = await oh();
     await page.evaluate(() => { const S = PC.App.S, r = S.proj.internal_labor.find(x => x.overhead_eligible !== false) || S.proj.internal_labor[0], m = S.calc.months[1]; r.mm[m] = PC.num(r.mm[m]) + 1; PC.App.render(); });
-    const oh1 = await oh(), loadBtn = page.locator('#panel [data-act="loadMmPlan"]').first(), hasBtn = await loadBtn.count();
-    if (hasBtn) { await loadBtn.click(); await page.waitForSelector("#mmpOk", { timeout: 3000 }).catch(() => {}); if (await page.$("#mmpOk")) await page.click("#mmpOk"); }
-    await page.waitForTimeout(200);
-    const oh2 = await oh(), pend = await page.evaluate(() => PC.Calc.mmOverheadPending(PC.App.S.proj, PC.App.S.calc).length);
-    check("MM overhead plan: an MM change keeps the amount until the change plan is loaded from the dialog", oh1 === oh0 && hasBtn > 0 && oh2 > oh1 && pend === 0, JSON.stringify({ oh0, oh1, oh2, hasBtn, pend }));
+    const oh1 = await oh(), ohInputs = await page.locator("#panel table.mm-oh-grid tbody td.num input").count();
+    check("MM overhead: follows an MM change right away; month cells are read-only", oh1 > oh0 && ohInputs === 0 && !(await page.locator('#panel [data-act="loadMmPlan"]').count()), JSON.stringify({ oh0, oh1, ohInputs }));
     await page.evaluate(j => { PC.App.S.proj = JSON.parse(j); PC.App.render(); }, keepProj);
 
     // 분배 방식을 바꾸면 지금 합계를 새 규칙으로 다시 나눔 (0 이 되지 않음)

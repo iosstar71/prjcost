@@ -68,6 +68,7 @@
       ["L_system", "시스템", st.systems || []],
       ["L_dept", "부서", st.departments || []],
       ["L_expkind", "경비 구분", ["일반경비", "기타경비"]],
+      ["L_yn", "인비례", ["Y", "N"]],
       ["L_account", "경비 계정", (st.expense_accounts || []).filter(a => a.category === "general").map(a => a.account)]
     ].map(([name, t, vals]) => ({ name, t, vals: vals.map(String).filter(Boolean) }));
     const listRows = Math.max(1, ...L.map(x => x.vals.length));
@@ -77,9 +78,9 @@
     const dv = (name, ref) => (has(name) ? { sqref: ref, formula: name } : null);
 
     // ----- 원가상세: 사람 · 단가 · 달별 MM(입력) · 달별 원가(수식)
-    const SC = { id: 0, kind: 1, name: 2, role: 3, area: 4, system: 5, dept: 6, grade: 7, vendor: 8, base: 9, c1: 10, r1: 11, c2: 12, r2: 13, mm: 14, cost: 15, note: 16, m0: 17 };
+    const SC = { id: 0, kind: 1, name: 2, role: 3, area: 4, system: 5, dept: 6, grade: 7, vendor: 8, base: 9, c1: 10, r1: 11, c2: 12, r2: 13, mm: 14, cost: 15, oh: 16, ohKey: 17, note: 18, m0: 19 };
     const cm0 = SC.m0 + n;   // 달별 원가 시작 열
-    const staffHead = ["인력ID", "구분", "성명", "역할", "영역", "시스템", "부서", "직급 · 등급", "협력사", "기준단가", "1차 변경월", "1차 단가", "2차 변경월", "2차 단가", "총 MM", "원가", "비고 (프로그램 관리)"].concat(months, months);
+    const staffHead = ["인력ID", "구분", "성명", "역할", "영역", "시스템", "부서", "직급 · 등급", "협력사", "기준단가", "1차 변경월", "1차 단가", "2차 변경월", "2차 단가", "총 MM", "원가", "인비례", "인비례 키", "비고 (프로그램 관리)"].concat(months, months);
     const staffRows = [];
     const lastStaff = FIRST + people.length + spare - 1, staffTotal = lastStaff + 1;
     const staffRow = (x, rIdx) => {
@@ -92,19 +93,22 @@
         c(x ? r.staff_id || "" : "", "pg"), c(x ? KIND[x.list] : "", x ? "pg" : "in"), c(r.name || "", "in"), c(r.role || "", "in"), c(r.area || "", "in"), c(r.system || "", "in"), c(r.dept || "", "in"),
         c(r.grade || "", "in"), c(x && x.list === "external_labor" ? r.vendor || "" : "", x && x.list === "internal_labor" ? "pg" : "in"),
         rate(x ? ri.base : "", "inMoney"), rate(ri.s1[0], "inText"), rate(ri.s1[1], "inMoney"), rate(ri.s2[0], "inText"), rate(ri.s2[1], "inMoney"),
-        f(`SUM(${col(SC.m0)}${rIdx}:${col(SC.m0 + n - 1)}${rIdx})`, "fxDec"), f(`SUM(${col(cm0)}${rIdx}:${col(cm0 + n - 1)}${rIdx})`), c(ri.managed ? `${ri.managed} — 원가는 프로그램 값` : "", "pg")
+        f(`SUM(${col(SC.m0)}${rIdx}:${col(SC.m0 + n - 1)}${rIdx})`, "fxDec"), f(`SUM(${col(cm0)}${rIdx}:${col(cm0 + n - 1)}${rIdx})`),
+        c(x ? ((x.list === "external_labor" ? x.r.overhead_eligible !== false : !!x.r.overhead_eligible) ? "Y" : "N") : "", "in"),
+        f(`IF(OR(${col(SC.name)}${rIdx}="",${col(SC.oh)}${rIdx}="N"),"",IF(${col(SC.kind)}${rIdx}="외주","외주Y","내부Y"))`, "fx"),
+        c(ri.managed ? `${ri.managed} — 원가는 프로그램 값` : "", "pg")
       ].concat(months.map(mmCell), months.map(costCell)) };
     };
     people.forEach((x, k) => staffRows.push(staffRow(x, FIRST + k)));
     for (let k = 0; k < spare; k++) staffRows.push(staffRow(null, FIRST + people.length + k));
     const sumCol = (ci, s) => f(`SUM(${col(ci)}${FIRST}:${col(ci)}${lastStaff})`, s);
-    staffRows.push({ cells: [c("", "total"), c("", "total"), c("합계", "total")].concat(Array.from({ length: 11 }, () => c("", "total")), [sumCol(SC.mm, "fxDec"), sumCol(SC.cost), c("", "total")], months.map((_, k) => sumCol(SC.m0 + k, "fxDec")), months.map((_, k) => sumCol(cm0 + k))) });
+    staffRows.push({ cells: [c("", "total"), c("", "total"), c("합계", "total")].concat(Array.from({ length: 11 }, () => c("", "total")), [sumCol(SC.mm, "fxDec"), sumCol(SC.cost), c("", "total"), c("", "total"), c("", "total")], months.map((_, k) => sumCol(SC.m0 + k, "fxDec")), months.map((_, k) => sumCol(cm0 + k))) });
     const staffSheet = {
       name: SH.staff, protect: true, freeze: { x: 3, y: HEAD },
-      cols: [9, 6, 10, 10, 10, 10, 10, 10, 11, 12, 9, 12, 9, 12, 8, 14, 22].concat(months.map(() => 7), months.map(() => 12)),
+      cols: [9, 6, 10, 10, 10, 10, 10, 10, 11, 12, 9, 12, 9, 12, 8, 14, 7, 9, 22].concat(months.map(() => 7), months.map(() => 12)),
       rows: [
         { cells: [c("원가상세 — 사람마다 한 줄", "title")] },
-        { cells: [c("노랑 = 고쳐도 되는 칸 · 회색 = 수식 · 진회색 = 프로그램 관리. 새 사람은 아래 빈 줄에(인력ID 는 비움), 줄을 지우면 그 사람이 지워집니다. 단가를 고치면 그 사람은 '개별단가'가 됩니다.", "note")] },
+        { cells: [c("노랑 = 고쳐도 되는 칸 · 회색 = 수식 · 진회색 = 프로그램 관리. 새 사람은 아래 빈 줄에(인력ID 는 비움), 줄을 지우면 그 사람이 지워집니다. 단가를 고치면 그 사람은 '개별단가'가 됩니다. 인비례(Y/N): 인비례 경비를 매길 사람 — 비우면 Y. 일부 달만 빼려면 달을 나눠 두 줄로 넣고 한 줄만 N.", "note")] },
         { cells: Array.from({ length: SC.m0 }, () => c("")).concat([c("달별 MM (입력)", "group")], months.slice(1).map(() => c("")), [c("달별 원가 (수식 — 고치지 않음)", "group")]) },
         { cells: staffHead.map(h => c(h, "head")) }
       ].concat(staffRows),
@@ -114,7 +118,8 @@
         dv("L_system", `${col(SC.system)}${FIRST}:${col(SC.system)}${lastStaff}`),
         dv("L_dept", `${col(SC.dept)}${FIRST}:${col(SC.dept)}${lastStaff}`),
         dv("L_grade", `${col(SC.grade)}${FIRST}:${col(SC.grade)}${lastStaff}`),
-        dv("L_vendor", `${col(SC.vendor)}${FIRST}:${col(SC.vendor)}${lastStaff}`)
+        dv("L_vendor", `${col(SC.vendor)}${FIRST}:${col(SC.vendor)}${lastStaff}`),
+        dv("L_yn", `${col(SC.oh)}${FIRST}:${col(SC.oh)}${lastStaff}`)
       ].filter(Boolean)
     };
 
@@ -130,15 +135,30 @@
     });
     for (let k = 0; k < SPARE; k++) { const rr = FIRST + exps.length + k; expRows.push({ cells: [c("", "pg"), c("", "in"), c("", "in"), c("", "in"), c("월별 직접", "pg"), f(`SUM(${col(EC.m0)}${rr}:${col(EC.m0 + n - 1)}${rr})`)].concat(months.map(() => c("", "inMoney"))) }); }
     expRows.push({ cells: [c("", "total"), c("", "total"), c("합계", "total"), c("", "total"), c("", "total"), f(`SUM(${col(EC.total)}${FIRST}:${col(EC.total)}${lastExp})`)].concat(months.map((_, k) => f(`SUM(${col(EC.m0 + k)}${FIRST}:${col(EC.m0 + k)}${lastExp})`))) });
+    // 인비례: 계정마다 달별 = 기준금액 × 인비례 인력 MM 합 (원가상세의 인비례 키로 SUMIF) — 외화 계정은 프로그램 값
+    const ohs = (calc.details.mm_overheads || []).map(o => ({ o, acc: (st.expense_accounts || [])[o.acc_idx] || {} }));
+    const OH0 = expTotal + 4, ohLast = OH0 + Math.max(ohs.length, 1) - 1, ohTotal = ohLast + 1;
+    const keyRng = `'${SH.staff}'!$${col(SC.ohKey)}$${FIRST}:$${col(SC.ohKey)}$${lastStaff}`;
+    const ohRows = ohs.map(({ o, acc }, k) => {
+      const rr = OH0 + k, fxAcc = !!(p.fx_enabled && acc.currency && acc.currency !== (p.base_currency || "KRW"));
+      const cells = [c(o.account, "pg"), c(o.category === "mm_internal" ? "내부" : "외주", "pg"), c(num(o.unit_amount), fxAcc ? "pgMoney" : "inMoney"), c("", "pg"), c(fxAcc ? "외화 — 프로그램 값" : "수식", "pg"), f(`SUM(${col(EC.m0)}${rr}:${col(EC.m0 + n - 1)}${rr})`)];
+      return { cells: cells.concat(months.map((m, j) => fxAcc ? c(pyRound(num((o.calc_monthly || {})[m]), 2), "pgMoney")
+        : f(`$C${rr}*SUMIF(${keyRng},IF($B${rr}="외주","외주Y","내부Y"),'${SH.staff}'!${col(SC.m0 + j)}$${FIRST}:${col(SC.m0 + j)}$${lastStaff})`))) };
+    });
+    if (!ohRows.length) ohRows.push({ cells: [c("(인비례 계정 없음)", "note")] });
     const expSheet = {
       name: SH.exp, protect: true, freeze: { x: 3, y: HEAD },
       cols: [8, 9, 18, 10, 14, 14].concat(months.map(() => 12)),
       rows: [
         { cells: [c("경비 — 일반경비 · 기타경비의 달별 금액", "title")] },
-        { cells: [c("달별 금액을 고치면 그 경비는 '월별 직접'으로 바뀝니다. 비율 · 회차별 금액 경비(진회색)는 프로그램이 계산 — 회차별 금액은 [분할계약_경비] 시트에서. 인비례 경비 · 재료비는 프로그램에서.", "note")] },
+        { cells: [c("달별 금액을 고치면 그 경비는 '월별 직접'으로 바뀝니다. 비율 · 회차별 금액 경비(진회색)는 프로그램이 계산 — 회차별 금액은 [분할계약_경비] 시트에서. 인비례 경비는 아래 표(수식), 재료비는 프로그램에서.", "note")] },
         { cells: [] },
         { cells: ["경비ID", "구분", "계정 · 항목", "부서 (비우면 공통)", "분배", "합계"].concat(months).map(h => c(h, "head")) }
-      ].concat(expRows),
+      ].concat(expRows, [
+        { cells: [] },
+        { cells: [c("인비례 경비 — 달별 = 기준금액 × 인비례(Y) 인력 MM 합 (수식). 조정은 [원가상세]의 인비례 Y/N · MM 으로. 기준금액을 고치면 프로젝트 기준정보의 계정 기준금액이 바뀝니다.", "group")] },
+        { cells: ["인비례 계정", "대상", "기준금액 (/MM)", "", "계산", "합계"].concat(months).map(h => c(h, "head")) }
+      ], ohRows, [{ cells: [c("", "total"), c("합계", "total"), c("", "total"), c("", "total"), c("", "total"), ohs.length ? f(`SUM(${col(EC.total)}${OH0}:${col(EC.total)}${ohLast})`) : c(0, "fx")].concat(months.map((_, k) => ohs.length ? f(`SUM(${col(EC.m0 + k)}${OH0}:${col(EC.m0 + k)}${ohLast})`) : c(0, "fx"))) }]),
       validations: [dv("L_expkind", `${col(EC.kind)}${FIRST + exps.length}:${col(EC.kind)}${lastExp}`), dv("L_dept", `${col(EC.dept)}${FIRST}:${col(EC.dept)}${lastExp}`)].filter(Boolean)
     };
 
@@ -166,7 +186,7 @@
 
     // ----- 분할계약 통합: 회차 기간 · 몫 · 매출(입력), 인건비 = 달별 원가 × 회차 몫(수식), 경비 = 분할계약_경비
     const PH = { no: 0, title: 1, start: 2, end: 3, share: 4, rev: 5, ovr: 6, labor: 7, exp: 8, other: 9, cost: 10, profit: 11, rate: 12 };
-    const wHead = FIRST + MAX_PHASES + 2, wLabor = wHead + 1, w0 = wHead + 2, M0 = 2;   // 월별 몫 표: 머리 · 달 인건비 · 회차별 몫
+    const wHead = FIRST + MAX_PHASES + 2, wLabor = wHead + 1, wOh = wHead + 2, w0 = wHead + 3, M0 = 2;   // 월별 몫 표: 머리 · 달 인건비 · 회차별 몫
     const lastM = col(M0 + n - 1);
     const phRows = Array.from({ length: MAX_PHASES }, (_, i) => {
       const ph = phases[i], rr = FIRST + i;
@@ -174,7 +194,7 @@
         c(i + 1, "pg"), c(ph ? ph.title || "" : "", "in"), c(ph ? phStart(p, ph) : "", "inText"), c(ph ? phEnd(p, ph) : "", "inText"), c(ph && !isBlank(ph.end_share) ? num(ph.end_share) : "", "inDec"),
         c(ph ? num(ph.revenue) || "" : "", "inMoney"), c(ph && !isBlank(ph.override_cost) ? num(ph.override_cost) : "", "inMoney"),
         f(`SUMPRODUCT($${col(M0)}$${wLabor}:$${lastM}$${wLabor},${col(M0)}${w0 + i}:${lastM}${w0 + i})`),
-        P && pexpList.length && i < P ? f(`'${SH.pexp}'!${col(PE.p0 + i)}${pexpTotal}`) : c(0, "fx"),
+        f(`${P && pexpList.length && i < P ? `'${SH.pexp}'!${col(PE.p0 + i)}${pexpTotal}+` : ""}SUMPRODUCT($${col(M0)}$${wOh}:$${lastM}$${wOh},${col(M0)}${w0 + i}:${lastM}${w0 + i})`),
         c(0, "pgMoney"),
         f(`IF(${col(PH.ovr)}${rr}<>"",${col(PH.ovr)}${rr},${col(PH.labor)}${rr}+${col(PH.exp)}${rr}+${col(PH.other)}${rr})`),
         f(`${col(PH.rev)}${rr}-${col(PH.cost)}${rr}`), f(`IF(${col(PH.rev)}${rr}>0,${col(PH.profit)}${rr}/${col(PH.rev)}${rr},0)`, "fxPct")
@@ -190,14 +210,15 @@
       cols: [6, 14, 12, 12, 9, 15, 14, 15, 14, 14, 15, 15, 9].concat(months.slice(13).map(() => 10)),
       rows: [
         { cells: [c("분할계약 통합", "title")] },
-        { cells: [c(`시작 · 종료는 ${dateMode(p) ? "일자(2026-03-10)" : "월(2026-03)"}로. 끝 달 몫(0~1): 다음 회차와 같은 달에 끝나면 그 달의 이 회차 몫(나머지는 다음 회차), 마지막 회차가 프로젝트보다 먼저 끝나면 그 달의 몫(나머지는 미배정). 별도 원가를 넣으면 그 금액이 회차 원가. 기타 원가 = 인비례 · 재료비 · OT (프로그램 값).`, "note")] },
+        { cells: [c(`시작 · 종료는 ${dateMode(p) ? "일자(2026-03-10)" : "월(2026-03)"}로. 끝 달 몫(0~1): 다음 회차와 같은 달에 끝나면 그 달의 이 회차 몫(나머지는 다음 회차), 마지막 회차가 프로젝트보다 먼저 끝나면 그 달의 몫(나머지는 미배정). 별도 원가를 넣으면 그 금액이 회차 원가. 경비 = 분할계약_경비 + 인비례(수식), 기타 원가 = 재료비 · OT · 비율 경비 (프로그램 값).`, "note")] },
         { cells: [] },
-        { cells: ["회차", "제목", "시작", "종료", "끝 달 몫", "매출", "별도 원가", "인건비", "경비", "기타 원가", "원가", "이익", "이익률"].map(h => c(h, "head")) }
+        { cells: ["회차", "제목", "시작", "종료", "끝 달 몫", "매출", "별도 원가", "인건비", "경비 (인비례 포함)", "기타 원가", "원가", "이익", "이익률"].map(h => c(h, "head")) }
       ].concat(phRows, [
         { cells: [] },
         { cells: [c("달별 회차 몫 (수식 — 회차 기간 · 끝 달 몫으로 계산)", "group")] },
         { cells: [c("", "head"), c("", "head")].concat(months.map(m => c(m, "head"))) },
-        { cells: [c("달 인건비", "label"), c("", "label")].concat(months.map((_, k) => f(`'${SH.staff}'!${col(cm0 + k)}${staffTotal}`))) }
+        { cells: [c("달 인건비", "label"), c("", "label")].concat(months.map((_, k) => f(`'${SH.staff}'!${col(cm0 + k)}${staffTotal}`))) },
+        { cells: [c("달 인비례", "label"), c("", "label")].concat(months.map((_, k) => f(`'${SH.exp}'!${col(EC.m0 + k)}${ohTotal}`))) }
       ], Array.from({ length: MAX_PHASES }, (_, i) => ({ cells: [c(`${i + 1}회차`, "label"), c("", "label")].concat(months.map((_, k) => weight(i, k))) })))
     };
     // 달 인건비 표가 시작 열(M0)부터: 위 회차 표와 열을 같이 쓰므로 너비는 회차 표 기준
@@ -213,7 +234,7 @@
       ["내부 인건비", f(`SUMIF('${SH.staff}'!$B$${FIRST}:$B$${lastStaff},"내부",'${SH.staff}'!$${col(SC.cost)}$${FIRST}:$${col(SC.cost)}$${lastStaff})`)],
       ["외주 인건비", f(`SUMIF('${SH.staff}'!$B$${FIRST}:$B$${lastStaff},"외주",'${SH.staff}'!$${col(SC.cost)}$${FIRST}:$${col(SC.cost)}$${lastStaff})`)],
       ["OT비용", c(pyRound(num(b.ot_cost), 2), "pgMoney")],
-      ["인비례 경비", c(pyRound(num(b.internal_overhead) + num(b.external_overhead), 2), "pgMoney")],
+      ["인비례 경비", f(`'${SH.exp}'!${col(EC.total)}${ohTotal}`)],
       ["재료비", c(pyRound(num(b.material), 2), "pgMoney")],
       ["일반 · 기타경비", f(`'${SH.exp}'!${col(EC.total)}${expTotal}`)]
     ];
@@ -236,6 +257,7 @@
     const chk = [
       ["내부 인건비", `'${SH.info}'!B${iCost}`, num(b.internal_labor) - num(b.ot_cost)],   // 프로그램의 내부 인건비에는 OT 가 들어 있음
       ["외주 인건비", `'${SH.info}'!B${iCost + 1}`, num(b.external_labor)],
+      ["인비례 경비", `'${SH.info}'!B${iCost + 3}`, num(b.internal_overhead) + num(b.external_overhead)],
       ["일반 · 기타경비", `'${SH.info}'!B${iCost + 5}`, num(b.general_expense) + num(b.custom_cost)],
       ["총 원가", `'${SH.info}'!B${iSum}`, num(calc.summary.total_cost)]
     ].concat(phases.map((ph, i) => [`${i + 1}회차 원가`, `'${SH.phase}'!${col(PH.cost)}${FIRST + i}`, num(((calc.phases || [])[i] || {}).cost)]));
@@ -277,7 +299,7 @@
     const out = [guide, infoSheet, staffSheet, expSheet, phSheet, pexpSheet, checkSheet, listSheet, metaSheet];
     out.definedNames = definedNames;
     fillValues(out);
-    // 기타 원가 = 프로그램 회차 원가 − 시트의 인건비 · 경비 (OT · 인비례 · 재료비 등) — 시트 값을 본 뒤 채우고 다시 계산
+    // 기타 원가 = 프로그램 회차 원가 − 시트의 인건비 · 경비 (OT · 재료비 · 비율 경비 등) — 시트 값을 본 뒤 채우고 다시 계산
     phases.forEach((ph, i) => {
       const cells = phSheet.rows[FIRST - 1 + i].cells, cp = (calc.phases || [])[i] || {};
       cells[PH.other].v = pyRound(num(cp.calc_cost) - num(cells[PH.labor].v) - num(cells[PH.exp].v), 2);
@@ -338,7 +360,7 @@
     const months = txt(meta.months) ? txt(meta.months).split(",") : [];
     const info = {};
     ((wb.sheet(SH.info) || {}).rows || []).forEach(r => { if (r && txt(r[0])) info[txt(r[0])] = r[1]; });
-    return { meta, info, months, staff: table(wb.sheet(SH.staff), "인력ID", months), exp: table(wb.sheet(SH.exp), "경비ID", months), phase: table(wb.sheet(SH.phase), "회차", []), pexp: table(wb.sheet(SH.pexp), "경비ID", []) };
+    return { meta, info, months, staff: table(wb.sheet(SH.staff), "인력ID", months), exp: table(wb.sheet(SH.exp), "경비ID", months), oh: table(wb.sheet(SH.exp), "인비례 계정", months), phase: table(wb.sheet(SH.phase), "회차", []), pexp: table(wb.sheet(SH.pexp), "경비ID", []) };
   }
 
   // 올린 칸 → 바꿀 내용. project 는 그대로 두고 next(새 자료)와 changes · warnings 를 돌려줌
@@ -378,7 +400,7 @@
           const kind = txt(g(r, "구분"));
           if (!kind) warnings.push(`${name}: 구분이 비어 내부 인력으로 더합니다.`);
           const list = kind === "외주" ? "external_labor" : "internal_labor";
-          const row = { name, mm: {}, overhead_eligible: list === "internal_labor" };
+          const row = { name, mm: {}, overhead_eligible: true };
           next[list] = (next[list] || []).concat([row]);
           hit = { list, r: row, det: null, isNew: true };
         }
@@ -389,6 +411,11 @@
           const v = txt(g(r, label));
           if (v !== txt(hit.r[key])) { if (!hit.isNew) diffs.push(`${label} ${txt(hit.r[key]) || "-"} → ${v || "-"}`); hit.r[key] = v; }
         });
+        if (h["인비례"] !== undefined) {
+          const yn = txt(g(r, "인비례")).toUpperCase(), on = yn !== "N";
+          const cur = hit.list === "external_labor" ? hit.r.overhead_eligible !== false : !!hit.r.overhead_eligible;
+          if (on !== cur) { if (!hit.isNew) diffs.push(`인비례 ${cur ? "Y" : "N"} → ${on ? "Y" : "N"}`); hit.r.overhead_eligible = on; }
+        }
         // 달별 MM
         let mmChanged = 0;
         S.months.forEach(([m, ci]) => {
@@ -474,6 +501,18 @@
       (next[list] || []).filter(e => !keepExp.has(e)).forEach(e => add("경비", "remove", `${EXP_KIND[list]} ${e.name} 삭제`));
       next[list] = (next[list] || []).filter(e => keepExp.has(e));
     });
+
+    // 인비례 계정 기준금액 (외화 계정 · 모르는 계정은 무시)
+    if (data.oh) {
+      const h = data.oh.head, accs = (next.settings || {}).expense_accounts || [];
+      data.oh.rows.forEach(r => {
+        const name = txt(r[h["인비례 계정"]]), cat = txt(r[h["대상"]]) === "외주" ? "mm_external" : "mm_internal";
+        const acc = accs.find(a => a && a.category === cat && txt(a.account) === name);
+        if (!acc || (p.fx_enabled && acc.currency && acc.currency !== (p.base_currency || "KRW")) || h["기준금액 (/MM)"] === undefined) return;
+        const v = num(r[h["기준금액 (/MM)"]]);
+        if (Math.abs(v - num(acc.unit_amount)) >= 0.5) { add("인비례", "change", `${name} 기준금액 ${PC.won(acc.unit_amount)} → ${PC.won(v)} (이 프로젝트 기준정보)`); acc.unit_amount = v; }
+      });
+    }
 
     // 분할계약 회차
     const PHT = data.phase;

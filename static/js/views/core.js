@@ -128,7 +128,7 @@
       propCols: [
         ...propCols(p),
         siteCol(p),
-        { b: "overhead_eligible", t: "bool", l: "인비례", th: `<th title="내부 인비례 경비(MM × 기준금액)를 매길 인력">인비례</th>`, cell: (r, base) => `<td class="c">${chk(`${base}.overhead_eligible`, r.overhead_eligible, "인비례")}</td>` },
+        { b: "overhead_eligible", t: "bool", l: "인비례", th: `<th title="내부 인비례 경비(MM × 기준금액)를 매길 인력 — 같은 사람의 일부 달만 빼려면 [이 달부터 나누기]로 나눠 한 줄만 체크">인비례</th>`, cell: (r, base) => `<td class="c">${chk(`${base}.overhead_eligible`, r.overhead_eligible, "인비례")}</td>` },
         empCol(p, "사번", "사번 — 비우면 임시 ID(프로젝트ID-I01). 프로젝트 · 연도가 바뀌어도 같은 사람을 잇는 키")
       ]
     }, {
@@ -163,6 +163,7 @@
       propCols: [
         ...propCols(p),
         siteCol(p),
+        { b: "overhead_eligible", t: "bool", l: "인비례", th: `<th title="외주 인비례 경비(MM × 기준금액)를 매길 인력 — 기본 체크">인비례</th>`, cell: (r, base) => `<td class="c">${chk(`${base}.overhead_eligible`, r.overhead_eligible !== false, "인비례")}</td>` },
         empCol(p, "사번/ID", "외부 ID (선택) — 비우면 임시 ID(프로젝트ID-E01)")
       ]
     }, {
@@ -227,49 +228,33 @@
     const matFilter = isSb && sbOnly && matDiff.size > 0;
     const cusFilter = isSb && sbOnly && cusDiff.size > 0;
     const accs = p.settings.expense_accounts || [];
-    const mmOvStore = (p.mm_overhead_overrides && typeof p.mm_overhead_overrides === "object") ? p.mm_overhead_overrides : {};
     const baseAccs = (isSb && ctx.sandbox.baseSnap && ctx.sandbox.baseSnap.settings && ctx.sandbox.baseSnap.settings.expense_accounts) || [];
-    const baseMmOv = (isSb && ctx.sandbox.baseSnap && ctx.sandbox.baseSnap.mm_overhead_overrides) || {};
     const mmDiff = new Set();
     if (isSb) {
       (d.mm_overheads || []).forEach((o, rIdx) => {
         const curAcc = (typeof o.acc_idx === "number" && accs[o.acc_idx]) ? accs[o.acc_idx] : null;
         const baseAcc = baseAccs.find(a => a && a.account === o.account && a.category === o.category);
-        const ovKey = `${o.category}:${o.account}`;
-        const baseFix = (ctx.sandbox.baseSnap && ctx.sandbox.baseSnap.mm_overhead_fixed) || {};
-        const ovChanged = JSON.stringify(mmOvStore[ovKey] || {}) !== JSON.stringify(baseMmOv[ovKey] || {})
-          || JSON.stringify((p.mm_overhead_fixed || {})[ovKey] || {}) !== JSON.stringify(baseFix[ovKey] || {});   // 계획값(불러오기)도 바뀐 것으로
-        if (!baseAcc || !curAcc || Math.abs(num(curAcc.unit_amount) - num(baseAcc.unit_amount)) >= 0.005 || ovChanged) mmDiff.add(rIdx);
+        if (!baseAcc || !curAcc || Math.abs(num(curAcc.unit_amount) - num(baseAcc.unit_amount)) >= 0.005) mmDiff.add(rIdx);
       });
     }
     const mmFilter = isSb && sbOnly && mmDiff.size > 0;
-    const mmPend = Object.fromEntries(PC.Calc.mmOverheadPending(p, c).map(g => [g.key, g]));
-    const mmPendN = Object.keys(mmPend).length;
     const mmRows = (d.mm_overheads || []).map((o, rIdx) => {
       const i = (typeof o.acc_idx === "number" && accs[o.acc_idx]) ? o.acc_idx : accs.findIndex(a => a && a.account === o.account && a.category === o.category);
       const accObj = i >= 0 ? accs[i] : null;
       const cur = (accObj && accObj.currency) || baseCur;
       const isFx = !!(p.fx_enabled && cur !== baseCur);
-      const ovKey = `${o.category}:${o.account}`, ovMap = mmOvStore[ovKey] || {};
-      const ovCnt = months.filter(m => !PC.isBlank(ovMap[m])).length;
       const mainTotal = isFx ? fxAmt(o.orig_total_cost !== undefined ? o.orig_total_cost : o.total_cost, cur) : won(o.total_cost);
       const unitInp = i >= 0 ? fxInpWrap(isFx, cur, inp(`settings.expense_accounts.${i}.unit_amount`, o.unit_amount, { money: true, cls: "mm-unit-inp", label: "기준금액(/MM)" })) : won(o.unit_amount);
       const accCell = i >= 0 ? inp(`settings.expense_accounts.${i}.account`, o.account, { cls: "w-md", label: "인비례 계정" }) : `<b>${esc(o.account)}</b>`;
       const catCell = i >= 0 ? sel(`settings.expense_accounts.${i}.category`, o.category, [{ v: "mm_internal", t: "내부 · 인비례 대상" }, { v: "mm_external", t: "외주" }], { label: "대상 인력", cls: "s-md" }) : `<span class="tag">${o.category === "mm_internal" ? "내부 · 인비례 대상" : "외주"}</span>`;
       const rCls = [isSb && mmDiff.has(rIdx) ? "sim-diff-row" : "", mmFilter && !mmDiff.has(rIdx) ? "sim-diff-hidden" : ""].filter(Boolean).join(" ");
-      return `<tr data-row="${rIdx}"${rCls ? ` class="${rCls}"` : ""}><td class="c nowrap-cell"><div class="cell-flex">${i >= 0 ? btn("", "insertMmOverhead", [i], "icon-only ghost ins", "이 줄 아래에 새 줄 넣기", "plus") + del("settings.expense_accounts", i) : ""}</div></td><td class="l"><div class="name-fx-wrap">${accCell}${ovCnt ? ` <button type="button" class="btn sim-row-reset" data-act="resetMmOverhead" data-args="${args(ovKey)}" title="월별 수기 조정 ${ovCnt}개월 모두 지우기 (계획값으로)">${icon("reset", "ic-xs")}</button>` : ""}${i >= 0 ? fxBadge(p, "settings.expense_accounts", i, accObj) : ""}</div></td>
+      return `<tr data-row="${rIdx}"${rCls ? ` class="${rCls}"` : ""}><td class="c nowrap-cell"><div class="cell-flex">${i >= 0 ? btn("", "insertMmOverhead", [i], "icon-only ghost ins", "이 줄 아래에 새 줄 넣기", "plus") + del("settings.expense_accounts", i) : ""}</div></td><td class="l"><div class="name-fx-wrap">${accCell}${i >= 0 ? fxBadge(p, "settings.expense_accounts", i, accObj) : ""}</div></td>
         <td>${catCell}</td>
         <td>${unitInp}</td>
-        <td class="num exp-total-cell"><b>${mainTotal}</b>${isFx ? `<span class="cell-cost">${won(o.total_cost)}</span>` : ""}${ovCnt ? `<span class="cell-cost">수기 ${ovCnt}개월</span>` : ""}${mmPend[ovKey] ? `<span class="mm-plan-pend" title="MM · 기준금액으로 다시 계산한 값과 계획값의 차이 (${mmPend[ovKey].months.length}개월)">계산값과 ${mmPend[ovKey].diff > 0 ? "+" : ""}${isFx ? fxFmt(mmPend[ovKey].diff, cur) : won(mmPend[ovKey].diff)}${btn("", "loadMmPlan", [ovKey], "sm icon-only", "이 계정 변경계획 불러오기", "reset")}</span>` : ""}</td>
+        <td class="num exp-total-cell"><b>${mainTotal}</b>${isFx ? `<span class="cell-cost">${won(o.total_cost)}</span>` : ""}</td>
         ${months.map(m => {
-          const autoV = num((o.plan_monthly || {})[m]);
-          const calcV = num((o.auto_monthly || {})[m]);
-          const hasOv = !PC.isBlank(ovMap[m]);
-          const dispV = hasOv ? num(ovMap[m]) : autoV;
-          const valStr = isFx ? fxFmt(dispV, cur) : won(dispV);
-          const phStr = isFx ? fxFmt(autoV, cur) : won(autoV);
-          const ovInp = `<input type="text" inputmode="decimal" class="mm-ov-inp money${hasOv ? " overridden" : ""}" data-mm-ov="${esc(ovKey)}:${m}" data-auto="${autoV}" data-cur="${esc(cur)}" value="${esc(valStr)}" placeholder="${esc(phStr)}" title="${esc(m)} 인비례 금액 — 직접 고칠 수 있음 (비우면 계획값 ${phStr})${Math.abs(calcV - autoV) >= 0.5 ? ` · 지금 MM 으로 계산하면 ${isFx ? fxFmt(calcV, cur) : won(calcV)}` : ""}" aria-label="${esc(o.account)} ${m} 금액">`;
-          return `<td>${fxInpWrap(isFx, cur, ovInp)}<span class="cell-cost">${mmFmt(o.mm_monthly[m])} MM${hasOv ? " · 수기" : ""}</span></td>`;
+          const v = num(((isFx ? o.orig_monthly : o.calc_monthly) || {})[m]);
+          return `<td class="num">${isFx ? fxFmt(v, cur) : won(v)}<span class="cell-cost">${mmFmt(o.mm_monthly[m])} MM</span></td>`;
         }).join("")}</tr>`;
     }).join("");
     const mmHead = `<tr><th class="w-del"></th><th class="l">계정</th><th>대상 인력</th><th>기준금액 (/MM)</th><th>합계</th>${months.map(m => `<th class="m">${esc(m.slice(2).replace("-", "."))}</th>`).join("")}</tr>`;
@@ -301,7 +286,7 @@
             } }))
         ],
           foot: (d.materials || []).length ? `<tr class="total"><td></td><td colspan="4" class="l">재료비 합계</td><td class="num">${won(b.material)}${fxFootLine(d.materials || [], baseCur, !!p.fx_enabled)}</td>${months.map(m => `<td class="num">${won(sumBy(d.materials || [], r => (r.calc_monthly || {})[m]))}${fxFootLine(d.materials || [], baseCur, !!p.fx_enabled, m)}</td>`).join("")}</tr>` : "" })}</section>
-      <section>${subHead("인비례 경비 (계획값 · 변경계획 불러오기)", "계정이 처음 들어올 때 MM × 기준금액으로 정한 계획값을 지킵니다 — MM · 기준금액을 바꿔도 금액은 그대로이고, [변경계획 불러오기]에서 고른 달만 반영 · 달마다 직접 고칠 수 있음(비우면 계획값)", (isSb ? sandboxDiffChip(mmDiff.size, sbOnly) : "") + (mmPendN ? btn(`변경계획 불러오기 (${mmPendN})`, "loadMmPlan", [""], "sm primary", "MM · 기준금액이 바뀌어 다시 계산한 값과 계획값이 다른 계정 · 달을 보고 골라 반영", "reset") : "") + btn("인비례 경비", "addMmOverhead", [], "sm", "", "plus"))}
+      <section>${subHead("인비례 경비", "달마다 인비례 인력의 MM × 기준금액 (내부 · 외주 인력 표에서 인비례로 체크한 사람, 외주는 기본 체크). 조정하려면 인비례 체크 · MM 또는 기준금액을 고칩니다 — 같은 사람의 일부 달만 빼려면 [이 달부터 나누기]로 줄을 나눠 한 줄만 체크", (isSb ? sandboxDiffChip(mmDiff.size, sbOnly) : "") + btn("인비례 경비", "addMmOverhead", [], "sm", "", "plus"))}
         <div class="tbl-wrap"><table class="grid mm-oh-grid" data-freeze="2"><thead>${mmHead}</thead><tbody>${mmRows || empty(months.length + 5, "인비례 계정이 없습니다. 우측 [+ 인비례 경비] 버튼으로 추가하세요.")}
         ${mmRows ? `<tr class="total"><td></td><td colspan="3" class="l">인비례 합계</td><td class="num exp-total-cell">${won(b.internal_overhead + b.external_overhead)}${fxFootLine(d.mm_overheads || [], baseCur, !!p.fx_enabled)}</td>${months.map(m => `<td class="num">${won(num(d.internal_overhead_monthly[m]) + num(d.external_overhead_monthly[m]))}${fxFootLine(d.mm_overheads || [], baseCur, !!p.fx_enabled, m)}</td>`).join("")}</tr>` : ""}</tbody></table></div></section>
       <section>${subHead("기타경비", "", (isSb ? sandboxDiffChip(cusDiff.size, sbOnly) : "") + btn("기타경비", "addRow", ["custom_costs"], "sm", "", "plus"))}${expenseGrid("custom_costs", p, c, "기타경비", isSb ? cusDiff : null, cusFilter)}</section>

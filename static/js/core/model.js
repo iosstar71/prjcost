@@ -146,7 +146,6 @@
       settings: st,
       internal_labor: [], external_labor: [], general_expenses: [], custom_costs: [], phases: [], estimate: emptyEstimate(), versions: [], scenarios: [], dept_revenue: {},
       project_type: "", ot_cost: 0, materials: [],
-      mm_overhead_overrides: {}, mm_overhead_fixed: {},
       fx_enabled: false, base_currency: "KRW", fx_rates: Object.assign({}, PC.DEFAULT_FX_RATES || { KRW: 1, USD: 1400, EUR: 1520, JPY: 9.5, CNY: 195 })
     };
   }
@@ -405,8 +404,7 @@
     if (!Array.isArray(out.estimate.items)) out.estimate.items = [];
     out.estimate.labor.forEach(l => { if (l && l.site === undefined) l.site = ""; });
     out.estimate.items.forEach(it => { if (it && it.no_discount === undefined) it.no_discount = false; });
-    if (!out.mm_overhead_overrides || typeof out.mm_overhead_overrides !== "object") out.mm_overhead_overrides = {};
-    if (!out.mm_overhead_fixed || typeof out.mm_overhead_fixed !== "object") out.mm_overhead_fixed = {};
+    delete out.mm_overhead_overrides; delete out.mm_overhead_fixed;   // 인비례는 늘 MM × 기준금액 (예전 수기 · 계획값은 열 때 알리고 지움 — legacyNote)
     ["general_expenses", "custom_costs"].forEach(k => (out[k] || []).forEach(e => {   // 회차별 금액은 회차 순서의 배열
       if (e && e.dist_mode === "by_phase" && !Array.isArray(e.phase_amounts)) e.phase_amounts = [];
     }));
@@ -523,8 +521,17 @@
 
   // 파일의 원래 자료(normalize 전)에 더 쓰지 않는 계산이 있었는지 — 열 때 한 번 알림
   //  ① 예전(v4) 비율 방식 인비례 경비 (이제는 계정별 MM × 기준금액) ② 사람별 승진 · 인상 단가 (이제는 기준정보의 직급 단가변경만)
-  function legacyNote(raw) {
+  //  calc: 지금 규칙으로 계산한 결과 — 예전 인비례 수기 · 계획값과 금액이 다른 계정을 알림
+  function legacyNote(raw, calc) {
     const st = (raw && raw.settings) || {}, notes = [];
+    const ov = (raw && raw.mm_overhead_overrides) || {}, fx = (raw && raw.mm_overhead_fixed) || {};
+    const gaps = ((calc && calc.details && calc.details.mm_overheads) || []).map(o => {
+      const key = `${o.category}:${o.account}`, now = o.orig_monthly || o.calc_monthly || {};
+      const old = Object.keys(now).reduce((t, m) => t + num(!isBlank((ov[key] || {})[m]) ? ov[key][m] : !isBlank((fx[key] || {})[m]) ? fx[key][m] : now[m]), 0);
+      const cur = Object.values(now).reduce((t, v) => t + num(v), 0);
+      return Math.abs(old - cur) >= 1 ? `${o.account} ${Math.round(old).toLocaleString("ko-KR")} → ${Math.round(cur).toLocaleString("ko-KR")}` : "";
+    }).filter(Boolean);
+    if (gaps.length) notes.push(`인비례 경비는 이제 늘 '인비례 인력의 MM × 기준금액'으로 계산합니다 (금액 수기 · 고정값은 더 쓰지 않음). 금액이 바뀐 계정: ${gaps.join(", ")}. 조정이 필요하면 인력의 인비례 체크 · MM 또는 기준금액을 고치세요. 저장하면 파일에서도 빠집니다.`);
     const ratios = [["내부", st.internal_overhead_ratio], ["외주", st.external_overhead_ratio]].filter(([, r]) => num(r) > 0);
     const hasUnit = (st.expense_accounts || []).some(a => isMmCategory(a.category) && num(a.unit_amount) > 0);
     if (ratios.length && !hasUnit) notes.push(`인비례 경비: 예전 방식(인건비의 ${ratios.map(([k, r]) => `${k} ${(num(r) * 100).toFixed(1)}%`).join(" · ")})은 더 쓰지 않습니다. [기준정보 > 경비 계정]의 인비례 계정에 기준금액(원/MM)을 넣으세요.`);
@@ -608,34 +615,6 @@
     });
     return updated;
   }
-  // 인비례 경비 계획값: 계정 · 달이 처음 나타날 때만 그때의 자동값(MM × 기준금액)을 넣어 둠 — 그 뒤로는 [변경계획 불러오기]로만 바뀜
-  //  없어진 계정의 계획값은 지움. 넣은 칸 수를 돌려줌 (계산 결과는 그대로 — 비어 있던 칸은 계산도 자동값을 썼음)
-  function fixMmOverheads(project, calc) {
-    if (!project || !calc || !calc.details) return 0;
-    const fixed = project.mm_overhead_fixed && typeof project.mm_overhead_fixed === "object" ? project.mm_overhead_fixed : (project.mm_overhead_fixed = {});
-    const live = new Set();
-    let n = 0;
-    (calc.details.mm_overheads || []).forEach(o => {
-      const key = `${o.category}:${o.account}`, auto = o.auto_monthly || {};
-      live.add(key);
-      const map = fixed[key] || (fixed[key] = {});
-      (calc.months || []).forEach(m => { if (isBlank(map[m])) { map[m] = num(auto[m]); n++; } });
-    });
-    Object.keys(fixed).forEach(k => { if (!live.has(k)) delete fixed[k]; });
-    return n;
-  }
-  // [변경계획 불러오기]: 고른 계정 · 달의 계획값을 지금 자동값으로 — picks = { "구분:계정": ["2026-03", …] }
-  function loadMmPlan(project, calc, picks) {
-    const fixed = project.mm_overhead_fixed || (project.mm_overhead_fixed = {});
-    let n = 0;
-    (calc.details.mm_overheads || []).forEach(o => {
-      const key = `${o.category}:${o.account}`, months = (picks || {})[key];
-      if (!months || !months.length) return;
-      const map = fixed[key] || (fixed[key] = {});
-      months.forEach(m => { if (o.auto_monthly && m in o.auto_monthly) { map[m] = num(o.auto_monthly[m]); n++; } });
-    });
-    return n;
-  }
   function ensureRateSnapshots(project) {
     if (!project) return;
     (project.internal_labor || []).forEach(r => {
@@ -686,6 +665,6 @@
     });
   }
 
-  PC.Model = { unknownRefs, fixUnknownRefs, fixMmOverheads, loadMmPlan, normalizeSnap, masterSnapshotOf, snapDiffers, countRateSyncDiffs, syncRateSnapshots, ensureRateSnapshots, changeMonths, ensureStaffIds, isTempEmp, isPlaceholderName, renameTempEmp, empNameConflicts, splitRow, masterGap, PROJECT_ONLY, masterOf, masterChanges, mergeMaster, multiDept, VERSION_NAMES, SCENARIO_NAMES, snapshot, nextVersionName, nextScenarioName, restoreVersion, restoreScenario, CATEGORIES, isMmCategory, defaultSettings, newProject, sampleProject, normalize, fromTemplateRows, emptyEstimate, legacyNote };
+  PC.Model = { unknownRefs, fixUnknownRefs, normalizeSnap, masterSnapshotOf, snapDiffers, countRateSyncDiffs, syncRateSnapshots, ensureRateSnapshots, changeMonths, ensureStaffIds, isTempEmp, isPlaceholderName, renameTempEmp, empNameConflicts, splitRow, masterGap, PROJECT_ONLY, masterOf, masterChanges, mergeMaster, multiDept, VERSION_NAMES, SCENARIO_NAMES, snapshot, nextVersionName, nextScenarioName, restoreVersion, restoreScenario, CATEGORIES, isMmCategory, defaultSettings, newProject, sampleProject, normalize, fromTemplateRows, emptyEstimate, legacyNote };
   if (typeof module !== "undefined" && module.exports) module.exports = PC.Model;
 })(typeof window !== "undefined" ? window : globalThis);

@@ -468,27 +468,18 @@ eq("monthRange reversed → start month only", PC.monthRange("2026-05", "2026-02
       [r0, r1, diffs.diffCnt, rate()], [8500000, 8500000, 1, 9999000]);
   }
   {
-    // 인비례 계획값: 처음 들어올 때의 자동값을 지키고, MM 을 바꿔도 금액은 그대로 → 불러오기로 고른 달만 반영
+    // 인비례: 늘 인비례 인력 MM × 기준금액 — MM 을 바꾸면 바로 따라감, 예전 수기 · 계획값은 지우고 열 때 알림
     const C = PC.Calc, M = PC.Model, p = SAMPLE();
-    const calc = () => C.calculateProjectCost(p, FIX.settings);
     const ohTot = c => c.details.mm_overheads.reduce((t, o) => t + o.total_cost, 0);
-    let c = calc();
-    const t0 = ohTot(c), filled = M.fixMmOverheads(p, c);
-    p.internal_labor[0].mm["2026-03"] = PC.num(p.internal_labor[0].mm["2026-03"]) + 1;
-    c = calc();
-    const t1 = ohTot(c), pend = C.mmOverheadPending(p, c), unfixed = (() => { const q = JSON.parse(JSON.stringify(p)); q.mm_overhead_fixed = {}; return ohTot(C.calculateProjectCost(q, FIX.settings)); })();
-    const picks = Object.fromEntries(pend.map(g => [g.key, g.months.map(r => r.ym)]));
-    M.loadMmPlan(p, c, picks);
-    const t2 = ohTot(calc()), pend2 = C.mmOverheadPending(p, calc()).length;
-    eq("MM overhead plan: filled once; an MM change keeps the amount and shows as pending; loading the plan gives the recalculated amount",
-      [filled > 0, t1 === t0, pend.length > 0, pend.every(g => g.months.length === 1 && g.months[0].ym === "2026-03"), t2 === unfixed, pend2], [true, true, true, true, true, 0]);
-    // 시뮬레이션: MM 을 줄이면 계획값도 그 변화만큼 줄어듦 (계획값이 없을 때와 같은 차이)
-    const q = SAMPLE(); M.fixMmOverheads(q, C.calculateProjectCost(q, FIX.settings));
-    const sim = { mm_mode: "tail", internal_mm_pct: -20, vendor_grade_deltas: {}, staff_overrides: {}, expense_overrides: {}, virtual_internal: [], virtual_external: [], virtual_expenses: [], studio: { vendor_replaces: {}, virtual_vendor_edits: {}, swaps: {}, ai_cuts: {}, ai_license_won: 0, est_mm_overrides: {} } };
-    const simF = C.simulateProject(q, sim, FIX.settings), q2 = SAMPLE(); q2.mm_overhead_fixed = {};
-    const simA = C.simulateProject(q2, sim, FIX.settings);
-    const dF = Math.round(ohTot(simF.simCalc) - ohTot(simF.baselineCalc)), dA = Math.round(ohTot(simA.simCalc) - ohTot(simA.baselineCalc));
-    eq("MM overhead plan in simulation: the change follows MM like the automatic amount", [dF, dA < 0], [dA, true]);
+    const acc = (p.settings.expense_accounts || []).find(a => a.category === "mm_internal");
+    const r = p.internal_labor.find(x => x.overhead_eligible !== false);
+    const t0 = ohTot(C.calculateProjectCost(p, FIX.settings));
+    r.mm["2026-03"] = PC.num(r.mm["2026-03"]) + 1;
+    const t1 = ohTot(C.calculateProjectCost(p, FIX.settings));
+    const raw = JSON.parse(JSON.stringify(p)); raw.mm_overhead_overrides = { [`mm_internal:${acc.account}`]: { "2026-03": 1 } };
+    const n = M.normalize(JSON.parse(JSON.stringify(raw)), FIX.settings), note = M.legacyNote(raw, C.calculateProjectCost(n, FIX.settings));
+    eq("MM overhead follows MM (eligible people × unit amount); old manual amounts are dropped with a note on open",
+      [Math.round(t1 - t0), "mm_overhead_overrides" in n, /인비례 경비는 이제 늘/.test(note)], [Math.round(PC.num(acc.unit_amount)), false, true]);
   }
   {
     // 분할계약 경계 달: 3월을 1회차 0.3 · 2회차 0.7 로 나누면 회차 원가 합 = 전체, MM · 부서 · 피벗도 같은 몫
@@ -616,6 +607,15 @@ eq("monthRange reversed → start month only", PC.monthRange("2026-05", "2026-02
       [areas, il.find(x => x.staff_id === t.data.staff.rows[0][h["인력ID"]]).mm[m0[0]], il.find(x => x.staff_id === t.data.staff.rows[1][h["인력ID"]]).rate_overridden,
         il.some(x => x.staff_id === gone[h["인력ID"]]), il.some(x => x.name === "신규" && x.staff_id), n.phases[0].revenue, e0 && e0.phase_amounts[0], r.warnings.length],
       ["경비:change,분할계약:change,인력:add,인력:change,인력:change,인력:remove", 9, true, false, true, 1, 777, 2]);   // 경고: 저장 시각 · 구분 빈칸
+
+    // 인비례: 사람 Y → N, 계정 기준금액 → 프로그램 인비례도 같은 계산 (엑셀 수식 = 프로그램)
+    const d2 = JSON.parse(JSON.stringify(t.data)), oh = d2.oh, ohIdx = d2.staff.rows.findIndex(r => r[h["인비례"]] === "Y" && r[h["구분"]] === "외주");
+    d2.staff.rows[ohIdx][h["인비례"]] = "N"; oh.rows[0][oh.head["기준금액 (/MM)"]] = 500000;
+    const r2 = W.plan(p, d2, { calc: t.c }), c2 = PC.Calc.calculateProjectCost(r2.next, r2.next.settings);
+    const wid2 = t.data.staff.rows[ohIdx][h["인력ID"]], ext = r2.next.external_labor.find(x => x.staff_id === wid2);
+    const t2 = await trip(r2.next), ohChk = t2.sh.find(x => x.name === W.SH.check).rows.find(rr => rr.cells && rr.cells[0] && rr.cells[0].v === "인비례 경비");
+    eq("working review: overhead Y/N per person (external too) and the account unit amount; Excel overhead formula = program",
+      [ext.overhead_eligible, r2.changes.filter(x => x.area === "인비례").length, c2.summary.breakdown.external_overhead < t.c.summary.breakdown.external_overhead, Math.abs(ohChk.cells[3].v) < 1], [false, 1, true, true]);
   }
   console.log(`\nUnit: ${pass} / ${pass + fail} passed`);
   process.exit(fail ? 1 : 0);

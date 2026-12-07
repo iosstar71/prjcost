@@ -451,8 +451,6 @@ tr.sim-editing td { box-shadow: inset 0 2px 0 var(--primary), inset 0 -2px 0 var
 /* 외주/내부 시뮬레이션 입력행 정렬 통일 */
 
 /* 인비례 경비 월별 수기 입력 */
-.mm-ov-inp { width: 82px; height: 24px; padding: 1px 5px; font-size: var(--fs-sm); text-align: right; }
-.mm-ov-inp.overridden { border-color: var(--primary); background: var(--primary-tint); color: var(--primary); font-weight: 700; }
 
 /* 버전 기준선 배지 */
 .tag.baseline { background: var(--primary); color: var(--on-primary); }
@@ -493,13 +491,6 @@ table.grid.mm-oh-grid td.l { padding: 0; }
 table.grid.mm-oh-grid td.c { padding: 0 6px; }
 table.grid.mm-oh-grid td .name-fx-wrap > input, table.grid.mm-oh-grid td > select { height: 48px; }
 table.grid.mm-oh-grid td.num { padding: 4px 8px; line-height: 1.25; }
-table.grid.mm-oh-grid td > input.mm-ov-inp {
-  width: 100%; height: 48px; border: 0; border-radius: 0; background: transparent;
-  padding: 4px 8px 18px; text-align: right; font-variant-numeric: tabular-nums; box-shadow: none;
-}
-table.grid.mm-oh-grid td > input.mm-ov-inp:hover { background: var(--sub); }
-table.grid.mm-oh-grid td > input.mm-ov-inp:focus { background: var(--card); outline: 2px solid var(--primary); outline-offset: -2px; }
-table.grid.mm-oh-grid td > input.mm-ov-inp.overridden { background: var(--primary-tint); font-weight: 700; color: var(--primary); }
 table.grid.mm-oh-grid td > input.mm-unit-inp {
   width: 100%; height: 48px; border: 0; border-radius: 0; background: transparent;
   padding: 0 8px; text-align: right; font-variant-numeric: tabular-nums; box-shadow: none;
@@ -617,7 +608,6 @@ table.grid td .fx-inp-wrap > input {
   background: transparent; padding: 0 8px 0 2px; box-shadow: none; font-size: var(--fs-sm);
 }
 table.grid td .fx-inp-wrap > input:focus { outline: 2px solid var(--primary); outline-offset: -2px; background: var(--card); }
-table.grid.mm-oh-grid td .fx-inp-wrap > input.mm-ov-inp { height: 48px; padding: 4px 8px 18px 2px; font-size: var(--fs-sm); }
 table.grid.mm-oh-grid td .fx-inp-wrap > input.mm-unit-inp { height: 48px; padding: 0 8px 0 2px; font-size: var(--fs-sm); }
 
 /* 원가 구성 하단 외화 별도 합계 행 */
@@ -1568,13 +1558,6 @@ body.col-resizing, body.col-resizing * { cursor: col-resize; user-select: none; 
 
 /* 넓은 대화상자 · 인비례 [변경계획 불러오기] */
 .dialog.wide { width: min(760px, 100%); }
-.mmp-all { display: inline-flex; align-items: center; gap: 6px; margin-bottom: 8px; font-size: var(--fs-sm); font-weight: 700; }
-.mmp-wrap { max-height: 52vh; overflow: auto; margin-bottom: 14px; }
-.mmp-tbl { width: 100%; }
-.mmp-tbl th { position: sticky; top: 0; z-index: var(--z-head); background: var(--sub); }
-.mmp-tbl tr.mmp-acc td { background: var(--sub); }
-.dialog .actions #mmpSum { margin-right: auto; align-self: center; }
-.mm-plan-pend { display: inline-flex; align-items: center; gap: 6px; margin-top: 3px; font-size: var(--fs-xs); color: var(--warn); font-weight: 700; }
 .phase-matrix .phase-share-inp { flex: 1 1 auto; width: 100%; min-width: 0; padding: 2px 6px; font-size: var(--fs-xs); height: 26px; text-align: right; border: 1px solid var(--line-strong); border-radius: var(--radius-sm); background: var(--card); color: var(--text); }
 button.tag-link { border: 0; cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
 button.tag-link:hover { color: var(--primary); }

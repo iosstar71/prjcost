@@ -42,7 +42,7 @@
     const p = project || {}, people = (p.internal_labor || []).concat(p.external_labor || []), est = ((p.estimate || {}).labor) || [];
     const exps = (p.general_expenses || []).concat(p.custom_costs || []);
     const set = arr => new Set(arr.map(x => String(x || "").trim()).filter(Boolean));
-    const mmKeys = Object.keys(p.mm_overhead_overrides || {}).concat(Object.keys(p.mm_overhead_fixed || {}));
+    
     return {
       internal_grades: set((p.internal_labor || []).map(r => r.grade)),
       external_grades: set((p.external_labor || []).map(r => r.grade).concat(people.map(r => r.tech_grade))),
@@ -50,7 +50,7 @@
       proposal_levels: set(people.map(r => r.prop_level).concat(est.map(l => l.level))),
       proposal_roles: set(people.map(r => r.prop_role).concat(est.map(l => l.role))),
       site_rate_factors: new Set(),
-      expense_accounts: new Set((p.settings && p.settings.expense_accounts || []).filter(a => mmKeys.includes(`${a.category}:${a.account}`) || exps.some(e => e.name === a.account)).map(a => `${a.account} (${catText(a.category)})`)),
+      expense_accounts: new Set((p.settings && p.settings.expense_accounts || []).filter(a => exps.some(e => e.name === a.account)).map(a => `${a.account} (${catText(a.category)})`)),
       departments: set(people.map(r => r.dept).concat(exps.map(e => e.dept)).concat(Object.keys(p.dept_revenue || {}))),
       areas: set(people.map(r => r.area)),
       systems: set(people.map(r => r.system)),

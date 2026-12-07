@@ -580,10 +580,6 @@
         </tr>`;
       }).join("");
 
-      const mmOvStore = (p.mm_overhead_overrides && typeof p.mm_overhead_overrides === "object") ? p.mm_overhead_overrides : {};
-      const mmOvMonths = (bRef.baseCalc.months || []);
-      const mmOvCnt = Object.values(mmOvStore).reduce((acc, mMap) => acc + mmOvMonths.filter(m => mMap && !PC.isBlank(mMap[m])).length, 0);
-      const mmOvNotice = mmOvCnt ? `<div class="emp-notes"><span>${icon("info")}인비례 경비 수기 조정 ${mmOvCnt}개월은 공수 변동 시뮬레이션과 무관하게 고정 금액으로 반영됩니다.</span></div>` : "";
       mainHtml = `<div class="sim-sec-card">
         <div class="sim-sec-hd">
           <div><h3>4. 경비 · 재료비 조정</h3><span class="ph-desc">일반·기타경비 및 재료비 직접 수정 또는 일괄 증감 (%) — 1단계 AI 추가 라이선스비는 제외, 비율 예비비는 자동 재계산</span></div>
@@ -592,7 +588,6 @@
             ${secResetBtn("exp", "경비 조정")}
           </div>
         </div>
-        ${mmOvNotice}
         <div class="tbl-wrap"><table class="sim-std-tbl">
           <thead><tr><th class="w-96">구분</th><th class="l">계정 / 항목명</th><th class="col-base w-124">현행 금액</th><th class="col-sim w-150">시뮬레이션 금액</th><th class="col-sim w-124">조정 후 금액</th><th class="w-120">원가 증감</th></tr></thead>
           <tbody>${expRows || empty(6, "등록된 경비 항목이 없습니다.")}</tbody>

@@ -80,7 +80,7 @@
     },
     table: el => (el && el.closest ? el.closest("table.grid") : null),
     rows: tbl => [...tbl.tBodies[0].rows].filter(r => (r.dataset.row !== undefined && !r.classList.contains("labor-amt-row")) || r.classList.contains("new-row")),
-    ctrl: td => (td ? td.querySelector("input[data-bind], select[data-bind], input[data-ext-final], input[data-mm-ov], input[data-new]") : null),
+    ctrl: td => (td ? td.querySelector("input[data-bind], select[data-bind], input[data-ext-final], input[data-new]") : null),
     cols: tbl => (tbl && tbl.dataset && tbl.dataset.cols ? JSON.parse(tbl.dataset.cols) : []),
     // 열 = 칸 위치 (첫 칸은 지우기 버튼). 입력칸이 없는 칸(자동 계산된 달 금액 등)이 있어도 열이 어긋나지 않음
     pos(el) {

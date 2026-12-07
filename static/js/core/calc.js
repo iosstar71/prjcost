@@ -79,18 +79,6 @@
     return sortByRanks(rows, [r => acc(r.name)]);
   }
 
-  // 인비례 경비: 계획값(고정)과 지금 MM 으로 다시 계산한 값이 다른 달 — [변경계획 불러오기] 목록
-  //  수기로 고친 달은 화면 값이 바뀌지 않으므로 뺌. 원화는 1원, 외화는 0.01 이상 차이
-  function mmOverheadPending(project, calc) {
-    const ov = (project && project.mm_overhead_overrides) || {};
-    return ((calc && calc.details && calc.details.mm_overheads) || []).map(o => {
-      const key = `${o.category}:${o.account}`, man = ov[key] || {}, eps = o.currency && o.currency !== "KRW" ? 0.005 : 0.5;
-      const rows = (calc.months || []).filter(m => isBlank(man[m]) && Math.abs(num(o.plan_monthly[m]) - num(o.auto_monthly[m])) >= eps)
-        .map(m => ({ ym: m, plan: num(o.plan_monthly[m]), auto: num(o.auto_monthly[m]), diff: pyRound(num(o.auto_monthly[m]) - num(o.plan_monthly[m]), 2) }));
-      return { key, account: o.account, category: o.category, currency: o.currency || "", months: rows, diff: pyRound(rows.reduce((t, r) => t + r.diff, 0), 2) };
-    }).filter(x => x.months.length);
-  }
-
   // 달별 금액을 원 단위로: 누적액을 반올림해 달마다 나누고 원 미만은 마지막 달에 (합계는 그대로)
   function wonCarry(map, months) {
     const out = {};
@@ -358,7 +346,7 @@
     });
 
     // 2. 외주 인건비 (3단계 rate_snapshot 우선 > custom_rate > 업체·등급 기준단가; 최종원가 manual_final_cost 차액은 마지막 투입월에 자동 정리)
-    const externalMonthly = zero(), externalMm = zero();
+    const externalMonthly = zero(), externalMm = zero(), extOhMm = zero();   // extOhMm: 외주 인비례 대상(체크를 끄지 않은 사람)의 MM
     const externalDetails = (project.external_labor || []).map(ext => {
       const key = `${String(ext.vendor || "").trim()}|${String(ext.grade || "").trim()}`;
       const defaultRate = extRate.has(key) ? num(extRate.get(key)) : num(ext.base_rate);
@@ -390,6 +378,7 @@
         calc[m] = { mm, rate, cost, raw_cost: rawCost, diff_amt: pyRound(cost - rawCost, 2) };
         externalMonthly[m] = pyRound(externalMonthly[m] + cost, 2);
         externalMm[m] = pyRound(externalMm[m] + mm, 4);
+        if (ext.overhead_eligible !== false) extOhMm[m] = pyRound(extOhMm[m] + mm, 4);
         baseOrigTotal = pyRound(baseOrigTotal + rawOrig, 2);
         baseTotal = pyRound(baseTotal + rawCost, 2);
         rowTotal = pyRound(rowTotal + cost, 2);
@@ -429,19 +418,12 @@
     const isPctMode = exp => exp && (exp.dist_mode === "pct_revenue" || exp.dist_mode === "pct_cost");
     const revenue = pyRound(num(project.contract_revenue), 2);
     const intOvh = zero(), extOvh = zero();
-    // 인비례: 자동값(MM × 기준금액) · 계획값(mm_overhead_fixed — 처음 들어올 때의 자동값, [변경계획 불러오기]로만 바뀜) · 수기(mm_overhead_overrides)
-    //  달의 금액 = 수기 → 계획값 → 자동값 순서. 계획값이 없는 프로젝트(예전 파일)는 예전처럼 자동값
-    const mmOvStore = (project.mm_overhead_overrides && typeof project.mm_overhead_overrides === "object") ? project.mm_overhead_overrides : {};
-    const mmFixStore = (project.mm_overhead_fixed && typeof project.mm_overhead_fixed === "object") ? project.mm_overhead_fixed : {};
+    // 인비례: 계정마다 인비례 대상 인력의 MM × 기준금액 (수기 · 고정값 없음 — 작업용 엑셀 수식과 같은 계산)
     const mmOverheads = mmAccounts.map(({ a: acc, idx: accIdx }) => {
-      const internal = acc.category === "mm_internal", base = internal ? eligibleMm : externalMm, unit = num(acc.unit_amount);
-      const ovKey = `${acc.category}:${String(acc.account || "")}`, ovMap = mmOvStore[ovKey] || {}, fixMap = mmFixStore[ovKey] || {};
+      const internal = acc.category === "mm_internal", base = internal ? eligibleMm : extOhMm, unit = num(acc.unit_amount);
       const isWon = !acc.currency || acc.currency === "KRW";
       const autoRaw = Object.fromEntries(months.map(m => [m, pyRound(base[m] * unit, 2)]));
-      const autoMap = isWon ? wonCarry(autoRaw, months) : autoRaw;
-      const planMap = Object.fromEntries(months.map(m => [m, !isBlank(fixMap[m]) ? pyRound(num(fixMap[m]), 2) : autoMap[m]]));
-      const rawMap = Object.fromEntries(months.map(m => [m, !isBlank(ovMap[m]) ? pyRound(num(ovMap[m]), 2) : planMap[m]]));
-      const origMap = isWon ? wonCarry(rawMap, months) : rawMap;
+      const origMap = isWon ? wonCarry(autoRaw, months) : autoRaw;
       const fxF = fxOn ? fxRateBetween(project, acc.currency, baseCur, acc.fx_rate) : 1;
       const mMap = fxOn && fxF !== 1 ? Object.fromEntries(months.map(m => [m, pyRound(origMap[m] * fxF, 2)])) : origMap;
       const target = internal ? intOvh : extOvh;
@@ -455,9 +437,6 @@
         res.orig_total_cost = pyRound(sumValues(origMap), 2);
       }
       Object.defineProperty(res, "acc_idx", { value: accIdx, enumerable: false });
-      // 화면 · 불러오기용 (저장 · 비교 대상 자료에는 넣지 않음)
-      Object.defineProperty(res, "auto_monthly", { value: autoMap, enumerable: false });
-      Object.defineProperty(res, "plan_monthly", { value: planMap, enumerable: false });
       return res;
     });
     // OT비용: 프로젝트 전체 금액 하나 — 내부 인건비(노무비)에 넣고 달에는 고르게
@@ -1213,7 +1192,7 @@
     OLAP_DIMS, validateOlapAxes, olapPivot, phaseMatrix, fxRateBetween, fxSummary,
     byEmp, rateChange, siteRateFactor, proposalRate, estimateFromPlan, DEPT_BASIS,
     deptSummary, phaseDeptSummary, phaseSplit, phaseTailOpen, phaseCheck, defaultEndShare, phaseAmountsOf, carryDistInput, orderRows, rankOf, compareVersions,
-    calculateProjectCost, calculateEstimate, resolveInternalRate, rateSteps, mmOverheadPending,
+    calculateProjectCost, calculateEstimate, resolveInternalRate, rateSteps,
     rateStepIssue, distributeMonthly, staffStats
   });
   if (typeof module !== "undefined" && module.exports) {
