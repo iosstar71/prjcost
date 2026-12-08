@@ -557,7 +557,7 @@
           });
           return `<mergeCells count="${out.length}">${out.map(r => `<mergeCell ref="${r}"/>`).join("")}</mergeCells>`;
         });
-        xml = xml.replace(/<dimension\b[^>]*\/>/, "").replace(/\bsqref="([^"]+)"/g, (m, v) => `sqref="${shiftRef(v)}"`);
+        xml = xml.replace(/<dimension\b[^>]*\/>/, "").replace(/\b(sqref|activeCell)="([^"]+)"/g, (m, k, v) => `${k}="${shiftRef(v)}"`);   // 선택 칸과 선택 범위를 함께 (어긋나면 Excel 이 복구 창을 띄움)
       }
       growOf[sname].shiftRef = shiftRef;
       files[n] = new TextEncoder().encode(xml);

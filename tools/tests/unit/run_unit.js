@@ -7,7 +7,7 @@
 "use strict";
 const fs = require("fs"), path = require("path");
 const load = require("../load.js");
-const PC = load(["calc", "calc-sim", "xlsx", "model", "formula", "template", "workbook", "settings-io", "working"]);
+const PC = load(["calc", "calc-sim", "xlsx", "model", "formula", "template", "workbook", "settings-io", "working", "builtin-templates"]);
 
 let pass = 0, fail = 0;
 const eq = (name, got, want) => {
@@ -680,6 +680,19 @@ eq("monthRange reversed → start month only", PC.monthRange("2026-05", "2026-02
     const t2 = await trip(r2.next), ohChk = t2.sh.find(x => x.name === W.SH.check).rows.find(rr => rr.cells && rr.cells[0] && rr.cells[0].v === "인비례 경비");
     eq("working review: overhead Y/N per person (external too) and the account unit amount; Excel overhead formula = program",
       [ext.overhead_eligible, r2.changes.filter(x => x.area === "인비례").length, c2.summary.breakdown.external_overhead < t.c.summary.breakdown.external_overhead, Math.abs(ohChk.cells[3].v) < 1], [false, 1, true, true]);
+  }
+  {
+    // 보고용 사업검토서: 줄이 늘어도 시트 보기의 선택 칸(activeCell)이 선택 범위(sqref) 안 — 어긋나면 Excel 이 "복구" 창을 띄움
+    const p = SAMPLE(), c = PC.Calc.calculateProjectCost(p, p.settings), bad = [];
+    for (const name of Object.keys(PC.BUILTIN_TEMPLATES)) {
+      const src = Uint8Array.from(Buffer.from(PC.BUILTIN_TEMPLATES[name], "base64"));
+      const r = await PC.Template.fill(src, PC.Template.values(p, c, {}));
+      const zf = await PC.Xlsx.unzip(await r.blob.arrayBuffer());
+      Object.keys(zf).filter(n => /^xl\/worksheets\/[^/]+\.xml$/.test(n)).forEach(n => {
+        for (const m of new TextDecoder().decode(zf[n]).matchAll(/<selection\b[^>]*?activeCell="([^"]+)"[^>]*?sqref="([^"]+)"/g)) if (!m[2].split(" ").includes(m[1])) bad.push(`${name} ${n} ${m[1]}/${m[2]}`);
+      });
+    }
+    eq("report template: selection activeCell stays inside sqref after rows grow (no Excel repair prompt)", bad, []);
   }
   console.log(`\nUnit: ${pass} / ${pass + fail} passed`);
   process.exit(fail ? 1 : 0);
