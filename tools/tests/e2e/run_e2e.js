@@ -782,7 +782,7 @@ const FIX = JSON.parse(fs.readFileSync(path.join(load.TESTS, "fixtures/sample_v1
     await page.fill('.dialog [data-key="id"]', "PRJ-V4-COPY");
     await page.selectOption('.dialog select[data-key="mode"]', "copy");
     await page.click(".dialog .btn.primary");
-    await page.waitForFunction(() => PC.App.S.file === "PRJ-V4-COPY.xlsx", null, { timeout: 5000 }).catch(() => {});
+    await page.waitForFunction(() => PC.App.S.file === "PRJ-V4-COPY.xlsx" && (PC.App.S.list || []).some(x => x.file === "PRJ-V4-COPY.xlsx"), null, { timeout: 5000 }).catch(() => {});
     const idc = await page.evaluate(() => ({ file: PC.App.S.file, list: (PC.App.S.list || []).map(x => x.file).filter(f => /PRJ-V4/.test(f)).sort() }));
     check("Project ID: read-only field with [ID 변경]; the same ID is refused in the dialog; copy saves a new file and keeps the old one",
       roId && /같습니다/.test(sameErr) && idc.file === "PRJ-V4-COPY.xlsx" && idc.list.join() === "PRJ-V4-COPY.xlsx,PRJ-V4-OLD.xlsx", JSON.stringify({ roId, sameErr, idc }));

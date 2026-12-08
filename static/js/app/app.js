@@ -229,7 +229,7 @@
   }
   function renderSaveState() {
     const el = $("saveState"), dirty = isDirty();
-    el.textContent = dirty ? "● 저장 안 됨" : S.file ? "저장됨" : "";
+    el.textContent = dirty ? "● 저장 안 됨" : "";   // 저장된 상태는 글씨 없음 (바뀐 것이 있을 때만 알림)
     el.className = `save-state${dirty ? " dirty" : ""}`;
     document.title = `${dirty ? "● " : ""}${S.proj.project_name || S.proj.project_id} — ${APP_NAME}`;
   }

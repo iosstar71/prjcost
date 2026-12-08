@@ -20,6 +20,7 @@
 .folder-chip:hover { border-color: var(--primary); }
 .save-state { font-size: var(--fs-xs); color: var(--muted); min-width: 70px; text-align: right; font-weight: 600; }
 .save-state.dirty { color: var(--warn); font-weight: 800; }
+.save-state:empty { display: none; }
 #projectSelect { height: 32px; min-width: 240px; max-width: 340px; font-weight: 700; }
 @media (max-width: 1366px) { #projectSelect { min-width: 130px; max-width: 140px; } }
 
@@ -37,6 +38,8 @@
 .field > .cell-flex { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .field > .cell-flex > input { flex: 1 1 auto; min-width: 0; width: auto; }
 .field > .cell-flex > .btn { flex: none; }
+/* 상단바: 폴더 · 버전 표시도 버튼과 같은 높이 · 모서리 (한 줄 정렬) */
+.topbar .folder-chip, .topbar .proj-ver-badge { height: 32px; border-radius: var(--radius-sm); }
 .full-btn.is-active { background: var(--primary-tint); color: var(--primary); border-color: var(--primary); }
 /* 화면 너비 (v1.7.4 사용자와 정함): 화면 상한 = 넓게 1920px, 기본 = 내용 1520px (예전 기본 보기 1560 - 여백).
    기본: 개요 · 부서별 · 견적서 · 버전 · 기준정보 / 넓게(상한까지): 내부 · 외주 · 경비 · 투입현황 분석 · 시뮬레이션
@@ -691,6 +694,9 @@ table.grid button.fx-chip, .fx-chip {
   height: 22px; padding: 0; flex: 0 0 24px;
   border-radius: var(--radius-sm); font-variant-numeric: tabular-nums;
 }
+/* 표 안 통화 버튼은 줄 맨 앞 +·삭제 버튼과 같은 모양 (테두리 없는 작은 버튼) — 외화일 때만 채운 배지 */
+table.grid button.fx-chip:not(.foreign) { width: 20px; min-width: 20px; max-width: 20px; height: 20px; flex: 0 0 20px; border-color: transparent; background: transparent; box-shadow: none; color: var(--muted); font-size: var(--fs-xs); font-weight: 700; }
+table.grid button.fx-chip:not(.foreign):hover { color: var(--primary); background: var(--primary-tint); }
 
 /* Top-Down 원가 구성 + 인력 구성 통일 스타일 */
 table.phase-matrix tr.sec-divider td, table tr.sec-divider td, .sec-divider td {
