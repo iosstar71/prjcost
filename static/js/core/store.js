@@ -40,7 +40,6 @@
       for (const name of ["master", "projects", "backups", "templates", "reports"]) await dir.getDirectoryHandle(name, { create: true });
       await (await dir.getDirectoryHandle("backups")).getDirectoryHandle("deleted", { create: true });
       this.dir = dir;
-      try { await this.ensureTemplates(); } catch (e) { console.warn("[Store] builtin templates", e); }
       this.label = dir === handle ? handle.name : `${handle.name}/data`;
       return true;
     },
@@ -199,27 +198,48 @@
       return out.sort((a, b) => a.localeCompare(b, "ko"));
     },
     async templateFile(name) { return this._file(await this._sub("templates"), name); },
-    // 기본 양식 자동 동기화: 앱 버전이 바뀌었거나 force=true면 최신 내장 양식으로 자동 업데이트, 같은 버전이면 없는 파일만 보충
-    async ensureTemplates(force = false) {
-      const dir = await this._sub("templates"), all = PC.BUILTIN_TEMPLATES || {};
-      const ver = PC.CONFIG.VERSION;
-      let savedVer = "";
-      try { const vf = await this._file(dir, ".template_version"); if (vf) savedVer = (await vf.text()).trim(); } catch (e) { console.warn("[Store] template version read", e); }
-      const needUpdate = force || savedVer !== ver;
-      let updated = 0;
-      for (const [name, b64] of Object.entries(all)) {
-        if (!needUpdate && await this._file(dir, name)) continue;
-        const bin = atob(b64), bytes = new Uint8Array(bin.length);
-        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-        await this._write(dir, name, new Blob([bytes]));
-        updated++;
+    // 기본 양식 (프로그램에 든 BUILTIN_TEMPLATES ↔ 폴더 templates/)
+    //   ensureTemplates: 없는 양식만 넣음 (폴더의 양식은 덮어쓰지 않음). 프로그램 버전이 바뀌었으면 내용이 다른 양식을 pending 으로 돌려줌
+    //   → 화면이 [업데이트](updateTemplates: 지금 양식은 backups 로) / [그대로 두기](markTemplateVersion) 를 물음. 같은 버전에서는 다시 묻지 않음
+    _tplBytes(b64) { const bin = atob(b64), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return u; },
+    async _tplVersion(dir) { try { const vf = await this._file(dir, ".template_version"); return vf ? (await vf.text()).trim() : ""; } catch (e) { console.warn("[Store] template version read", e); return ""; } },
+    async markTemplateVersion() { await this._write(await this._sub("templates"), ".template_version", new Blob([PC.CONFIG.VERSION], { type: "text/plain" })); },
+    // 폴더에 있는데 프로그램 기본 양식과 내용(바이트)이 다른 양식 이름
+    async templateDiffs() {
+      const dir = await this._sub("templates"), out = [];
+      for (const [name, b64] of Object.entries(PC.BUILTIN_TEMPLATES || {})) {
+        const f = await this._file(dir, name);
+        if (!f) continue;
+        const a = new Uint8Array(await f.arrayBuffer()), b = this._tplBytes(b64);
+        if (a.length !== b.length || a.some((x, i) => x !== b[i])) out.push(name);
       }
-      if (needUpdate) {
-        try { await this._write(dir, ".template_version", new Blob([ver], { type: "text/plain" })); } catch (e) { console.warn("[Store] template version write", e); }
-      }
-      return { updated, version: ver };
+      return out;
     },
-    async syncBuiltinTemplates() { return this.ensureTemplates(true); },
+    async ensureTemplates() {
+      const dir = await this._sub("templates"), ver = PC.CONFIG.VERSION;
+      let added = 0;
+      for (const [name, b64] of Object.entries(PC.BUILTIN_TEMPLATES || {})) {
+        if (await this._file(dir, name)) continue;
+        await this._write(dir, name, new Blob([this._tplBytes(b64)]));
+        added++;
+      }
+      if (await this._tplVersion(dir) === ver) return { added, pending: [], version: ver };
+      const pending = await this.templateDiffs();
+      if (!pending.length) await this.markTemplateVersion();
+      return { added, pending, version: ver };
+    },
+    // 기본 양식으로 바꿈 (names 를 주지 않으면 내용이 다른 것 모두). 바꾸기 전 양식은 backups/<이름>_<시각>.xlsx
+    async updateTemplates(names) {
+      const dir = await this._sub("templates"), all = PC.BUILTIN_TEMPLATES || {}, bk = await this._sub("backups");
+      const list = (names || await this.templateDiffs()).filter(n => all[n]);
+      for (const name of list) {
+        const cur = await this._file(dir, name);
+        if (cur) await this._write(bk, `${name.replace(/\.xlsx$/i, "")}_${stamp()}.xlsx`, cur);
+        await this._write(dir, name, new Blob([this._tplBytes(all[name])]));
+      }
+      await this.markTemplateVersion();
+      return { updated: list.length, version: PC.CONFIG.VERSION };
+    },
 
     // ---- 올리기 (폴더 밖의 엑셀): 이 프로그램이 저장한 파일 또는 업로드 양식 ----
     async readUpload(fileObj, master) {

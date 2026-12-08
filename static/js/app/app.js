@@ -1683,6 +1683,20 @@
     renderFolder();
     notice("");
     if (announce) UI.toast(`${Store.label} 폴더를 연결했습니다 — 프로젝트 ${S.list.length}개`, "ok");
+    await checkTemplates();
+  }
+  // 기본 사업검토서 양식: 프로그램을 바꾼 뒤 폴더의 양식과 내용이 다르면 업데이트할지 물음 (같은 버전에서는 한 번만)
+  async function checkTemplates() {
+    let r;
+    try { r = await Store.ensureTemplates(); } catch (e) { console.warn("[App] templates", e); return; }
+    if (!r.pending.length) return;
+    const pick = await UI.choose("사업검토서 기본 양식 업데이트",
+      `새 프로그램(v${r.version})의 기본 양식이 폴더(${Store.label}/templates)의 양식과 다릅니다.\n\n${r.pending.map(n => `· ${n}`).join("\n")}\n\n[업데이트]: 지금 양식은 backups 폴더에 보관하고 새 양식으로 바꿉니다.\n[그대로 두기]: 회사에서 고친 양식이면 고르세요. 사업검토서 창에 '새 양식 있음'이 표시되고, 나중에 [최신 양식 업데이트]로 바꿀 수 있습니다.`,
+      [{ id: "keep", label: "그대로 두기" }, { id: "update", label: "업데이트", cls: "primary" }]);
+    try {
+      if (pick === "update") { const u = await Store.updateTemplates(r.pending); UI.toast(`기본 양식 ${u.updated}개를 새 양식으로 바꿨습니다 (이전 양식은 backups 폴더).`, "ok"); }
+      else await Store.markTemplateVersion();
+    } catch (e) { UI.toast(`양식 업데이트 실패: ${e.message}`, "error"); }
   }
   // 작업용 사업검토서 올리기: 같은 프로젝트 → 바뀐 내용 미리보기 → 버전 '엑셀 반영 전' 저장 후 반영, 다른 · 새 ID → 새 프로젝트로
   async function applyWorking(data, fileName) {

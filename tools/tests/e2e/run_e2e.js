@@ -668,6 +668,27 @@ const FIX = JSON.parse(fs.readFileSync(path.join(load.TESTS, "fixtures/sample_v1
       bt.names.includes("Offline사업검토서_단가고정.xlsx") && bt.names.includes("Offline사업검토서_단가변경.xlsx") && bt.same && bt.admin && bt.name === "builtin-templates.js", JSON.stringify(bt));
     await page.click('[data-act="showTab"][data-args*="info"]');
     check("Template output: totals are formulas with values, and the check against the program passes", /합계 수식 검증 \d+개 항목 일치/.test(ttoast) && !(await page.$(".overlay")), ttoast);
+    // 기본 양식: 프로그램을 바꾼 뒤 폴더 양식이 다르면 물음 → [그대로 두기] = 버전만 기록 + 사업검토서 창에 '새 양식 있음' → [최신 양식 업데이트] = 이전 양식 backups 로
+    await page.evaluate(async () => {
+      const t = await PC.Store.dir.getDirectoryHandle("templates"), put = async (n, b) => { const w = await (await t.getFileHandle(n, { create: true })).createWritable(); await w.write(b); await w.close(); };
+      await put("Offline사업검토서_단가변경.xlsx", new Blob(["회사에서 고친 양식"])); await put(".template_version", new Blob(["0.0.1"]));
+      window.__ac = PC.App.afterConnect(false);
+    });
+    await page.waitForSelector('.dialog button[data-id="keep"]'); const tplAsk = await page.textContent(".dialog");
+    await page.click('.dialog button[data-id="keep"]'); await page.evaluate(() => window.__ac);
+    const keepSt = await page.evaluate(async () => { const t = await PC.Store.dir.getDirectoryHandle("templates"); return { ver: await (await (await t.getFileHandle(".template_version")).getFile()).text(), diffs: await PC.Store.templateDiffs() }; });
+    await page.click("#btnReview"); await page.waitForSelector("#revOk");
+    const tagShown = !!(await page.$("#revTplNew"));
+    await page.click("#revSyncTpl"); await page.waitForSelector('.dialog button[data-id="ok"]'); await page.click('.dialog button[data-id="ok"]');
+    await page.waitForFunction(() => !document.querySelector("#revTplNew"), null, { timeout: 5000 }).catch(() => {});
+    const upd = await page.evaluate(async () => {
+      const bk = []; for await (const [n] of (await PC.Store.dir.getDirectoryHandle("backups")).entries()) bk.push(n);
+      return { tag: !!document.querySelector("#revTplNew"), diffs: await PC.Store.templateDiffs(), backup: bk.some(n => /^Offline사업검토서_단가변경_.+\.xlsx$/.test(n)) };
+    });
+    await page.click("#revCancel");
+    check("Default templates after an update: differing folder template asks first; keep records the version and flags '새 양식 있음'; update backs up the old one",
+      /Offline사업검토서_단가변경\.xlsx/.test(tplAsk) && keepSt.ver.trim() === (await page.evaluate(() => PC.CONFIG.VERSION)) && keepSt.diffs.length === 1 && tagShown && !upd.tag && !upd.diffs.length && upd.backup,
+      JSON.stringify({ keepSt, tagShown, upd }));
     await page.keyboard.press("Control+z"); await page.keyboard.press("Control+z");
     check("Theme button says Dark in light mode", (await page.textContent("#btnTheme")).trim() === "Dark");
     if (shotDir) {

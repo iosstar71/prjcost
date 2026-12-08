@@ -21,8 +21,8 @@
   async function exportTemplate(ctx) {
     const { Calc, Store, UI } = PC;
     const { S, isDirty } = ctx;
-    let names = [];
-    try { if (Store.dir) { await Store.ensureTemplates(); names = await Store.listTemplates(); } else names = Object.keys(PC.BUILTIN_TEMPLATES || {}); } catch (e) { console.warn("[App] templates", e); }
+    let names = [], newTpl = [];
+    try { if (Store.dir) { await Store.ensureTemplates(); names = await Store.listTemplates(); newTpl = await Store.templateDiffs(); } else names = Object.keys(PC.BUILTIN_TEMPLATES || {}); } catch (e) { console.warn("[App] templates", e); }
     const calc = (S.calc && S.calcRev === S.rev) ? S.calc : Calc.calculateProjectCost(S.proj, S.master);
     const hasRateChange = (calc.details.internal_labor || []).concat(calc.details.external_labor || []).some(r => {
       const s = r.effective_snapshot;
@@ -34,7 +34,7 @@
     const defaultTpl = S.lastTemplate && names.includes(S.lastTemplate) ? S.lastTemplate : smartTpl;
 
     const choice = await PC.AppModals.openReviewChoiceModal({
-      names, defaultTpl, hasRateChange, storeLabel: Store.dir ? Store.label : ""
+      names, defaultTpl, hasRateChange, storeLabel: Store.dir ? Store.label : "", newTpl
     });
     if (!choice) return;
     if (choice.mode === "report") return exportReport(ctx);

@@ -274,7 +274,7 @@
     inpFor.focus();
   }
 
-  function openReviewChoiceModal({ names, defaultTpl, hasRateChange, storeLabel }) {
+  function openReviewChoiceModal({ names, defaultTpl, hasRateChange, storeLabel, newTpl = [] }) {
     const { UI, esc } = PC;
     return new Promise(resolve => {
       const ov = document.createElement("div");
@@ -289,7 +289,7 @@
             <div class="review-opt-body">
               <div class="review-opt-title"><span>보고용 사업검토서 (회사 결재 양식 · 3단계/고정단가)</span>${names.length ? '<span class="tag ok">추천</span>' : ""}</div>
               <div class="review-opt-desc">${names.length ? `회사 양식(${storeLabel ? `${esc(storeLabel)}/templates` : "기본 내장 양식"})의 자리표시에 값을 채워 수식 검증 후 출력합니다.` : "templates 폴더에 보고용 양식(.xlsx)이 없습니다."}</div>
-              ${names.length ? `<div class="review-sub-opts"><span class="muted fs-xs">양식 선택</span><select id="revTplSel" aria-label="보고용 사업검토서 양식">${tplOpts}</select>${storeLabel ? `<button type="button" class="btn sm" id="revSyncTpl" title="연결된 폴더의 기본 양식을 앱 최신 버전으로 덮어씁니다">최신 양식 업데이트</button>` : ""}</div>` : ""}
+              ${names.length ? `<div class="review-sub-opts"><span class="muted fs-xs">양식 선택</span><select id="revTplSel" aria-label="보고용 사업검토서 양식">${tplOpts}</select>${storeLabel ? `<button type="button" class="btn sm" id="revSyncTpl" title="연결된 폴더의 기본 양식을 프로그램의 최신 양식으로 바꿉니다 (지금 양식은 backups 폴더에 보관)">최신 양식 업데이트</button>${newTpl.length ? `<span class="tag warn" id="revTplNew" title="${esc(newTpl.join(", "))}">새 양식 있음</span>` : ""}` : ""}</div>` : ""}
             </div>
           </label>
           <label class="review-opt-card${!names.length ? " active" : ""}" data-opt="report">
@@ -327,14 +327,18 @@
         syncBtn.onclick = async e => {
           e.preventDefault(); e.stopPropagation();
           try {
-            const res = await PC.Store.syncBuiltinTemplates();
+            const diffs = await PC.Store.templateDiffs();
+            if (!diffs.length) { await PC.Store.ensureTemplates(); UI.toast("폴더의 기본 양식이 이미 최신입니다.", "ok"); return; }
+            if (!(await UI.confirm("최신 양식 업데이트", `폴더의 기본 양식을 프로그램의 최신 양식(v${PC.CONFIG.VERSION})으로 바꿉니다.\n\n${diffs.map(n => `· ${n}`).join("\n")}\n\n지금 양식은 backups 폴더에 보관합니다.`, "업데이트"))) return;
+            const res = await PC.Store.updateTemplates(diffs);
+            const tag = ov.querySelector("#revTplNew"); if (tag) tag.remove();
             const fresh = await PC.Store.listTemplates();
             if (tplSel && fresh.length) {
               const cur = tplSel.value;
               const pref = hasRateChange ? (fresh.find(n => /단가변경/.test(n)) || fresh[0]) : (fresh.find(n => /단가고정/.test(n)) || fresh[0]);
               tplSel.innerHTML = fresh.map(n => `<option value="${esc(n)}"${n === (fresh.includes(cur) ? cur : pref) ? " selected" : ""}>${esc(n.replace(/\.xlsx$/i, ""))}</option>`).join("");
             }
-            UI.toast(`기본 사업검토서 양식 ${res.updated}건을 최신 버전(${res.version})으로 업데이트했습니다.`, "ok");
+            UI.toast(`기본 사업검토서 양식 ${res.updated}개를 최신 양식(v${res.version})으로 바꿨습니다 (이전 양식은 backups 폴더).`, "ok");
           } catch (err) { UI.toast(`양식 업데이트 실패: ${err.message}`, "error"); }
         };
       }
