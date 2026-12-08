@@ -798,12 +798,12 @@ const FIX = JSON.parse(fs.readFileSync(path.join(load.TESTS, "fixtures/sample_v1
     check("Screen cap 1920px (넓게): estimate and settings tables stop at 기본 1520px with section buttons at the table's right edge; no stray 3px scroll from the last column's resize handle",
       wEst.table <= 1520 && wEst.gap >= 0 && wEst.gap <= 2 && wEst.over === 0 && wRate.table <= 1520 && wRate.gap >= 0 && wRate.gap <= 2 && wAcc.table <= 1520 && wInt.panel <= 1880 && wInt.panel > 1800, JSON.stringify({ wEst, wRate, wAcc, wInt }));
     await page.click('#panel [data-act="toggleFull"]');
-    const fOn = await page.evaluate(() => ({ full: document.documentElement.dataset.full === "1", top: !!document.querySelector(".sticky-shell").offsetParent, panel: Math.round(document.getElementById("panel").getBoundingClientRect().width), btn: (document.querySelector('#panel [data-act="toggleFull"]') || {}).textContent }));
+    const fOn = await page.evaluate(() => ({ full: document.documentElement.dataset.full === "1", top: !!document.querySelector(".sticky-inner").offsetParent, save: !!document.getElementById("btnSave").offsetParent, panel: Math.round(document.getElementById("panel").getBoundingClientRect().width), btn: (document.querySelector('#panel [data-act="toggleFull"]') || {}).textContent }));
     await page.keyboard.press("Escape");
-    const fOff = await page.evaluate(() => ({ full: !!document.documentElement.dataset.full, top: !!document.querySelector(".sticky-shell").offsetParent }));
+    const fOff = await page.evaluate(() => ({ full: !!document.documentElement.dataset.full, top: !!document.querySelector(".sticky-inner").offsetParent }));
     const fEst = await page.evaluate(() => { PC.App.S.tab = "estimate"; PC.App.render(); return !!document.querySelector('#panel [data-act="toggleFull"]'); });
-    check("Month-table screens: [넓게] hides the top bar · summary · tabs and fills the screen from the title row; [좁게] / Esc returns; other tabs have no such button",
-      fOn.full && !fOn.top && fOn.panel > 2400 && fOn.btn === "좁게" && !fOff.full && fOff.top && !fEst, JSON.stringify({ fOn, fOff, fEst }));
+    check("Month-table screens: [넓게] hides the summary · tabs (top menu with [저장] stays) and fills the screen from the title row; [좁게] / Esc returns; other tabs have no such button",
+      fOn.full && !fOn.top && fOn.save && fOn.panel > 2400 && fOn.btn === "좁게" && !fOff.full && fOff.top && !fEst, JSON.stringify({ fOn, fOff, fEst }));
     await page.setViewportSize({ width: 1440, height: 900 });
     check("No page errors", errors.length === 0, errors.join(" | "));
   } finally {
