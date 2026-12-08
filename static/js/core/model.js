@@ -24,6 +24,7 @@
       systems: [],                // 시스템 (프로젝트마다) — 인력마다 하나
       work_sites: ["본사", "고객사", "원격"],   // 근무지 (마스터) — 인력마다 고름
       site_rate_factors: {},                     // 근무지별 제안 단가 가중치(%) — 비우면 100% (프로젝트 설정)
+      site_discount_rates: {},                   // 근무지별 견적 할인율(%) — 견적가에서 추가로 깎음, 비우면 0 (프로젝트 설정)
       // 고객 제안 직무 × 등급 → 제안 단가 (견적서). L5가 최고 등급
       proposal_levels: ["L5", "L4", "L3", "L2", "L1"],
       proposal_roles: [
@@ -61,7 +62,7 @@
   // ---------- 마스터 (전사에서 같이 쓰는 기준정보 — master/master_rates.xlsx 로 배포) ----------
   //  마스터 = 전사 공통 목록(이름)뿐 — 금액(직급 단가 · 변경 단가 · 제안 단가 · 인비례 기준금액)과 프로젝트마다 다른 것(외주업체 단가 · 시스템 · 공통경비 기준)은 넣지 않음
   //  raise_month 는 예전 마스터에 남아 있을 수 있어 지울 목록에 둠
-  const PROJECT_ONLY = ["vendor_rates", "external_rates", "systems", "areas", "dept_common_basis", "raise_month", "site_rate_factors"];
+  const PROJECT_ONLY = ["vendor_rates", "external_rates", "systems", "areas", "dept_common_basis", "raise_month", "site_rate_factors", "site_discount_rates"];
   function masterOf(settings) {
     const m = clone(settings || {});
     PROJECT_ONLY.forEach(k => { delete m[k]; });
@@ -75,6 +76,9 @@
     ["proposal_roles", "role", "제안 직무", []],
     ["expense_accounts", "account", "경비 계정", ["category", "desc"]]
   ];
+  // 제안 직무에서 쓸 수 있는 제안 등급 (제안 단가표에서 [사용 안 함]으로 막은 칸은 뺌). 직무를 안 골랐으면 모든 등급
+  const usableLevels = (st, role) => { const r = ((st || {}).proposal_roles || []).find(x => x && x.role === role), off = (r && Array.isArray(r.off)) ? r.off : []; return ((st || {}).proposal_levels || []).filter(l => !off.includes(l)); };
+  const isLevelOff = (st, role, level) => !!level && !!role && !usableLevels(st, role).includes(level) && ((st || {}).proposal_levels || []).includes(level);
   const NAME_LISTS = [["external_grades", "기술등급"], ["proposal_levels", "제안 등급"], ["departments", "부서"], ["work_sites", "근무지"]];
   const same = (a, b) => JSON.stringify(a === undefined ? null : a) === JSON.stringify(b === undefined ? null : b);
   const show = v => (v && typeof v === "object" ? Object.entries(v).map(([k, x]) => `${k} ${num(x).toLocaleString("ko-KR")}`).join(", ") : typeof v === "number" ? v.toLocaleString("ko-KR") : String(v === undefined || v === "" ? "-" : v));
@@ -421,6 +425,8 @@
     out.internal_labor.forEach(r => { if (r.tech_grade === undefined) r.tech_grade = ""; });   // 내부 인력의 기술등급 (외주와 같은 목록)
     if (!Array.isArray(out.settings.work_sites)) out.settings.work_sites = clone(defaultSettings().work_sites);
     if (!out.settings.site_rate_factors || typeof out.settings.site_rate_factors !== "object") out.settings.site_rate_factors = {};
+    if (!out.settings.site_discount_rates || typeof out.settings.site_discount_rates !== "object") out.settings.site_discount_rates = {};
+    out.settings.proposal_roles.forEach(r => { r.off = Array.isArray(r.off) ? r.off.filter(l => out.settings.proposal_levels.includes(l)) : []; });
     out.min_internal_ratio = Math.min(100, Math.max(0, num(out.min_internal_ratio)));
     out.min_internal_basis = out.min_internal_basis === "cost" ? "cost" : "mm";
     if (!Array.isArray(out.materials)) out.materials = [];   // 재료비 [{category, content, dist_mode, amount, monthly}]
@@ -723,6 +729,6 @@
     });
   }
 
-  PC.Model = { FEATURES, FEATURE_IDS, ADV_DIST, BASIC_DIST, allFeatures, feat, featureUse, featureNote, unknownRefs, fixUnknownRefs, normalizeSnap, masterSnapshotOf, snapDiffers, countRateSyncDiffs, syncRateSnapshots, ensureRateSnapshots, changeMonths, ensureStaffIds, isTempEmp, isPlaceholderName, renameTempEmp, empNameConflicts, splitRow, masterGap, PROJECT_ONLY, masterOf, masterChanges, mergeMaster, multiDept, VERSION_NAMES, SCENARIO_NAMES, snapshot, nextVersionName, nextScenarioName, restoreVersion, restoreScenario, CATEGORIES, isMmCategory, defaultSettings, newProject, sampleProject, normalize, fromTemplateRows, emptyEstimate, legacyNote };
+  PC.Model = { usableLevels, isLevelOff, FEATURES, FEATURE_IDS, ADV_DIST, BASIC_DIST, allFeatures, feat, featureUse, featureNote, unknownRefs, fixUnknownRefs, normalizeSnap, masterSnapshotOf, snapDiffers, countRateSyncDiffs, syncRateSnapshots, ensureRateSnapshots, changeMonths, ensureStaffIds, isTempEmp, isPlaceholderName, renameTempEmp, empNameConflicts, splitRow, masterGap, PROJECT_ONLY, masterOf, masterChanges, mergeMaster, multiDept, VERSION_NAMES, SCENARIO_NAMES, snapshot, nextVersionName, nextScenarioName, restoreVersion, restoreScenario, CATEGORIES, isMmCategory, defaultSettings, newProject, sampleProject, normalize, fromTemplateRows, emptyEstimate, legacyNote };
   if (typeof module !== "undefined" && module.exports) module.exports = PC.Model;
 })(typeof window !== "undefined" ? window : globalThis);

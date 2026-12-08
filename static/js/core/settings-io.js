@@ -19,11 +19,12 @@
     { v: "overwrite", t: "같은 이름은 덮어쓰기", d: "없는 항목은 넣고, 같은 이름은 가져온 값으로 (이 프로젝트에만 있는 항목은 남김)" },
     { v: "replace", t: "똑같이 맞추기", d: "가져온 설정과 같게 — 이 프로젝트에만 있는 항목은 지움 (인력 · 경비가 쓰는 항목은 남김)" }
   ];
+  const OFF_TXT = "사용 안 함";   // 제안 단가표에서 쓰지 않는 직무 × 등급 칸
   // 묶음 안의 목록: [필드, 종류, 이름, 열쇠(keyed 일 때), 값 필드]
   const LISTS = {
     internal: [["internal_grades", "keyed", "내부 직급", g => g.grade, RATE_F]],
     external: [["external_grades", "names", "기술등급"], ["vendor_rates", "keyed", "외주업체 단가", v => `${v.vendor} · ${v.grade}`, RATE_F]],
-    proposal: [["proposal_levels", "names", "제안 등급"], ["proposal_roles", "keyed", "제안 직무", r => r.role, ["rates"]], ["site_rate_factors", "map", "근무지 가중치(%)"]],
+    proposal: [["proposal_levels", "names", "제안 등급"], ["proposal_roles", "keyed", "제안 직무", r => r.role, ["rates", "off"]], ["site_rate_factors", "map", "근무지 가중치(%)"], ["site_discount_rates", "map", "근무지 견적 할인율(%)"]],
     accounts: [["expense_accounts", "keyed", "경비 계정", a => `${a.account} (${catText(a.category)})`, ["unit_amount", "desc"]]],
     org: [["departments", "names", "부서"], ["dept_common_basis", "value", "공통경비 기준"], ["areas", "names", "영역"], ["systems", "names", "시스템"], ["work_sites", "names", "근무지"]],
     report: [["approvers", "value", "결재자"], ["master_version", "value", "기준정보 이름 · 날짜"]]
@@ -49,7 +50,7 @@
       vendor_rates: set((p.external_labor || []).map(r => `${r.vendor} · ${r.grade}`)),
       proposal_levels: set(people.map(r => r.prop_level).concat(est.map(l => l.level))),
       proposal_roles: set(people.map(r => r.prop_role).concat(est.map(l => l.role))),
-      site_rate_factors: new Set(),
+      site_rate_factors: new Set(), site_discount_rates: new Set(),
       expense_accounts: new Set((p.settings && p.settings.expense_accounts || []).filter(a => exps.some(e => e.name === a.account)).map(a => `${a.account} (${catText(a.category)})`)),
       departments: set(people.map(r => r.dept).concat(exps.map(e => e.dept)).concat(Object.keys(p.dept_revenue || {}))),
       areas: set(people.map(r => r.area)),
@@ -150,8 +151,8 @@
       { name: SHEETS.internal, cols: [16, 14, 12, 14, 12, 14], rows: [head(["직급", ...RATE_HEAD]), ...(st.internal_grades || []).map(g => ({ cells: [T(g.grade), ...rateCells(g)] }))] },
       { name: SHEETS.extGrades, cols: [16], rows: [head(["기술등급"]), ...(st.external_grades || []).map(g => ({ cells: [T(g)] }))] },
       { name: SHEETS.vendors, cols: [18, 12, 14, 12, 14, 12, 14], rows: [head(["업체", "등급", ...RATE_HEAD]), ...(st.vendor_rates || []).map(v => ({ cells: [T(v.vendor), T(v.grade), ...rateCells(v)] }))] },
-      { name: SHEETS.proposal, cols: [18, ...levels.map(() => 14)], rows: [head(["제안 직무", ...levels]), ...(st.proposal_roles || []).map(r => ({ cells: [T(r.role), ...levels.map(l => N((r.rates || {})[l]))] }))] },
-      { name: SHEETS.sites, cols: [16, 22], rows: [head(["근무지", "제안 단가 가중치(%)"]), ...(st.work_sites || []).map(w => ({ cells: [T(w), isBlank((st.site_rate_factors || {})[w]) ? T("") : { v: num(st.site_rate_factors[w]), s: "dec" }] }))] },
+      { name: SHEETS.proposal, cols: [18, ...levels.map(() => 14)], rows: [head(["제안 직무", ...levels]), ...(st.proposal_roles || []).map(r => ({ cells: [T(r.role), ...levels.map(l => (r.off || []).includes(l) ? T(OFF_TXT) : N((r.rates || {})[l]))] }))] },
+      { name: SHEETS.sites, cols: [16, 22, 20], rows: [head(["근무지", "제안 단가 가중치(%)", "견적 할인율(%)"]), ...(st.work_sites || []).map(w => ({ cells: [T(w), isBlank((st.site_rate_factors || {})[w]) ? T("") : { v: num(st.site_rate_factors[w]), s: "dec" }, isBlank((st.site_discount_rates || {})[w]) ? T("") : { v: num(st.site_discount_rates[w]), s: "dec" }] }))] },
       { name: SHEETS.accounts, cols: [20, 14, 18, 36], rows: [head(["계정", "구분", "기준금액(원/MM)", "설명"]), ...(st.expense_accounts || []).map(a => ({ cells: [T(a.account), T(catText(a.category)), String(a.category || "").startsWith("mm_") ? N(a.unit_amount) : T(""), T(a.desc)] }))] },
       { name: SHEETS.org, cols: [18, 18, 18], rows: [head(["부서", "영역", "시스템"]), ...Array.from({ length: orgN }, (_, i) => ({ cells: org.map(l => T(l[i])) }))] },
       { name: SHEETS.etc, cols: [22, 36], rows: [head(["항목", "값"]),
@@ -203,12 +204,16 @@
       groups.add("proposal");
       const levels = (rows[0] || []).slice(1).map(txt).filter(Boolean);
       st.proposal_levels = levels;
-      st.proposal_roles = rows.slice(1).filter(r => txt(r[0])).map((r, i) => ({ role: txt(r[0]), rates: Object.fromEntries(levels.map((l, k) => [l, amount(r[k + 1], `제안단가 ${i + 2}행`)]).filter(([, v]) => v !== "")) }));
+      const isOff = v => txt(v).replace(/\s/g, "") === OFF_TXT.replace(/\s/g, "");
+      st.proposal_roles = rows.slice(1).filter(r => txt(r[0])).map((r, i) => ({ role: txt(r[0]),
+        rates: Object.fromEntries(levels.map((l, k) => [l, isOff(r[k + 1]) ? "" : amount(r[k + 1], `제안단가 ${i + 2}행`)]).filter(([, v]) => v !== "")),
+        off: levels.filter((l, k) => isOff(r[k + 1])) }));
     }
     if ((rows = body(SHEETS.sites))) {
       groups.add("org"); groups.add("proposal");
       st.work_sites = rows.slice(1).map(r => txt(r[0])).filter(Boolean);
       st.site_rate_factors = Object.fromEntries(rows.slice(1).filter(r => txt(r[0]) && txt(r[1])).map((r, i) => [txt(r[0]), amount(r[1], `근무지 ${i + 2}행`)]).filter(([, v]) => v !== ""));
+      st.site_discount_rates = Object.fromEntries(rows.slice(1).filter(r => txt(r[0]) && txt(r[2])).map((r, i) => [txt(r[0]), amount(r[2], `근무지 ${i + 2}행`)]).filter(([, v]) => v !== ""));
     }
     if ((rows = body(SHEETS.accounts))) {
       groups.add("accounts");

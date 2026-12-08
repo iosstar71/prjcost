@@ -76,6 +76,7 @@
       ...est.items.map(it => ({ cells: [it.item_name || "", it.no_discount ? `${it.spec || ""} [할인제외]`.trim() : (it.spec || ""), { v: it.qty, s: "dec" }, it.unit_price, it.amount, it.memo || ""] })),
       { cells: ["합계 (인건비 + 기타)", "", "", "", est.subtotal, ""], style: "total" },
       ...(est.fixed_items_total > 0 ? [{ cells: ["할인 대상 합계", "", "", "", est.discountable_subtotal, ""] }] : []),
+      ...(est.site_discount_total > 0 ? [{ cells: [`근무지 견적 할인 (${est.sites.filter(x => x.rate).map(x => `${x.site || "미지정"} ${x.rate}%`).join(" · ")})`, "", "", "", -est.site_discount_total, ""] }] : []),
       { cells: [`1차 할인 (${est.discount_rate}%)`, "", "", "", -est.discount1, ""] },
       ...(est.discount2_rate > 0 || est.discount2 > 0 ? [{ cells: [`구매 견적 할인 (${est.discount2_rate}%)`, "", "", "", -est.discount2, ""] }] : []),
       { cells: [`절사 (${est.round_unit > 1 ? `${est.round_unit.toLocaleString("ko-KR")}원 단위` : "없음"})`, "", "", "", -est.truncation, ""] },

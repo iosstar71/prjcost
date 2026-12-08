@@ -67,6 +67,12 @@
     if (!keys.some(k => k !== baseCur)) return "";
     return `<span class="fx-subline">${keys.map(k => esc(fxAmt(byCur[k], k, true))).join(" + ")}</span>`;
   };
+  // 제안 등급 목록: 그 직무에서 [사용 안 함]인 등급은 빼고, 이미 고른 값이 막힌 칸이면 표시를 붙여 남김
+  function levelOpts(st, role, cur, blank) {
+    const list = [{ v: "", t: blank }].concat(M.usableLevels(st, role));
+    if (cur && M.isLevelOff(st, role, cur)) list.push({ v: cur, t: `${cur} (사용 안 함)` });
+    return list;
+  }
   function sel(path, value, options, o = {}) {
     const opts = options.map(x => (typeof x === "object" ? x : { v: x, t: x }));
     const unknown = value !== undefined && value !== "" && !opts.some(x => String(x.v) === String(value));
@@ -115,7 +121,7 @@
   const siteCol = p => ({ b: "site", t: "text", l: "근무지", th: `<th>근무지</th>`, cell: (r, base) => `<td>${sel(`${base}.site`, r.site || "", [{ v: "", t: "-" }].concat(p.settings.work_sites || []), { label: "근무지", cls: "s-sm" })}</td>` });
   const propCols = p => [
     { b: "prop_role", t: "text", l: "제안직무", th: `<th class="prop" title="고객 제안 직무 — 견적서의 인건비를 만들 때 씀">제안 직무</th>`, cell: (r, base) => `<td class="prop">${sel(`${base}.prop_role`, r.prop_role || "", [{ v: "", t: "-" }].concat((p.settings.proposal_roles || []).map(x => x.role)), { label: "제안 직무", cls: "s-md" })}</td>` },
-    { b: "prop_level", t: "text", l: "제안등급", th: `<th class="prop" title="고객 제안 등급">제안 등급</th>`, cell: (r, base) => `<td class="prop">${sel(`${base}.prop_level`, r.prop_level || "", [{ v: "", t: "-" }].concat(p.settings.proposal_levels || []), { label: "제안 등급", cls: "s-ko5" })}</td>` }
+    { b: "prop_level", t: "text", l: "제안등급", th: `<th class="prop" title="고객 제안 등급">제안 등급</th>`, cell: (r, base) => `<td class="prop">${sel(`${base}.prop_level`, r.prop_level || "", levelOpts(p.settings, r.prop_role, r.prop_level, "-"), { label: "제안 등급", cls: "s-ko5" })}</td>` }
   ];
 
   // 부서 칸: 부서가 2개 이상일 때만 (하나 이하면 지금과 같은 화면)
@@ -608,7 +614,7 @@
     views: {},
     args, btn, foldChip, del, money, inp, mmValStr, mmInp, fxBadge, baseAmt, shortPeriod,
     fxBreakdownLine, fxInpWrap, fxFootLine, sel, chk, field, head, subHead,
-    empty, sumBy, amtPct, GRID_HINT, gridTable, monthCols, APPROVER_TITLES,
+    empty, sumBy, amtPct, GRID_HINT, gridTable, monthCols, APPROVER_TITLES, levelOpts,
     systemCol, siteCol, propCols, deptChoices, deptColumn, sortBtn,
     rateChanges, rateTitle, rateNote, rateNotes, empCol, empNotes, empView,
     sandboxDiffSet, sandboxDiffChip, laborTab, renderFormulaBar, mmTarget, ratioBanner, renderTopDownCmpRows

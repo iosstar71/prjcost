@@ -1624,3 +1624,36 @@ button.tag-link:hover { color: var(--primary); }
 .dialog .form-err { margin: 6px 0 0; color: var(--bad); font-weight: 600; min-height: 1em; }
 .dialog .form-err:empty { display: none; }
 .readonly-inp { background: var(--sub); color: var(--muted); }
+
+/* 견적서 단계 비교: 근무지별 제안금액 (v1.8.0) */
+.tbl-wrap:has(> table.est-3col th.est-rate-th) { max-width: 1100px; }
+table.est-3col th.est-rate-th { width: 110px; }
+table.est-3col tr.est-site-hd td { padding-top: 4px; padding-bottom: 2px; font-size: var(--fs-xs); background: var(--sub); }
+table.est-3col tr.est-site td { padding-top: 4px; padding-bottom: 4px; color: var(--text-sub); }
+table.est-3col tr.est-site td.l { padding-left: 22px; }
+
+/* 제안 단가표: 쓰지 않는 직무 × 등급 칸 */
+table.grid td.prop-cell { position: relative; }
+table.grid td.prop-cell .prop-off-x { position: absolute; top: 50%; right: 2px; transform: translateY(-50%); width: 18px; height: 18px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--text-sub); font-size: var(--fs-xs); line-height: 1; cursor: pointer; opacity: 0; }
+table.grid td.prop-cell:hover .prop-off-x, table.grid td.prop-cell .prop-off-x:focus-visible { opacity: 1; }
+table.grid td.prop-cell .prop-off-x:hover { background: var(--bad-bg); color: var(--bad); }
+table.grid td.prop-off { background: repeating-linear-gradient(135deg, var(--sub) 0 6px, var(--card) 6px 12px); text-align: center; }
+table.grid td.prop-off .prop-off-btn { border: 1px dashed var(--line); background: var(--card); color: var(--text-sub); border-radius: var(--radius-sm); padding: 2px 8px; font-size: var(--fs-xs); cursor: pointer; }
+table.grid td.prop-off .prop-off-btn:hover { border-color: var(--primary); color: var(--primary); }
+
+/* 견적서 인건비 매트릭스 */
+.est-view-seg { margin-right: 6px; }
+.est-mx-site { margin: 12px 0 6px; font-weight: 800; display: flex; align-items: center; gap: 8px; }
+table.est-mx th, table.est-mx td { text-align: right; }
+table.est-mx th.l, table.est-mx td.l { text-align: left; }
+.tbl-wrap:has(> table.est-mx) { width: fit-content; max-width: 100%; }
+table.est-mx { width: auto; }
+table.est-mx th:not(.l) { min-width: 96px; }
+table.est-mx td .mm { width: 88px; min-width: 88px; text-align: right; }
+table.est-mx td.est-mx-bad { background: var(--bad-bg); }
+table.est-mx td.est-mx-multi { background: var(--sub); color: var(--text-sub); cursor: help; }
+table.est-mx td.est-mx-off { min-width: 72px; background: repeating-linear-gradient(135deg, var(--sub) 0 6px, var(--card) 6px 12px); }
+.est-mx-foot { margin-top: 6px; }
+
+/* 경비: 표마다 달라지던 월 칸 너비를 한 규격으로 (남는 너비는 항목 칸이 가짐) */
+#panel[data-view="expense"] table.grid th.m:not(.rz-set) { width: 112px; min-width: 112px; }

@@ -262,7 +262,7 @@ const FIX = JSON.parse(fs.readFileSync(path.join(load.TESTS, "fixtures/sample_v1
     await page.click("#toasts .notice-act");
     const chipN2 = await page.$$eval(".olap-chip", c => c.length);
     check("My-combination chip applies from its edge; removing it can be undone from the notice", chipApplied && chipN1 === chipN0 - 1 && chipN2 === chipN0, JSON.stringify({ chipApplied, chipN0, chipN1, chipN2 }));
-    // 열 너비: 머리글 경계를 끌면 넓어지고 다시 그려도 그대로, 두 번 누르면 기본
+    // 열 너비: 머리글 경계를 끌면 넓어지고 다시 그려도 그대로, 두 번 누르면 내용에 맞춤
     const firstTh = () => page.locator("#panel table.olap-tbl thead th").first();
     const tw0 = (await firstTh().boundingBox()).width, rb = await firstTh().locator(".col-rz").boundingBox();
     await page.mouse.move(rb.x + 3, rb.y + 4); await page.mouse.down(); await page.mouse.move(rb.x + 83, rb.y + 4, { steps: 4 }); await page.mouse.up();
@@ -270,7 +270,7 @@ const FIX = JSON.parse(fs.readFileSync(path.join(load.TESTS, "fixtures/sample_v1
     const tw1 = (await firstTh().boundingBox()).width;
     await firstTh().locator(".col-rz").dblclick();
     const tw2 = (await firstTh().boundingBox()).width;
-    check("Column width: drag the header edge to widen (kept after redraw), double-click for the default", tw1 > tw0 + 60 && Math.abs(tw2 - tw0) < 2, JSON.stringify({ tw0, tw1, tw2 }));
+    check("Column width: drag the header edge to widen (kept after redraw), double-click fits the content again", tw1 > tw0 + 60 && tw2 < tw1 - 40, JSON.stringify({ tw0, tw1, tw2 }));
 
     // 분할계약 경계 달: 두 회차가 같은 달에 만나면 '경계 몫' 칸이 나오고, 넣으면 회차 원가 합 = 전체 원가
     const keepProj = await page.evaluate(() => JSON.stringify(PC.App.S.proj));   // 아래 세 시험이 바꾼 자료는 끝에 되돌림
@@ -668,6 +668,29 @@ const FIX = JSON.parse(fs.readFileSync(path.join(load.TESTS, "fixtures/sample_v1
       bt.names.includes("Offline사업검토서_단가고정.xlsx") && bt.names.includes("Offline사업검토서_단가변경.xlsx") && bt.same && bt.admin && bt.name === "builtin-templates.js", JSON.stringify(bt));
     await page.click('[data-act="showTab"][data-args*="info"]');
     check("Template output: totals are formulas with values, and the check against the program passes", /합계 수식 검증 \d+개 항목 일치/.test(ttoast) && !(await page.$(".overlay")), ttoast);
+    // v1.8.0 견적: 근무지 견적 할인율 · 근무지별 제안금액 · 매트릭스 입력 · 제안 단가표 [사용 안 함] · 열 너비 맞춤(고정 열 포함)
+    {
+      await page.evaluate(() => { const p = PC.App.S.proj; p.features.sites = true; p.settings.site_discount_rates = { "고객사": 5 };
+        p.estimate.labor = [{ role: "PMO", level: "L5", site: "본사", mm: 2, unit_price: "", memo: "" }, { role: "개발자", level: "L3", site: "고객사", mm: 10, unit_price: "", memo: "" }];
+        PC.App.S.tab = "estimate"; PC.App.render(); });
+      const siteRows = await page.$$eval("table.est-3col tr.est-site", rs => rs.map(r => r.cells[0].textContent.trim().split(" ")[1] + ":" + r.cells[1].textContent.trim()));
+      await page.click('[data-act="setEstView"][data-args*="matrix"]');
+      const cell = page.locator('input[data-bind="_estcell"][value=""]').first(), want = JSON.parse(await cell.getAttribute("data-cell"));
+      await cell.fill("3"); await cell.press("Tab"); await page.waitForTimeout(150);
+      const added = await page.evaluate(w => PC.App.S.proj.estimate.labor.some(l => l.role === w[0] && l.level === w[1] && String(l.site || "") === w[2] && l.mm === 3) && PC.App.S.proj.estimate.labor.length === 3, want);
+      await page.click('[data-act="setEstView"][data-args*="list"]');
+      await page.evaluate(() => { PC.App.S.tab = "settings"; PC.App.A.showSettings("proposal_rates"); });
+      await page.hover("td.prop-cell"); await page.click("td.prop-cell .prop-off-x");
+      const offCnt = await page.$$eval("td.prop-off", x => x.length);
+      await page.keyboard.press("Control+z");
+      await page.evaluate(() => { PC.App.S.tab = "internal"; PC.App.render(); });
+      const w0 = await page.evaluate(() => Math.round(document.querySelector("#panel table.grid thead th.fz:not(:first-child)").getBoundingClientRect().width));
+      await page.dblclick("#panel table.grid thead th:last-child .col-rz");
+      const fz = await page.evaluate(() => ({ set: [...document.querySelectorAll("#panel table.grid thead th.fz")].filter(th => th.classList.contains("rz-set")).length, all: document.querySelectorAll("#panel table.grid thead th.fz").length }));
+      await page.evaluate(() => { PC.Grid.resetWidths(); PC.App.render(); });
+      check("Estimate v1.8.0: per-site rows with site discount, matrix cell creates a row, proposal cell can be set unused, header double-click fits frozen columns too",
+        siteRows.slice(0, 2).join() === "본사:-,고객사:5%" && added && offCnt >= 1 && fz.all > 0 && fz.set === fz.all, JSON.stringify({ siteRows, added, offCnt, w0, fz }));
+    }
     // 기본 양식: 프로그램을 바꾼 뒤 폴더 양식이 다르면 물음 → [그대로 두기] = 버전만 기록 + 사업검토서 창에 '새 양식 있음' → [최신 양식 업데이트] = 이전 양식 backups 로
     await page.evaluate(async () => {
       const t = await PC.Store.dir.getDirectoryHandle("templates"), put = async (n, b) => { const w = await (await t.getFileHandle(n, { create: true })).createWritable(); await w.write(b); await w.close(); };

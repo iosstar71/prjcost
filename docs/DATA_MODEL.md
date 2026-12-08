@@ -27,7 +27,7 @@
 
 ## settings
 internal_grades[{grade, rate, chg1_ym, chg1_rate, chg2_ym, chg2_rate}] · external_grades["특급", …] · vendor_rates[{vendor, grade, rate, chg1_ym, chg1_rate, chg2_ym, chg2_rate}] · external_rates{"업체|등급": 단가}(예전 형식) ·
-areas["PMO", …](영역) · work_sites["본사", …](근무지) · systems[](시스템, 프로젝트 전용) · proposal_levels["Lvl1", …] · proposal_roles[{role, rates{등급: 원/MM}}](고객 제안 직무 × 등급 단가) · master_version{name, date} · approvers[5](보고서 결재자 이름: 기안(PM) · 검토 · 사업팀장 · 영업팀장 · 본부장) · departments["SI사업부", …](부서 — 사용 기능 '복수 부서'를 켜면 부서 화면, 이름에 '.' 대신 '·') · dept_common_basis(`cost` 직접 원가 비율 / `mm` / `revenue` / `equal` — 공통경비 나누는 기준) ·
+areas["PMO", …](영역) · work_sites["본사", …](근무지) · systems[](시스템, 프로젝트 전용) · proposal_levels["Lvl1", …] · proposal_roles[{role, rates{등급: 원/MM}, off[등급]}](고객 제안 직무 × 등급 단가, off = 그 직무에서 쓰지 않는 등급 — 프로젝트 설정) · site_rate_factors{근무지: %}(제안 단가 가중치) · site_discount_rates{근무지: %}(견적 할인율 — 견적가에서 단계 할인 전에 깎음, 프로젝트 전용) · master_version{name, date} · approvers[5](보고서 결재자 이름: 기안(PM) · 검토 · 사업팀장 · 영업팀장 · 본부장) · departments["SI사업부", …](부서 — 사용 기능 '복수 부서'를 켜면 부서 화면, 이름에 '.' 대신 '·') · dept_common_basis(`cost` 직접 원가 비율 / `mm` / `revenue` / `equal` — 공통경비 나누는 기준) ·
 expense_accounts[{account, category, unit_amount, desc}] — category: `general` 일반경비 · `custom` 기타경비 · `mm_internal` 인비례(내부) · `mm_external` 인비례(외주), unit_amount = 인비례 기준금액(원/MM)
 - 예전 internal_overhead_ratio · external_overhead_ratio(인건비의 %)는 더 쓰지 않음 — 열 때 알리고, 저장할 때 지움
 - **단가변경** (내부 직급 · 외주업체 단가 같은 모양, 최대 2번): chg1_ym · chg1_rate(1차 변경월 YYYY-MM · 단가), chg2_ym · chg2_rate(2차). 1차는 달 · 단가가 모두 있어야 쓰고, 2차는 1차가 있고 1차보다 뒤일 때만 (`Calc.rateSteps`). 변경월만 있고 단가가 비면 변경 없음

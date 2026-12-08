@@ -72,14 +72,22 @@
       + (chg ? stepNotes(st.vendor_rates || [], r => `${r.vendor || ""} ${r.grade || ""}`) : "")}</div>`;
     }
     else if (sub === "proposal_rates") {
-      const levels = st.proposal_levels || [], sites = st.work_sites || [], sf = st.site_rate_factors || {};
-      const siteRows = sites.map(s => `<tr><td class="l ro">${esc(s)}</td><td>${inp(`settings.site_rate_factors.${s}`, sf[s] === undefined ? "" : sf[s], { type: "number", step: "1", kind: "blank-num", cls: "w-sm", ph: "100", label: `${s} 가중치(%)` })} %</td><td class="l muted">${PC.Calc.siteRateFactor(st, s) === 100 ? "기본 단가 그대로" : `제안 단가의 ${PC.Calc.siteRateFactor(st, s)}% 적용`}</td></tr>`).join("");
-      body = subHead("고객 제안 단가 (/MM)", "견적서의 인건비 = 견적 MM × 이 단가 × 근무지 가중치(%) · " + GRID_HINT)
+      const levels = st.proposal_levels || [], sites = st.work_sites || [], sf = st.site_rate_factors || {}, sd = st.site_discount_rates || {};
+      const siteRows = sites.map(s => {
+        const f = PC.Calc.siteRateFactor(st, s), d = PC.Calc.siteDiscountRate(st, s);
+        const how = [f === 100 ? "" : `제안 단가의 ${f}%`, d ? `견적가에서 ${d}% 추가 할인` : ""].filter(Boolean).join(" · ") || "기본 단가 그대로";
+        return `<tr><td class="l ro">${esc(s)}</td><td>${inp(`settings.site_rate_factors.${s}`, sf[s] === undefined ? "" : sf[s], { type: "number", step: "1", kind: "blank-num", cls: "w-sm", ph: "100", label: `${s} 가중치(%)` })} %</td>`
+          + `<td>${inp(`settings.site_discount_rates.${s}`, sd[s] === undefined ? "" : sd[s], { type: "number", step: "0.1", kind: "blank-num", cls: "w-sm", ph: "0", label: `${s} 견적 할인율(%)` })} %</td><td class="l muted">${how}</td></tr>`;
+      }).join("");
+      const ri = base => Number(String(base).split(".").pop());
+      body = subHead("고객 제안 단가 (/MM)", "견적서의 인건비 = 견적 MM × 이 단가 × 근무지 가중치(%) · 쓰지 않는 직무 × 등급 칸은 칸의 ⊘ 버튼으로 [사용 안 함] (견적 · 인력의 등급 목록에서 빠짐) · " + GRID_HINT)
         + gridTable({ fixed: true, list: "settings.proposal_roles", rows: st.proposal_roles || [], cols: [roCol("role", "제안 직무"),
-          ...levels.map(l => ({ b: `rates.${l}`, t: "blank-num", l, th: `<th>${esc(l)}</th>`, cell: (r, base) => `<td>${inp(`${base}.rates.${l}`, (r.rates || {})[l], { money: true, kind: "blank-num", cls: "w-md", label: `${r.role} ${l}` })}</td>` }))] })
+          ...levels.map(l => ({ b: `rates.${l}`, t: "blank-num", l, th: `<th>${esc(l)}</th>`, cell: (r, base) => (r.off || []).includes(l)
+            ? `<td class="prop-off"><button type="button" class="prop-off-btn" data-act="toggleProposalOff" data-args="${args(ri(base), l)}" title="${esc(`${r.role} ${l}`)} — 눌러서 다시 사용">사용 안 함</button></td>`
+            : `<td class="prop-cell">${inp(`${base}.rates.${l}`, (r.rates || {})[l], { money: true, kind: "blank-num", cls: "w-md", label: `${r.role} ${l}` })}<button type="button" class="prop-off-x" data-act="toggleProposalOff" data-args="${args(ri(base), l)}" title="${esc(`${r.role} ${l}`)} 사용 안 함" aria-label="${esc(`${r.role} ${l}`)} 사용 안 함">⊘</button></td>` }))] })
         + fromMaster("제안 직무 · 등급")
-        + (M.feat(p, "sites") ? narrow(subHead("근무지별 제안 단가 가중치 (%)", "근무지에 따라 견적 단가를 달리할 때 입력 (예: 본사 100%, 고객사 105%, 원격 95%, 해외 120%) — 비우면 100%")
-          + `<div class="tbl-wrap flat"><table><thead><tr><th class="l">근무지</th><th>가중치 (%)</th><th class="l">적용 설명</th></tr></thead><tbody>${siteRows || empty(3, "등록된 근무지가 없습니다.")}</tbody></table></div>`
+        + (M.feat(p, "sites") ? narrow(subHead("근무지별 제안 단가 가중치 · 견적 할인율 (%)", "가중치: 근무지에 따라 제안 단가를 달리함 (비우면 100%) · 견적 할인율: 그 근무지 인건비 견적가에서 추가로 깎음 (비우면 0%) — PR단계 · 구매 할인은 그 뒤 금액에 적용")
+          + `<div class="tbl-wrap flat"><table><thead><tr><th class="l">근무지</th><th>가중치 (%)</th><th>견적 할인율 (%)</th><th class="l">적용 설명</th></tr></thead><tbody>${siteRows || empty(4, "등록된 근무지가 없습니다.")}</tbody></table></div>`
           + fromMaster("근무지")) : "");
     }
     else if (sub === "features") {

@@ -166,6 +166,11 @@
     const raw = ((settings || {}).site_rate_factors || {})[s];
     return !isBlank(raw) && num(raw) > 0 ? pyRound(num(raw), 2) : 100;
   }
+  // 근무지별 견적 할인율(%): 견적가에서 추가로 깎는 비율 (프로젝트 설정 > 제안 단가). 비우면 0, 0~100
+  function siteDiscountRate(settings, site) {
+    const raw = ((settings || {}).site_discount_rates || {})[String(site || "").trim()];
+    return isBlank(raw) ? 0 : Math.min(100, Math.max(0, pyRound(num(raw), 2)));
+  }
   // 제안 단가: 기준정보의 제안 직무 × 등급 표 × 근무지 가중치(%)
   const proposalRate = (settings, role, level, site) => {
     const r = ((settings || {}).proposal_roles || []).find(x => x && x.role === role);
@@ -200,15 +205,27 @@
     const itemsTotal = pyRound(discountableItemsTotal + fixedItemsTotal, 2);
     const subtotal = pyRound(laborTotal + itemsTotal, 2);
     const discountableSubtotal = pyRound(laborTotal + discountableItemsTotal, 2);
+    // 근무지별 인건비 합계와 근무지 견적 할인 (모든 단계에 먼저 적용 — 단계 할인은 그 뒤 금액에)
+    const siteMap = new Map();
+    labor.forEach(l => { const g = siteMap.get(l.site) || { site: l.site, base: 0 }; g.base = pyRound(g.base + l.amount, 2); siteMap.set(l.site, g); });
+    const siteOrder = ((settings || {}).work_sites || []).concat([""]);
+    const sites = [...siteMap.values()].sort((a, b) => (siteOrder.indexOf(a.site) + 1 || 999) - (siteOrder.indexOf(b.site) + 1 || 999)).map(g => {
+      const rate = siteDiscountRate(settings, g.site), discount = pyRound((g.base * rate) / 100, 2);
+      return { site: g.site, base: g.base, rate, discount, after: pyRound(g.base - discount, 2) };
+    });
+    const siteDiscountTotal = pyRound(sites.reduce((a, x) => a + x.discount, 0), 2);
+    const stageBase = pyRound(discountableSubtotal - siteDiscountTotal, 2);
     const unit = num(estimate.round_unit) > 1 ? num(estimate.round_unit) : 0;
     const calcStage = (key, label, rate) => {
       const r = Math.min(100, Math.max(0, num(rate)));
-      const disc = pyRound((discountableSubtotal * r) / 100, 2);
-      const after = pyRound(discountableSubtotal - disc, 2);
+      const disc = pyRound((stageBase * r) / 100, 2);
+      const after = pyRound(stageBase - disc, 2);
       const rounded = unit ? Math.floor(after / unit) * unit : after;
       const trunc = pyRound(after - rounded, 2);
       const supply = pyRound(rounded + fixedItemsTotal, 2);
-      return { key, label, rate: r, discount: disc, after_discount: after, truncation: trunc, supply_total: supply };
+      // 근무지별 제안 금액 (근무지 · 단계 할인 후, 절사 전) — 할인 항목은 따로
+      const bySite = sites.map(x => ({ site: x.site, amount: pyRound(x.after * (1 - r / 100), 2) }));
+      return { key, label, rate: r, site_discount: siteDiscountTotal, discount: disc, after_discount: after, truncation: trunc, supply_total: supply, sites: bySite, items_amount: pyRound(discountableItemsTotal * (1 - r / 100), 2) };
     };
     const ratePr = Math.min(100, Math.max(0, num(estimate.discount_rate)));
     const ratePurchase = Math.min(100, Math.max(0, num(estimate.discount2_rate)));
@@ -229,6 +246,7 @@
       labor, labor_total: laborTotal, items, items_total: itemsTotal,
       discountable_items_total: discountableItemsTotal, fixed_items_total: fixedItemsTotal,
       subtotal, discountable_subtotal: discountableSubtotal,
+      sites, site_discount_total: siteDiscountTotal, stage_base: stageBase,
       discount_rate: ratePr, discount1: stPr.discount,
       discount2_rate: ratePurchase, discount2: stPurchase.discount,
       after_discount1: stPr.after_discount, after_discount2: stPurchase.after_discount,
@@ -1190,7 +1208,7 @@
   // ---------------- 스마트 시뮬레이션: 등급별 마진 구조 + 규칙 기반 추천 엔진 ----------------
   PC.Calc = Object.assign(PC.Calc || {}, {
     OLAP_DIMS, validateOlapAxes, olapPivot, phaseMatrix, fxRateBetween, fxSummary,
-    byEmp, rateChange, siteRateFactor, proposalRate, estimateFromPlan, DEPT_BASIS,
+    byEmp, rateChange, siteRateFactor, siteDiscountRate, proposalRate, estimateFromPlan, DEPT_BASIS,
     deptSummary, phaseDeptSummary, phaseSplit, phaseTailOpen, phaseCheck, defaultEndShare, phaseAmountsOf, carryDistInput, orderRows, rankOf, compareVersions,
     calculateProjectCost, calculateEstimate, resolveInternalRate, rateSteps,
     rateStepIssue, distributeMonthly, staffStats

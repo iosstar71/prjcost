@@ -455,12 +455,11 @@
     if (/^settings\.work_sites\.\d+$/.test(path)) {
       people.forEach(r => { if (r.site === oldV) r.site = newV; });
       (p.estimate.labor || []).forEach(l => { if (l.site === oldV) l.site = newV; });
-      const sf = p.settings.site_rate_factors;
-      if (sf && oldV in sf) { sf[newV] = sf[oldV]; delete sf[oldV]; }
+      [p.settings.site_rate_factors, p.settings.site_discount_rates].forEach(sf => { if (sf && oldV in sf) { sf[newV] = sf[oldV]; delete sf[oldV]; } });
       return;
     }
     if (/^settings\.proposal_levels\.\d+$/.test(path)) {
-      (p.settings.proposal_roles || []).forEach(r => { if (r.rates && oldV in r.rates) { r.rates[newV] = r.rates[oldV]; delete r.rates[oldV]; } });
+      (p.settings.proposal_roles || []).forEach(r => { if (r.rates && oldV in r.rates) { r.rates[newV] = r.rates[oldV]; delete r.rates[oldV]; } if (Array.isArray(r.off)) r.off = r.off.map(l => (l === oldV ? newV : l)); });
       people.forEach(r => { if (r.prop_level === oldV) r.prop_level = newV; });
       return (p.estimate.labor || []).forEach(l => { if (l.level === oldV) l.level = newV; });
     }
@@ -542,6 +541,22 @@
         if (ok) apply();
         else { el.value = prevMode; render(); }
       });
+      return;
+    }
+
+    // 1-0) 견적서 매트릭스 칸: 근무지 · 직무 · 등급의 견적 MM (줄이 없으면 만들고, 0 이고 단가 · 비고가 없으면 줄을 지움)
+    if (path === "_estcell") {
+      const [role, level, site] = JSON.parse(el.dataset.cell || "[]"), L = S.proj.estimate.labor;
+      const hit = L.filter(l => l.role === role && l.level === level && String(l.site || "") === site);
+      if (hit.length > 1) return render();
+      if (num(hit.length ? hit[0].mm : 0) === num(v)) return;
+      pushUndo();
+      if (hit.length) {
+        const l = hit[0];
+        if (!v && PC.isBlank(l.unit_price) && !String(l.memo || "").trim()) L.splice(L.indexOf(l), 1); else l.mm = v || "";
+      } else if (v) L.push({ role, level, site, mm: v, unit_price: "", memo: "" });
+      clearTimeout(onInput.t);
+      onInput.t = setTimeout(render, 0);   // Tab 으로 다음 칸에 간 뒤 다시 그림
       return;
     }
 
@@ -628,7 +643,7 @@
     "estimate.items": () => ({ item_name: "신규 품목", spec: "", qty: 1, unit_price: 0, no_discount: false, memo: "" }),
     "estimate.labor": () => ({ role: "", level: "", site: "", mm: 0, unit_price: "", memo: "" }),
     "settings.proposal_levels": () => "새 등급",
-    "settings.proposal_roles": () => ({ role: "새 직무", rates: {} }),
+    "settings.proposal_roles": () => ({ role: "새 직무", rates: {}, off: [] }),
     "settings.systems": () => "새 시스템",
     "settings.work_sites": () => "새 근무지",
     materials: () => ({ category: "재료", content: "", dist_mode: "equal_total", amount: 0, monthly: {} }),
@@ -959,6 +974,16 @@
       }
       render();
       UI.toast(`${def.label}을(를) ${p.features[id] ? "켰습니다" : "껐습니다"}.`, "ok");
+    },
+    setEstView(v) { PC._V.estView = v === "matrix" ? "matrix" : "list"; render(); },
+    toggleProposalOff(i, level) {   // 제안 단가표: 쓰지 않는 직무 × 등급 칸 (견적 · 인력의 등급 목록에서 빠짐)
+      const r = (S.proj.settings.proposal_roles || [])[i];
+      if (!r) return;
+      pushUndo();
+      const off = Array.isArray(r.off) ? r.off : (r.off = []);
+      const k = off.indexOf(level);
+      if (k >= 0) off.splice(k, 1); else off.push(level);
+      render();
     },
     resetFinalCost(i) {
       const row = (S.proj.external_labor || [])[i];

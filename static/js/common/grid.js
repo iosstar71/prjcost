@@ -330,6 +330,47 @@
     seen[base] = (seen[base] || 0) + 1;
     return seen[base] > 1 ? `${base}#${seen[base]}` : base;
   };
+  // 내용 너비 재기: 입력칸 · 고르기는 글자 너비(값 또는 안내 글자), 나머지는 그려진 너비
+  let fitCtx = null;
+  const textW = (el, txt) => {
+    const cs = getComputedStyle(el);
+    fitCtx = fitCtx || document.createElement("canvas").getContext("2d");
+    fitCtx.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+    return fitCtx.measureText(txt || "").width + (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0) + (parseFloat(cs.borderLeftWidth) || 0) * 2;
+  };
+  const cellNeed = cell => {
+    const cs = getComputedStyle(cell), pad = (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0);
+    const ctrls = [...cell.querySelectorAll("input:not([type=checkbox]):not([type=hidden]), select")];
+    if (!ctrls.length) {
+      const r = document.createRange(); r.selectNodeContents(cell);
+      const kids = [...cell.querySelectorAll(".col-rz")];
+      return Math.ceil(r.getBoundingClientRect().width + pad - kids.reduce((a, k) => a + k.getBoundingClientRect().width, 0));
+    }
+    // 입력칸이 있는 칸: 입력칸은 글자 너비로, 옆의 버튼 · 표시는 그려진 너비 그대로
+    const others = [...cell.querySelectorAll("button, .cell-cost, .tag, .fx-chip, input[type=checkbox]")].filter(x => !ctrls.some(c => c.contains(x)));
+    const ctrlW = ctrls.reduce((a, el) => a + Math.max(textW(el, el.tagName === "SELECT" ? ((el.selectedOptions[0] || {}).text || "") : (el.value || el.placeholder || "")) + (el.tagName === "SELECT" ? 22 : 4), 28), 0);
+    return Math.ceil(ctrlW + others.reduce((a, x) => a + x.getBoundingClientRect().width + 4, 0) + pad + 6 * (ctrls.length - 1));
+  };
+  // 표의 모든 열(한 칸짜리 머리글)을 내용에 맞춘 너비: [th, 열 열쇠, 너비]
+  const fitAll = t => {
+    const ths = [...t.tHead.rows[t.tHead.rows.length - 1].cells], seen = {}, out = [];
+    let col = 0;
+    const colOf = new Map();
+    ths.forEach(th => { colOf.set(th, col); col += th.colSpan || 1; });
+    const need = {};
+    [...t.tBodies].forEach(tb => [...tb.rows].forEach(row => {
+      let c = 0;
+      [...row.cells].forEach(cell => { if ((cell.colSpan || 1) === 1) need[c] = Math.max(need[c] || 0, cellNeed(cell)); c += cell.colSpan || 1; });
+    }));
+    [...t.tHead.querySelectorAll("th")].forEach(th => {
+      if ((th.colSpan || 1) > 1) return;
+      const key = rzColKey(th, seen);
+      if (!colOf.has(th)) return;
+      const w = Math.min(480, Math.max(40, cellNeed(th) + 8, need[colOf.get(th)] || 0));
+      out.push([th, key, w]);
+    });
+    return out;
+  };
   Grid.resizable = (root, scope, onDone) => {
     const all = rzLoad();
     let applied = false;
@@ -343,14 +384,20 @@
         if (saved[ck]) { th.style.width = `${saved[ck]}px`; th.style.minWidth = `${saved[ck]}px`; th.classList.add("rz-set"); applied = true; }
         const h = document.createElement("span");
         h.className = "col-rz";
-        h.title = "끌어서 열 너비 조절 · 두 번 누르면 기본 너비";
+        h.title = "끌어서 열 너비 조절 · 두 번 누르면 표의 모든 열(고정 열 포함)을 내용에 맞춤 · Shift + 두 번은 처음 너비로";
         h.setAttribute("aria-hidden", "true");
         h.addEventListener("click", e => e.stopPropagation());
-        h.addEventListener("dblclick", e => {
+        h.addEventListener("dblclick", e => {   // 엑셀의 전체 선택 + 경계 두 번 누르기처럼: 이 표의 모든 열(고정 열 포함)을 내용에 맞춤
           e.preventDefault(); e.stopPropagation();
-          const cur = rzLoad();
-          if (cur[tk]) { delete cur[tk][ck]; if (!Object.keys(cur[tk]).length) delete cur[tk]; rzSave(cur); }
-          th.style.width = ""; th.style.minWidth = ""; th.classList.remove("rz-set");
+          if (e.shiftKey) {   // Shift + 두 번: 이 표의 모든 열을 처음 너비로
+            const cur = rzLoad(); delete cur[tk]; rzSave(cur);
+            t.querySelectorAll("thead th").forEach(x => { x.style.width = ""; x.style.minWidth = ""; x.classList.remove("rz-set"); });
+            if (onDone) onDone();
+            return;
+          }
+          const cur = rzLoad(), fit = fitAll(t), mine = cur[tk] || (cur[tk] = {});
+          fit.forEach(([cth, key, w]) => { cth.style.width = `${w}px`; cth.style.minWidth = `${w}px`; cth.classList.add("rz-set"); mine[key] = w; });
+          rzSave(cur);
           if (onDone) onDone();
         });
         h.addEventListener("pointerdown", e => {

@@ -13,7 +13,7 @@
     empty, sumBy, amtPct, GRID_HINT, gridTable, monthCols,
     systemCol, siteCol, propCols, deptChoices, deptColumn, sortBtn,
     rateChanges, rateTitle, rateNote, rateNotes, empCol, empNotes, empView,
-    sandboxDiffSet, sandboxDiffChip, laborTab, mmTarget, ratioBanner
+    sandboxDiffSet, sandboxDiffChip, laborTab, mmTarget, ratioBanner, levelOpts
   } = V;
 
   function info(p, c, ctx) {
@@ -468,10 +468,10 @@
     const est = c.estimate, st = p.settings;
     const roles = (st.proposal_roles || []).map(x => x.role), levels = st.proposal_levels || [], sites = st.work_sites || [];
     const showSite = M.feat(p, "sites");   // 사용 기능: 복수 근무지
-    const labor = est.labor.map((l, i) => `<tr${l.missing ? ' class="bad-row"' : ""}>
+    const labor = est.labor.map((l, i) => `<tr${l.missing || M.isLevelOff(st, l.role, l.level) ? ' class="bad-row"' : ""}${M.isLevelOff(st, l.role, l.level) ? ` title="${esc(`${l.role} ${l.level}`)}: 제안 단가표에서 [사용 안 함]으로 막은 칸"` : ""}>
       <td class="c nowrap-cell"><div class="cell-flex">${btn("", "insertRow", ["estimate.labor", i], "icon-only ghost ins", "이 줄 아래에 새 줄 넣기", "plus")}${del("estimate.labor", i)}</div></td>
       <td>${sel(`estimate.labor.${i}.role`, l.role || "", [{ v: "", t: "고르세요" }].concat(roles), { label: "제안 직무", cls: "s-md" })}</td>
-      <td>${sel(`estimate.labor.${i}.level`, l.level || "", [{ v: "", t: "고르세요" }].concat(levels), { label: "제안 등급", cls: "s-ko5" })}</td>
+      <td>${sel(`estimate.labor.${i}.level`, l.level || "", levelOpts(st, l.role, l.level, "고르세요"), { label: "제안 등급", cls: "s-ko5" })}</td>
       ${showSite ? `<td>${sel(`estimate.labor.${i}.site`, l.site || "", [{ v: "", t: "기본(100%)" }].concat(sites), { label: "근무지", cls: "s-sm" })}</td>` : ""}
       <td>${mmInp(`estimate.labor.${i}.mm`, l.mm || "", "견적 MM", "w-sm")}</td>
       <td>${inp(`estimate.labor.${i}.unit_price`, l.unit_price, { money: true, kind: "blank-num", cls: "w-lg", ph: won(l.master_rate), label: "제안 단가" })}${l.site_factor !== 100 ? `<span class="cell-cost">근무지 ×${l.site_factor}%</span>` : ""}</td>
@@ -489,46 +489,84 @@
     const missing = est.labor.filter(l => l.missing).length;
     const stageNames = { initial: "최초 견적", pr: "PR단계 견적", purchase: "구매 견적" };
     const activeStage = est.apply_stage || "initial";
+    // 근무지별 제안금액: 근무지가 둘 이상일 때만 (근무지 할인 · 단계 할인 후, 절사 전). 근무지 할인율 열은 이때만
+    const siteSplit = showSite && est.sites.length > 1, SK = ["initial", "pr", "purchase"];
+    const stCls = k => (k === "initial" ? "col-base" : activeStage === k ? "col-sim" : "");
+    const rc = siteSplit ? "<td></td>" : "";   // 근무지 할인율 열 빈칸
+    const siteName = x => x.site || "근무지 미지정";
+    const siteRowsHtml = siteSplit ? `<tr class="est-site-hd"><td class="l muted" colspan="${siteSplit ? 5 : 4}">근무지별 제안금액 (근무지 할인 · 단계 할인 후, 절사 전)</td></tr>`
+      + est.sites.map((x, j) => `<tr class="est-site"><td class="l">└ ${esc(siteName(x))} <span class="muted fs-xs">${won(x.base)}</span></td><td class="num">${x.rate ? `${x.rate}%` : "-"}</td>${SK.map(k => `<td class="num ${stCls(k)}">${won(est.stages[k].sites[j].amount)}</td>`).join("")}</tr>`).join("")
+      + (est.discountable_items_total ? `<tr class="est-site"><td class="l">└ 할인 항목 (SW · HW 등)</td><td class="num">-</td>${SK.map(k => `<td class="num ${stCls(k)}">${won(est.stages[k].items_amount)}</td>`).join("")}</tr>` : "") : "";
+    const siteDiscRow = est.site_discount_total > 0 ? `<tr><td class="l">근무지 견적 할인${siteSplit ? "" : est.sites.filter(x => x.rate).map(x => ` (${esc(siteName(x))} ${x.rate}%)`).join("")}</td>${rc}${SK.map(k => `<td class="num ${stCls(k)}">− ${won(est.site_discount_total)}</td>`).join("")}</tr>` : "";
+    // 견적 인건비 매트릭스 (근무지 대분류 × 제안 직무 × 제안 등급 → 견적 MM). 같은 칸에 줄이 둘 이상이면 목록에서 고침
+    const estView = V.estView === "matrix" ? "matrix" : "list";
+    const matrix = () => {
+      const groups = showSite ? sites.concat(est.labor.some(l => !l.site || !sites.includes(l.site)) ? [""] : []) : [null];
+      return groups.map(g => {
+        const inG = l => g === null || (g === "" ? (!l.site || !sites.includes(l.site)) : l.site === g);
+        let gMm = 0, gAmt = 0;
+        const body = (st.proposal_roles || []).map(r => {
+          let rMm = 0, rAmt = 0;
+          const cells = levels.map(lv => {
+            const hit = est.labor.map((l, i) => [l, i]).filter(([l]) => inG(l) && l.role === r.role && l.level === lv);
+            const mm = hit.reduce((a, [l]) => a + num(l.mm), 0), amt = hit.reduce((a, [l]) => a + num(l.amount), 0);
+            rMm += mm; rAmt += amt;
+            const off = (r.off || []).includes(lv);
+            if (hit.length > 1) return `<td class="num est-mx-multi" title="줄 ${hit.length}개 — [목록]에서 고치세요">${mm.toFixed(2)}</td>`;
+            if (off && !mm) return `<td class="est-mx-off" title="${esc(`${r.role} ${lv}`)}: 사용 안 함"></td>`;
+            const cell = esc(JSON.stringify([r.role, lv, g === null ? "" : g]));
+            return `<td${off ? ` class="est-mx-bad" title="${esc(`${r.role} ${lv}`)}: 사용 안 함 칸 — MM 을 지우거나 다른 등급으로"` : ""}>${mmInp("_estcell", mm || "", `${g || ""} ${r.role} ${lv} 견적 MM`.trim(), "mm").replace('data-bind="_estcell"', `data-bind="_estcell" data-cell="${cell}"`).replace('placeholder="0.00"', 'placeholder=""')}</td>`;
+          }).join("");
+          gMm += rMm; gAmt += rAmt;
+          return `<tr><td class="l">${esc(r.role)}</td>${cells}<td class="num">${rMm ? rMm.toFixed(2) : "-"}</td><td class="num">${rAmt ? won(rAmt) : "-"}</td></tr>`;
+        }).join("");
+        const title = g === null ? "" : `<div class="est-mx-site">${esc(g || "근무지 미지정")}${g && PC.Calc.siteRateFactor(st, g) !== 100 ? ` <span class="muted fs-xs">단가 ×${PC.Calc.siteRateFactor(st, g)}%</span>` : ""}${g && PC.Calc.siteDiscountRate(st, g) ? ` <span class="tag warn">견적 할인 ${PC.Calc.siteDiscountRate(st, g)}%</span>` : ""}</div>`;
+        return `${title}<div class="tbl-wrap"><table class="fill est-mx"><thead><tr><th class="l">제안 직무</th>${levels.map(l => `<th>${esc(l)}</th>`).join("")}<th>MM 합계</th><th class="est-amt-th">금액</th></tr></thead><tbody>${body || empty(levels.length + 3, "제안 직무가 없습니다.")}
+          <tr class="total"><td class="l">소계</td>${levels.map(() => "<td></td>").join("")}<td class="num">${gMm.toFixed(2)}</td><td class="num">${won(gAmt)}</td></tr></tbody></table></div>`;
+      }).join("");
+    };
+    const viewSeg = `<div class="seg est-view-seg" role="tablist" aria-label="견적 인건비 보기">${[["list", "목록"], ["matrix", "매트릭스"]].map(([v, t]) => `<button type="button" class="seg-btn${estView === v ? " active" : ""}" data-act="setEstView" data-args="${args(v)}">${t}</button>`).join("")}</div>`;
     return head("receipt", "견적서", est.applied_to_revenue ? `${stageNames[activeStage] || "견적"} 금액이 계약 매출에 적용됨` : "근무지별 제안 단가 · 최초 / PR단계 / 구매 견적 3단계 비교 · 비할인 고정비",
       btn(`${stageNames[activeStage] || "선택 단계"} → 계약 매출`, "applyEstimate", [activeStage], "primary sm", "선택된 단계의 견적 금액을 계약 매출로 씁니다"))
       + `<div class="form-grid compact">${field("견적번호", inp("estimate.estimate_no", p.estimate.estimate_no, { ph: "EST-2026-001" }))}${field("견적일자", inp("estimate.estimate_date", p.estimate.estimate_date, { type: "date" }))}${field("비고", inp("estimate.note", p.estimate.note, { ph: "조건 · 유효기간" }))}</div>
       <section class="mt">${subHead("인건비 (고객 제안 직무 · 등급 · 근무지)", `견적 MM ${estMm.toFixed(2)} · 인력 계획 MM ${planMm.toFixed(2)}${missing ? ` · 직무 · 등급이 빠진 줄 ${missing}개` : ""}`,
-        btn("인력 계획에서 가져오기", "estimateFromPlan", [], "sm", "인력의 제안 직무 · 등급 · 근무지별로 MM 을 모아 줄을 만듭니다", "users") + btn("줄", "addRow", ["estimate.labor"], "sm", "", "plus"))}
-      <div class="tbl-wrap"><table class="fill est"><thead><tr><th class="w-del"></th><th>제안 직무</th><th>제안 등급</th>${showSite ? `<th title="근무지별 제안 단가 가중치는 [기준정보 > 제안 단가]에서 설정">근무지</th>` : ""}<th class="est-mm-th">견적 MM</th><th class="est-money-th" title="비우면 기준정보의 제안 단가 × 근무지 가중치">제안 단가 (/MM)</th><th class="est-amt-th">금액</th><th class="l">비고</th></tr></thead><tbody>
+        viewSeg + btn("인력 계획에서 가져오기", "estimateFromPlan", [], "sm", "인력의 제안 직무 · 등급 · 근무지별로 MM 을 모아 줄을 만듭니다", "users") + (estView === "list" ? btn("줄", "addRow", ["estimate.labor"], "sm", "", "plus") : ""))}
+      ${estView === "matrix" ? `${matrix()}<div class="est-mx-foot muted fs-sm">칸에 견적 MM 을 넣으면 그 근무지 · 직무 · 등급의 줄이 생깁니다 (단가 · 비고는 [목록]에서). 인건비 소계 ${won(est.labor_total)} · 견적 MM ${estMm.toFixed(2)}</div>` : `<div class="tbl-wrap"><table class="fill est"><thead><tr><th class="w-del"></th><th>제안 직무</th><th>제안 등급</th>${showSite ? `<th title="근무지별 제안 단가 가중치는 [기준정보 > 제안 단가]에서 설정">근무지</th>` : ""}<th class="est-mm-th">견적 MM</th><th class="est-money-th" title="비우면 기준정보의 제안 단가 × 근무지 가중치">제안 단가 (/MM)</th><th class="est-amt-th">금액</th><th class="l">비고</th></tr></thead><tbody>
         ${labor || empty(showSite ? 8 : 7, "[인력 계획에서 가져오기] 또는 [+ 줄]로 제안 직무 · 등급 · 근무지별 인건비를 넣습니다.")}
-        <tr class="total"><td></td><td colspan="${showSite ? 3 : 2}" class="l">인건비 소계</td><td class="num">${estMm.toFixed(2)}</td><td></td><td class="num">${won(est.labor_total)}</td><td></td></tr></tbody></table></div></section>
+        <tr class="total"><td></td><td colspan="${showSite ? 3 : 2}" class="l">인건비 소계</td><td class="num">${estMm.toFixed(2)}</td><td></td><td class="num">${won(est.labor_total)}</td><td></td></tr></tbody></table></div>`}</section>
       <section class="mt">${subHead("기타 항목 (SW · HW · 해외 출장비 등)", "할인 제외(고정비)에 체크하면 1·2차 할인과 절사 없이 최종 견적 금액에 그대로 합산됩니다",
         btn("해외 출장비 (고정비)", "addFixedEstimateItem", [], "sm", "할인율과 무관한 비할인 고정비 항목 추가", "plus") + btn("품목", "addRow", ["estimate.items"], "sm", "", "plus"))}
       <div class="tbl-wrap"><table class="fill est"><thead><tr><th class="w-del"></th><th class="l" colspan="2">항목명</th><th title="체크 시 1·2차 할인 및 절사 대상에서 제외">할인 제외</th><th class="est-mm-th">수량</th><th class="est-money-th">단가</th><th class="est-amt-th">금액</th><th class="l">비고</th></tr></thead><tbody>
         ${items || empty(8, "등록된 품목이 없습니다.")}
         <tr class="total"><td></td><td colspan="5" class="l">기타 항목 소계${est.fixed_items_total ? ` (비할인 고정비 ${won(est.fixed_items_total)}원 포함)` : ""}</td><td class="num">${won(est.items_total)}</td><td></td></tr>
       </tbody></table></div></section>
-      <section class="mt">${subHead("단계별 견적 금액 비교 (최초 견적 · PR단계 견적 · 구매 견적)", "PR단계 견적과 구매 견적은 모두 최초 견적(할인 대상 합계) 기준으로 독립 계산됩니다 (비할인 고정비는 할인 없이 합산)")}
+      <section class="mt">${subHead("단계별 견적 금액 비교 (최초 견적 · PR단계 견적 · 구매 견적)", "PR단계 견적과 구매 견적은 모두 최초 견적 기준으로 독립 계산됩니다 (근무지 견적 할인을 먼저 빼고, 비할인 고정비는 할인 없이 합산)")}
       <div class="tbl-wrap"><table class="est-3col"><thead><tr>
-        <th class="l">견적 단계</th>
+        <th class="l">견적 단계</th>${siteSplit ? '<th class="est-rate-th" title="[프로젝트 설정 > 제안 단가]의 근무지별 견적 할인율">근무지 할인율</th>' : ""}
         <th class="col-base"><div class="est-stage-hd"><span>최초 견적</span>${activeStage === "initial" ? '<span class="tag ok">선택</span>' : ""}</div></th>
         <th class="${activeStage === "pr" ? "col-sim" : ""}"><div class="est-stage-hd"><span>PR단계 견적</span>${activeStage === "pr" ? '<span class="tag ok">선택</span>' : ""}</div></th>
         <th class="${activeStage === "purchase" ? "col-sim" : ""}"><div class="est-stage-hd"><span>구매 견적</span>${activeStage === "purchase" ? '<span class="tag ok">선택</span>' : ""}</div></th>
       </tr></thead><tbody>
-        <tr><td class="l">할인 대상 합계 (인건비 + 할인 항목)</td><td class="num col-base">${won(est.discountable_subtotal)}</td><td class="num${activeStage === "pr" ? " col-sim" : ""}">${won(est.discountable_subtotal)}</td><td class="num${activeStage === "purchase" ? " col-sim" : ""}">${won(est.discountable_subtotal)}</td></tr>
-        <tr><td class="l">할인율 (최초 견적 기준)</td>
+        <tr><td class="l">할인 대상 합계 (인건비 + 할인 항목)</td>${rc}<td class="num col-base">${won(est.discountable_subtotal)}</td><td class="num${activeStage === "pr" ? " col-sim" : ""}">${won(est.discountable_subtotal)}</td><td class="num${activeStage === "purchase" ? " col-sim" : ""}">${won(est.discountable_subtotal)}</td></tr>
+        ${siteRowsHtml}${siteDiscRow}
+        <tr><td class="l">${est.site_discount_total > 0 ? "단계 할인율 (근무지 할인 후 금액 기준)" : "할인율 (최초 견적 기준)"}</td>${rc}
           <td class="num col-base muted">0%</td>
           <td class="num${activeStage === "pr" ? " col-sim" : ""}"><span class="est-disc-inp">${inp("estimate.discount_rate", p.estimate.discount_rate || "", { type: "number", step: "0.1", kind: "num", cls: "w-xs", ph: "0", label: "PR단계 할인율(%)" })} %</span></td>
           <td class="num${activeStage === "purchase" ? " col-sim" : ""}"><span class="est-disc-inp">${inp("estimate.discount2_rate", p.estimate.discount2_rate || "", { type: "number", step: "0.1", kind: "num", cls: "w-xs", ph: "0", label: "구매 견적 할인율(%)" })} %</span></td></tr>
-        <tr><td class="l">할인 금액</td>
+        <tr><td class="l">할인 금액</td>${rc}
           <td class="num col-base muted">-</td>
           <td class="num${activeStage === "pr" ? " col-sim" : ""}">${est.stages.pr.discount ? `− ${won(est.stages.pr.discount)}` : "-"}</td>
           <td class="num${activeStage === "purchase" ? " col-sim" : ""}">${est.stages.purchase.discount ? `− ${won(est.stages.purchase.discount)}` : "-"}</td></tr>
-        <tr><td class="l">절사 ${sel("estimate.round_unit", String(p.estimate.round_unit || 100000), ROUND_UNITS, { kind: "num", label: "절사 단위", cls: "s-md" })}</td>
+        <tr><td class="l">절사 ${sel("estimate.round_unit", String(p.estimate.round_unit || 100000), ROUND_UNITS, { kind: "num", label: "절사 단위", cls: "s-md" })}</td>${rc}
           <td class="num col-base">${est.stages.initial.truncation ? `− ${won(est.stages.initial.truncation)}` : "-"}</td>
           <td class="num${activeStage === "pr" ? " col-sim" : ""}">${est.stages.pr.truncation ? `− ${won(est.stages.pr.truncation)}` : "-"}</td>
           <td class="num${activeStage === "purchase" ? " col-sim" : ""}">${est.stages.purchase.truncation ? `− ${won(est.stages.purchase.truncation)}` : "-"}</td></tr>
-        ${est.fixed_items_total > 0 ? `<tr class="auto"><td class="l">비할인 고정비 합산 (해외 출장비 등)</td><td class="num col-base">+ ${won(est.fixed_items_total)}</td><td class="num${activeStage === "pr" ? " col-sim" : ""}">+ ${won(est.fixed_items_total)}</td><td class="num${activeStage === "purchase" ? " col-sim" : ""}">+ ${won(est.fixed_items_total)}</td></tr>` : ""}
-        <tr class="total"><td class="l">단계별 견적 금액 (공급가액)</td>
+        ${est.fixed_items_total > 0 ? `<tr class="auto"><td class="l">비할인 고정비 합산 (해외 출장비 등)</td>${rc}<td class="num col-base">+ ${won(est.fixed_items_total)}</td><td class="num${activeStage === "pr" ? " col-sim" : ""}">+ ${won(est.fixed_items_total)}</td><td class="num${activeStage === "purchase" ? " col-sim" : ""}">+ ${won(est.fixed_items_total)}</td></tr>` : ""}
+        <tr class="total"><td class="l">단계별 견적 금액 (공급가액)</td>${rc}
           <td class="num col-base est-stage-amt">${won(est.stages.initial.supply_total)}</td>
           <td class="num${activeStage === "pr" ? " col-sim" : ""} est-stage-amt">${won(est.stages.pr.supply_total)}</td>
           <td class="num${activeStage === "purchase" ? " col-sim" : ""} est-stage-amt">${won(est.stages.purchase.supply_total)}</td></tr>
-        <tr><td class="l">계약 매출 반영</td>
+        <tr><td class="l">계약 매출 반영</td>${rc}
           <td class="num col-base">${btn(activeStage === "initial" && est.applied_to_revenue ? "적용 중" : "최초 견적 적용", "applyEstimate", ["initial"], activeStage === "initial" ? "primary sm" : "sm", "최초 견적 금액을 계약 매출에 반영")}</td>
           <td class="num${activeStage === "pr" ? " col-sim" : ""}">${btn(activeStage === "pr" && est.applied_to_revenue ? "적용 중" : "PR단계 적용", "applyEstimate", ["pr"], activeStage === "pr" ? "primary sm" : "sm", "PR단계 견적 금액을 계약 매출에 반영")}</td>
           <td class="num${activeStage === "purchase" ? " col-sim" : ""}">${btn(activeStage === "purchase" && est.applied_to_revenue ? "적용 중" : "구매 견적 적용", "applyEstimate", ["purchase"], activeStage === "purchase" ? "primary sm" : "sm", "구매 견적 금액을 계약 매출에 반영")}</td></tr>

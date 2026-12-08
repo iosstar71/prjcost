@@ -72,7 +72,7 @@
       노무비율: ratio(b.internal_labor), 외주비율: ratio(b.external_labor), 경비율: ratio(expense), AI예비비율: ai ? ratio(ai) : "", 총원가율: total > 0 ? 1 : 0,
       매출마진: margin, 수주마진율: mRate, 허들: hurdle, Gap: mRate - hurdle,
       최근버전이름: last ? last.name || "" : "", 최근버전매출: lastRev, 최근버전마진율: lastRate,
-      견적합계: calc.estimate.subtotal, 견적할인율: calc.estimate.discount_rate / 100, 견적할인액: calc.estimate.discount, 견적절사액: calc.estimate.truncation, 견적공급가: calc.estimate.supply_total,
+      견적합계: calc.estimate.subtotal, 견적할인율: calc.estimate.discount_rate / 100, 견적할인액: pyRound(calc.estimate.discount + (calc.estimate.site_discount_total || 0), 2), 견적절사액: calc.estimate.truncation, 견적공급가: calc.estimate.supply_total,
       작성일: dot(ymd(today)), 최종작성일: dot(ymd(saved)),
       ...detailValues(project, calc)
     };

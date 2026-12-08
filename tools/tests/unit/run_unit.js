@@ -694,6 +694,25 @@ eq("monthRange reversed → start month only", PC.monthRange("2026-05", "2026-02
     }
     eq("report template: selection activeCell stays inside sqref after rows grow (no Excel repair prompt)", bad, []);
   }
+  {
+    // 견적: 근무지 견적 할인율은 단계 할인 전에 근무지 인건비에서 빼고, 근무지별 제안금액(단계별)의 합 + 할인 항목 = 절사 전 금액
+    const st = PC.Model.defaultSettings();
+    st.site_discount_rates = { "고객사": 5, "원격": 10 };
+    const est = { labor: [{ role: "PMO", level: "L5", site: "본사", mm: 6 }, { role: "분석가", level: "L4", site: "고객사", mm: 10 }, { role: "개발자", level: "L3", site: "고객사", mm: 20 }, { role: "개발자", level: "L2", site: "원격", mm: 12 }],
+      items: [{ item_name: "SW", qty: 1, unit_price: 10000000 }, { item_name: "출장", qty: 1, unit_price: 3000000, no_discount: true }], discount_rate: 3, discount2_rate: 5, round_unit: 100000 };
+    const e = PC.Calc.calculateEstimate ? PC.Calc.calculateEstimate(est, st) : null;
+    const pr = e.stages.pr, sum = pr.sites.reduce((a, x) => a + x.amount, 0) + pr.items_amount;
+    eq("estimate: site quote discount before stage discount; per-site stage amounts add up to the pre-truncation total",
+      [e.site_discount_total, e.sites.map(x => `${x.site}:${x.rate}:${x.after}`).join(","), e.stages.initial.supply_total, Math.round(pr.after_discount), Math.round(sum), pr.supply_total],
+      [24000000, "본사:0:84000000,고객사:5:285000000,원격:10:81000000", 463000000, 446200000, 446200000, 449200000]);
+    // 제안 단가표의 [사용 안 함] 칸: 등급 목록에서 빠지고, 설정 엑셀로 주고받아도 남음
+    st.proposal_roles[0].off = ["L1", "L2"];
+    const book = await PC.Xlsx.read(PC.Xlsx.build(PC.SettingsIO.sheets(st, { project_id: "T", project_name: "t", version: "x", saved_at: "" })));
+    const back = PC.SettingsIO.fromWorkbook(book).settings;
+    eq("proposal grid: unused role x level cells leave the level list and survive the settings workbook",
+      [PC.Model.usableLevels(st, "PMO").join(), PC.Model.isLevelOff(st, "PMO", "L1"), PC.Model.isLevelOff(st, "분석가", "L1"), JSON.stringify(back.proposal_roles[0].off), back.proposal_roles[0].rates.L1, JSON.stringify(back.site_discount_rates)],
+      ["L5,L4,L3", true, false, '["L2","L1"]', undefined, '{"고객사":5,"원격":10}']);
+  }
   console.log(`\nUnit: ${pass} / ${pass + fail} passed`);
   process.exit(fail ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });
