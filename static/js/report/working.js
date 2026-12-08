@@ -22,13 +22,19 @@
     fx: { fill: GRAY, border: "light", fmt: 3 },
     fxDec: { fill: GRAY, border: "light", fmt: 4 },
     fxPct: { fill: GRAY, border: "light", fmt: "0.0%" },
+    fxInt: { fill: GRAY, border: "light", fmt: 3 },
+    fxTot: { fill: "E2E8F0", border: "light", fmt: 3, font: { b: 1 } },
+    fxIntTot: { fill: "E2E8F0", border: "light", fmt: 3, font: { b: 1 } },
+    fxDecTot: { fill: "E2E8F0", border: "light", fmt: 4, font: { b: 1 } },
+    fxPctTot: { fill: "E2E8F0", border: "light", fmt: "0.0%", font: { b: 1 } },
     pg: { fill: DARK, border: "light" },
     pgMoney: { fill: DARK, border: "light", fmt: 3 },
     label: "label",
     head: { font: { b: 1, color: "FFFFFF" }, fill: "334155", border: "light", h: "center", v: "center", wrap: 1 },   // 머리글은 두 줄까지 (칸에 잘리지 않게)
     title: { font: { b: 1, sz: 14, color: "0F172A" }, v: "center" },
     note: { font: { color: "475569" }, wrap: 1, v: "top" },
-    group: { font: { b: 1, color: "334155" } }
+    group: { font: { b: 1, color: "334155" } },
+    side: { font: { color: "475569" } }
   };
   // 꾸밈 이름(in · fx · pg …) → 꾸밈 객체. Xlsx 는 head · label 같은 공통 이름만 알아서, 이름 그대로 넘기면 색 · 서식 · 잠금 해제가 빠짐
   const styleOf = s => (typeof s === "string" && ST[s] && typeof ST[s] === "object" ? ST[s] : s);
@@ -257,6 +263,31 @@
         ])
     };
 
+    // 투입 통계 (사업개요 오른쪽 D~J열, 원가상세 수식 — 사람을 고치면 같이 바뀜. 올릴 때는 읽지 않음)
+    {
+      const rng = ci => `'${SH.staff}'!$${col(ci)}$${FIRST}:$${col(ci)}$${lastStaff}`;
+      const put = (r, ci, cell) => { const row = infoSheet.rows[r - 1] || (infoSheet.rows[r - 1] = { cells: [] }); while (row.cells.length < ci) row.cells.push(c("")); row.cells[ci] = cell; };
+      const D = 3, H0 = R0;   // 머리글 줄 = 프로젝트 ID 줄
+      put(H0 - 1, D, c("투입 통계 (원가상세 수식 — 참고)", "group"));
+      ["구분", "인원", "총 MM", "MM 비중", "인비례 대상 인원", "인비례 대상 MM", "인건비"].forEach((h, k) => put(H0, D + k, c(h, "head")));
+      [["내부", "내부Y"], ["외주", "외주Y"]].forEach(([k, key], j) => {
+        const r = H0 + 1 + j;
+        put(r, D, c(k, "label"));
+        put(r, D + 1, f(`COUNTIF(${rng(SC.kind)},"${k}")`, "fxInt"));
+        put(r, D + 2, f(`SUMIF(${rng(SC.kind)},"${k}",${rng(SC.mm)})`, "fxDec"));
+        put(r, D + 3, f(`IF(${col(D + 2)}${H0 + 3}>0,${col(D + 2)}${r}/${col(D + 2)}${H0 + 3},0)`, "fxPct"));
+        put(r, D + 4, f(`COUNTIF(${rng(SC.ohKey)},"${key}")`, "fxInt"));
+        put(r, D + 5, f(`SUMIF(${rng(SC.ohKey)},"${key}",${rng(SC.mm)})`, "fxDec"));
+        put(r, D + 6, f(`SUMIF(${rng(SC.kind)},"${k}",${rng(SC.cost)})`));
+      });
+      const T = H0 + 3;
+      put(T, D, c("합계", "total"));
+      [[1, "fxIntTot"], [2, "fxDecTot"], [3, "fxPctTot"], [4, "fxIntTot"], [5, "fxDecTot"], [6, "fxTot"]].forEach(([k, st]) =>
+        put(T, D + k, f(k === 3 ? `IF(${col(D + 2)}${T}>0,1,0)` : `SUM(${col(D + k)}${H0 + 1}:${col(D + k)}${H0 + 2})`, st)));
+      put(T + 2, D, c("· 인비례 대상 = 원가상세의 인비례가 Y(비우면 Y)인 사람", "side"));
+      put(T + 3, D, c("· 인비례 경비 = 대상 MM × 계정 기준금액 ([경비] 시트 아래 표)", "side"));
+    }
+
     // ----- 검증: 엑셀 수식 값 vs 프로그램 값 (내려받을 때)
     const chk = [
       ["내부 인건비", `'${SH.info}'!B${iCost}`, num(b.internal_labor) - num(b.ot_cost)],   // 프로그램의 내부 인건비에는 OT 가 들어 있음
@@ -336,7 +367,7 @@
       const cellsN = r.cells.filter(x => x && x.v !== "" && x.v !== undefined).length;
       if (cellsN < 2) return;   // 제목 · 묶음 글 한 칸은 옆 칸으로 넘쳐 보임
       r.cells.forEach((x, ci) => {
-        if (!x || (x.s && typeof x.s === "object" && x.s.wrap && x.s !== ST.head)) return;
+        if (!x || x.s === ST.side || (x.s && typeof x.s === "object" && x.s.wrap && x.s !== ST.head)) return;
         const t = shownText(x); if (!t) return;
         const need = x.s === ST.head && textW(t) > 10 ? Math.ceil(textW(t) / 2) + 1 : textW(t);
         w[ci] = Math.max(w[ci], Math.min(Math.ceil(need + 2), 40));

@@ -638,6 +638,12 @@ eq("monthRange reversed → start month only", PC.monthRange("2026-05", "2026-02
     const ds = PC.Model.sampleProject(PC.Model.defaultSettings()), td = await trip(ds);
     eq("working review: round trip has no changes, check sheet matches program, date-mode sample too",
       [same.changes.length, same.warnings.length, chk.length > 3 && chk.every(Boolean), W.plan(ds, td.data, { calc: td.c }).changes.length], [0, 0, true, 0]);
+    // 투입 통계 (사업개요 D~J): 인건비는 원가 (참고) 와 같고, 합계 = 내부 + 외주
+    const info = t.sh.find(x => x.name === W.SH.info).rows, at = (r, ci) => info[r - 1].cells[ci].v;
+    const byLabel = l => info.find(r => r.cells[0] && r.cells[0].v === l).cells[1].v;
+    eq("working review stats: labor cost matches cost block, totals add up, overhead MM within total",
+      [Math.round(at(5, 9)), Math.round(at(6, 9)), Math.round(at(7, 5) * 100), at(7, 7) <= at(7, 4) && at(7, 8) <= at(7, 5) + 1e-9, at(7, 4) > 0],
+      [Math.round(byLabel("내부 인건비")), Math.round(byLabel("외주 인건비")), Math.round((at(5, 5) + at(6, 5)) * 100), true, true]);
     // 칸 꾸밈: 노랑 입력 칸은 채움 + 잠금 해제(보호한 시트에서 고칠 수 있게), 수식 칸은 회색 · 쉼표, 글꼴 맑은 고딕(한글 문자셋), 머리글 줄 높이
     const zf = await PC.Xlsx.unzip(await PC.Xlsx.build(t.sh).arrayBuffer()), td8 = x => new TextDecoder().decode(x);
     const sty = td8(zf["xl/styles.xml"]), staffX = td8(zf["xl/worksheets/sheet3.xml"]);
