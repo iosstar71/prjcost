@@ -27,6 +27,15 @@
 .workspace { max-width: 1560px; margin: 10px auto; padding: 0 20px 44px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
 :root[data-wide="1"] .workspace, :root[data-wide="1"] .sticky-inner { max-width: none; }
 :root[data-wide="1"] .ks-item.ks-proj b { max-width: 420px; }
+/* 내용 너비 단계 — 넓게 보기에서도 읽기 좋은 너비 유지. 제목줄(panel-head)은 카드 전체, 그 아래 구역은 단계 상한·왼쪽 정렬.
+   월별 표 화면(내부·외주 인력·경비)은 상한 없음. 소제목 버튼은 구역 오른쪽 끝에 붙으므로 표와 함께 움직임 */
+:root { --w-narrow: 860px; --w-mid: 1200px; --w-wide: 1600px; }
+#panel[data-view="info"], #panel[data-view="dept"], #panel[data-view="phase"], #panel[data-view="estimate"],
+#panel[data-view="stats"], #panel[data-view="sim"], #panel[data-view^="set-"] { --fit: var(--w-wide); }
+#panel[data-view="versions"], #panel[data-view="set-grades"], #panel[data-view="set-proposal"] { --fit: var(--w-mid); }
+#panel[data-view="set-accounts"] { --fit: var(--w-narrow); }
+#panel > :not(.panel-head) { max-width: var(--fit, none); }
+#panel[data-view^="set-"] > .set-groups { max-width: var(--w-wide); }
 #btnWide.is-active { background: var(--primary-tint); border-color: var(--primary); color: var(--primary); }
 .workspace > * { min-width: 0; }   /* 넓은 표가 화면 전체를 옆으로 밀지 않게 (표 안에서만 가로 스크롤) */
 .notice { padding: 8px 12px; border-radius: var(--radius); border: 1px solid transparent; background: var(--warn-bg); color: var(--warn); display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-weight: 600; font-size: var(--fs-sm); }
@@ -155,7 +164,7 @@ table.grid tbody tr[data-row]:hover td { background: var(--sub); }
 .seg-btn.active { background: var(--card); color: var(--text); box-shadow: var(--shadow-seg); }
 .seg-btn .cnt { padding: 0 6px; border-radius: var(--radius-pill); background: var(--card); color: var(--muted); font-size: var(--fs-xs); }
 .seg-btn.active .cnt { background: var(--primary-tint); color: var(--primary); }
-.narrow { max-width: 860px; display: grid; gap: 14px; }
+.narrow { max-width: var(--w-narrow); display: grid; gap: 14px; }
 .stat-bar { display: flex; flex-wrap: wrap; gap: 14px 22px; align-items: end; margin-bottom: 14px; }
 .stat-bar .field select { min-width: 260px; }
 .mini-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px; margin-bottom: 14px; }
@@ -312,7 +321,10 @@ tr.bad-row td { background: var(--bad-bg); }
 @media (max-width: 1100px) { .split-2 { grid-template-columns: minmax(0, 1fr); } }
 table.est td > select { width: 100%; }
 table.est td > input.mm { width: 100%; min-width: 96px; }
-table.est th.est-mm-th { min-width: 96px; }
+table.est th.est-mm-th { width: 120px; min-width: 96px; }
+/* 숫자 칸은 내용 너비로 고정, 남는 너비는 항목명·비고가 가져감 */
+table.est th.est-money-th { width: 170px; }
+table.est th.est-amt-th { width: 150px; }
 
 /* 기준정보: 프로젝트 설정 / 마스터 두 묶음 */
 .set-groups { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-bottom: 12px; }

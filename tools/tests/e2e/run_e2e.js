@@ -786,6 +786,20 @@ const FIX = JSON.parse(fs.readFileSync(path.join(load.TESTS, "fixtures/sample_v1
     const idc = await page.evaluate(() => ({ file: PC.App.S.file, list: (PC.App.S.list || []).map(x => x.file).filter(f => /PRJ-V4/.test(f)).sort() }));
     check("Project ID: read-only field with [ID 변경]; the same ID is refused in the dialog; copy saves a new file and keeps the old one",
       roId && /같습니다/.test(sameErr) && idc.file === "PRJ-V4-COPY.xlsx" && idc.list.join() === "PRJ-V4-COPY.xlsx,PRJ-V4-OLD.xlsx", JSON.stringify({ roId, sameErr, idc }));
+    // 넓게 보기: 견적서·단가 표는 읽기 좋은 너비로 멈추고, 소제목 버튼은 표 오른쪽 끝에 붙어 있음 / 월별 표는 계속 넓음
+    await page.setViewportSize({ width: 2560, height: 1200 });
+    await page.evaluate(() => { document.documentElement.dataset.wide = "1"; });
+    const fitOf = async (tab, sub) => { await page.evaluate(([t, s]) => { PC.App.S.tab = t; if (s) PC.App.S.settingsTab = s; PC.App.render(); }, [tab, sub]);
+      return page.evaluate(() => { const panel = document.getElementById("panel"), sec = panel.querySelector(".sec-head .bar-group .btn") ? panel.querySelector(".sec-head") : null;
+        const wrap = sec ? sec.parentElement.querySelector(".tbl-wrap") : panel.querySelector(".tbl-wrap");
+        const btns = sec ? [...sec.querySelectorAll(".bar-group .btn")] : [];
+        return { panel: Math.round(panel.getBoundingClientRect().width), table: wrap ? Math.round(wrap.getBoundingClientRect().width) : 0,
+          gap: btns.length && wrap ? Math.round(Math.abs(Math.max(...btns.map(b => b.getBoundingClientRect().right)) - wrap.getBoundingClientRect().right)) : -1 }; }); };
+    const wEst = await fitOf("estimate"), wRate = await fitOf("settings", "rates"), wAcc = await fitOf("settings", "accounts"), wInt = await fitOf("internal");
+    check("Wide view: estimate and rate tables stop at a readable width (≤1600px) with section buttons at the table's right edge; month tables still use the full width",
+      wEst.table <= 1600 && wEst.gap >= 0 && wEst.gap <= 2 && wRate.table <= 1600 && wRate.gap >= 0 && wRate.gap <= 2 && wAcc.table <= 860 && wInt.table > 2000, JSON.stringify({ wEst, wRate, wAcc, wInt }));
+    await page.evaluate(() => { delete document.documentElement.dataset.wide; });
+    await page.setViewportSize({ width: 1440, height: 900 });
     check("No page errors", errors.length === 0, errors.join(" | "));
   } finally {
     await browser.close();

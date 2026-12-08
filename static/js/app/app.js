@@ -114,6 +114,7 @@
     renderKpis();
     renderTabs();
     const tab = shownTabs().find(t => t.id === S.tab) || Views.TABS[0];
+    $("panel").dataset.view = S.tab === "settings" ? `set-${S.settingsTab}` : S.tab;
     $("panel").innerHTML = tab.view(S.proj, S.calc, { file: S.file, sub: S.settingsTab, stats: S.stats, olap: S.olap, olapSaved: S.olapSaved, cmp: S.cmp, deptPhase: S.deptPhase, master: S.master, settingsSources: (S.list || []).map(x => x.file).filter(f => f !== S.file).concat(S.settingsFiles || []), empView: S.empView, compactCols: S.compactCols, colGroups: S.colGroups, compOpen: S.compOpen, phaseHidden: S.phaseHidden, selRow: S.selRow, syncDismissed: S.syncDismissed, sim: S.sim, simCmp: S.simCmp, sandbox: S.sandbox, sbDiffOnly: S.sbDiffOnly });
     $("panel").querySelectorAll("input.mm-unit-inp, input.mm-ov-inp, input.sim-money-inp").forEach(el => { if (el.value.length > 15) el.style.minWidth = `${el.value.length + 2}ch`; });
     syncSandboxUI();

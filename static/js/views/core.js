@@ -494,12 +494,12 @@
       + `<div class="form-grid compact">${field("견적번호", inp("estimate.estimate_no", p.estimate.estimate_no, { ph: "EST-2026-001" }))}${field("견적일자", inp("estimate.estimate_date", p.estimate.estimate_date, { type: "date" }))}${field("비고", inp("estimate.note", p.estimate.note, { ph: "조건 · 유효기간" }))}</div>
       <section class="mt">${subHead("인건비 (고객 제안 직무 · 등급 · 근무지)", `견적 MM ${estMm.toFixed(2)} · 인력 계획 MM ${planMm.toFixed(2)}${missing ? ` · 직무 · 등급이 빠진 줄 ${missing}개` : ""}`,
         btn("인력 계획에서 가져오기", "estimateFromPlan", [], "sm", "인력의 제안 직무 · 등급 · 근무지별로 MM 을 모아 줄을 만듭니다", "users") + btn("줄", "addRow", ["estimate.labor"], "sm", "", "plus"))}
-      <div class="tbl-wrap"><table class="fill est"><thead><tr><th class="w-del"></th><th>제안 직무</th><th>제안 등급</th>${showSite ? `<th title="근무지별 제안 단가 가중치는 [기준정보 > 제안 단가]에서 설정">근무지</th>` : ""}<th class="est-mm-th">견적 MM</th><th title="비우면 기준정보의 제안 단가 × 근무지 가중치">제안 단가 (/MM)</th><th>금액</th><th class="l">비고</th></tr></thead><tbody>
+      <div class="tbl-wrap"><table class="fill est"><thead><tr><th class="w-del"></th><th>제안 직무</th><th>제안 등급</th>${showSite ? `<th title="근무지별 제안 단가 가중치는 [기준정보 > 제안 단가]에서 설정">근무지</th>` : ""}<th class="est-mm-th">견적 MM</th><th class="est-money-th" title="비우면 기준정보의 제안 단가 × 근무지 가중치">제안 단가 (/MM)</th><th class="est-amt-th">금액</th><th class="l">비고</th></tr></thead><tbody>
         ${labor || empty(showSite ? 8 : 7, "[인력 계획에서 가져오기] 또는 [+ 줄]로 제안 직무 · 등급 · 근무지별 인건비를 넣습니다.")}
         <tr class="total"><td></td><td colspan="${showSite ? 3 : 2}" class="l">인건비 소계</td><td class="num">${estMm.toFixed(2)}</td><td></td><td class="num">${won(est.labor_total)}</td><td></td></tr></tbody></table></div></section>
       <section class="mt">${subHead("기타 항목 (SW · HW · 해외 출장비 등)", "할인 제외(고정비)에 체크하면 1·2차 할인과 절사 없이 최종 견적 금액에 그대로 합산됩니다",
         btn("해외 출장비 (고정비)", "addFixedEstimateItem", [], "sm", "할인율과 무관한 비할인 고정비 항목 추가", "plus") + btn("품목", "addRow", ["estimate.items"], "sm", "", "plus"))}
-      <div class="tbl-wrap"><table class="fill est"><thead><tr><th class="w-del"></th><th class="l" colspan="2">항목명</th><th title="체크 시 1·2차 할인 및 절사 대상에서 제외">할인 제외</th><th>수량</th><th>단가</th><th>금액</th><th class="l">비고</th></tr></thead><tbody>
+      <div class="tbl-wrap"><table class="fill est"><thead><tr><th class="w-del"></th><th class="l" colspan="2">항목명</th><th title="체크 시 1·2차 할인 및 절사 대상에서 제외">할인 제외</th><th class="est-mm-th">수량</th><th class="est-money-th">단가</th><th class="est-amt-th">금액</th><th class="l">비고</th></tr></thead><tbody>
         ${items || empty(8, "등록된 품목이 없습니다.")}
         <tr class="total"><td></td><td colspan="5" class="l">기타 항목 소계${est.fixed_items_total ? ` (비할인 고정비 ${won(est.fixed_items_total)}원 포함)` : ""}</td><td class="num">${won(est.items_total)}</td><td></td></tr>
       </tbody></table></div></section>
