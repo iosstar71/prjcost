@@ -80,11 +80,18 @@
           + `<td>${inp(`settings.site_discount_rates.${s}`, sd[s] === undefined ? "" : sd[s], { type: "number", step: "0.1", kind: "blank-num", cls: "w-sm", ph: "0", label: `${s} 견적 할인율(%)` })} %</td><td class="l muted">${how}</td></tr>`;
       }).join("");
       const ri = base => Number(String(base).split(".").pop());
-      body = subHead("고객 제안 단가 (/MM)", "견적서의 인건비 = 견적 MM × 이 단가 × 근무지 가중치(%) · 쓰지 않는 직무 × 등급 칸은 칸의 ⊘ 버튼으로 [사용 안 함] (견적 · 인력의 등급 목록에서 빠짐) · " + GRID_HINT)
+      const offMode = !!PC._V.propOffMode;
+      const modeBtn = offMode ? btn("완료", "setPropOffMode", [false], "sm primary", "사용 안 함 칸 지정을 마칩니다")
+        : btn("사용 안 함 칸 지정", "setPropOffMode", [true], "sm", "쓰지 않는 직무 × 등급 칸을 눌러서 지정합니다", "settings");
+      const offCell = (r, base, l) => {
+        const off = (r.off || []).includes(l), v = (r.rates || {})[l], who = `${r.role} ${l}`;
+        if (offMode) return `<td class="prop-pick${off ? " off" : ""}"><button type="button" class="prop-pick-btn" data-act="toggleProposalOff" data-args="${args(ri(base), l)}" aria-pressed="${off}" title="${esc(who)} — 눌러서 ${off ? "다시 사용" : "사용 안 함"}">${off ? "사용 안 함" : (PC.isBlank(v) ? "사용" : esc(won(v)))}</button></td>`;
+        if (off) return `<td class="prop-off" title="${esc(who)} 사용 안 함 — [사용 안 함 칸 지정]에서 바꿀 수 있습니다">사용 안 함</td>`;
+        return `<td>${inp(`${base}.rates.${l}`, v, { money: true, kind: "blank-num", cls: "w-md", label: who })}</td>`;
+      };
+      body = subHead("고객 제안 단가 (/MM)", (offMode ? "칸을 누르면 [사용 ↔ 사용 안 함]이 바뀝니다 · 다 되면 [완료]" : "견적서의 인건비 = 견적 MM × 이 단가 × 근무지 가중치(%) · 회색 칸은 사용 안 함 (견적 · 인력의 등급 목록에서 빠짐) · " + GRID_HINT), modeBtn)
         + gridTable({ fixed: true, list: "settings.proposal_roles", rows: st.proposal_roles || [], cols: [roCol("role", "제안 직무"),
-          ...levels.map(l => ({ b: `rates.${l}`, t: "blank-num", l, th: `<th>${esc(l)}</th>`, cell: (r, base) => (r.off || []).includes(l)
-            ? `<td class="prop-off"><button type="button" class="prop-off-btn" data-act="toggleProposalOff" data-args="${args(ri(base), l)}" title="${esc(`${r.role} ${l}`)} — 눌러서 다시 사용">사용 안 함</button></td>`
-            : `<td class="prop-cell">${inp(`${base}.rates.${l}`, (r.rates || {})[l], { money: true, kind: "blank-num", cls: "w-md", label: `${r.role} ${l}` })}<button type="button" class="prop-off-x" data-act="toggleProposalOff" data-args="${args(ri(base), l)}" title="${esc(`${r.role} ${l}`)} 사용 안 함" aria-label="${esc(`${r.role} ${l}`)} 사용 안 함">⊘</button></td>` }))] })
+          ...levels.map(l => ({ b: `rates.${l}`, t: "blank-num", l, th: `<th>${esc(l)}</th>`, cell: (r, base) => offCell(r, base, l) }))] })
         + fromMaster("제안 직무 · 등급")
         + (M.feat(p, "sites") ? narrow(subHead("근무지별 제안 단가 가중치 · 견적 할인율 (%)", "가중치: 근무지에 따라 제안 단가를 달리함 (비우면 100%) · 견적 할인율: 그 근무지 인건비 견적가에서 추가로 깎음 (비우면 0%) — PR단계 · 구매 할인은 그 뒤 금액에 적용")
           + `<div class="tbl-wrap flat"><table><thead><tr><th class="l">근무지</th><th>가중치 (%)</th><th>견적 할인율 (%)</th><th class="l">적용 설명</th></tr></thead><tbody>${siteRows || empty(4, "등록된 근무지가 없습니다.")}</tbody></table></div>`

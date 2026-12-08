@@ -138,7 +138,7 @@ const has = c => { try { execFileSync("which", [c], { stdio: "ignore" }); return
     await tab("phase"); await shot("10_phase", { el: "#panel", maxH: 900 });
     await shot("10b_phase_exp", { el: "#panel table.phase-exp" });
     await page.evaluate(j => { PC.App.S.proj = JSON.parse(j); PC.App.render(); }, keepPh);
-    // v1.8.0: 근무지 견적 할인율 · 사용 안 함 칸 (견적서 · 제안 단가 그림에 보이게)
+    // 근무지 견적 할인율(단계 할인 기본값) · 사용 안 함 칸 (견적서 · 제안 단가 그림에 보이게)
     await page.evaluate(() => { const p = PC.App.S.proj, st = p.settings; st.site_discount_rates = { "고객사": 5 }; const r = (st.proposal_roles || [])[0]; if (r) r.off = ["L1"];
       const ws = st.work_sites || []; (p.estimate.labor || []).forEach((l, i) => { l.site = ws[Math.min(ws.length - 1, Math.floor(i / 2))] || ""; }); PC.App.render(); });
     await tab("estimate"); await shot("11_estimate", { el: "#panel" });

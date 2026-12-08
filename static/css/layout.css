@@ -1625,35 +1625,43 @@ button.tag-link:hover { color: var(--primary); }
 .dialog .form-err:empty { display: none; }
 .readonly-inp { background: var(--sub); color: var(--muted); }
 
-/* 견적서 단계 비교: 근무지별 제안금액 (v1.8.0) */
-.tbl-wrap:has(> table.est-3col th.est-rate-th) { max-width: 1100px; }
-table.est-3col th.est-rate-th { width: 110px; }
-table.est-3col tr.est-site-hd td { padding-top: 4px; padding-bottom: 2px; font-size: var(--fs-xs); background: var(--sub); }
-table.est-3col tr.est-site td { padding-top: 4px; padding-bottom: 4px; color: var(--text-sub); }
-table.est-3col tr.est-site td.l { padding-left: 22px; }
+/* 견적서 단계 비교: 묶음(근무지 · 할인 항목)마다 단계 할인율 + 할인 후 금액 */
+table.est-3col tr.est-grp td.l { padding-left: 24px; color: var(--text-sub); }
+table.est-3col .est-rate-cell { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
+table.est-3col .est-rate-cell .cell-cost { font-size: var(--fs-xs); }
 
 /* 제안 단가표: 쓰지 않는 직무 × 등급 칸 */
-table.grid td.prop-cell { position: relative; }
-table.grid td.prop-cell .prop-off-x { position: absolute; top: 50%; right: 2px; transform: translateY(-50%); width: 18px; height: 18px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--text-sub); font-size: var(--fs-xs); line-height: 1; cursor: pointer; opacity: 0; }
-table.grid td.prop-cell:hover .prop-off-x, table.grid td.prop-cell .prop-off-x:focus-visible { opacity: 1; }
-table.grid td.prop-cell .prop-off-x:hover { background: var(--bad-bg); color: var(--bad); }
-table.grid td.prop-off { background: repeating-linear-gradient(135deg, var(--sub) 0 6px, var(--card) 6px 12px); text-align: center; }
-table.grid td.prop-off .prop-off-btn { border: 1px dashed var(--line); background: var(--card); color: var(--text-sub); border-radius: var(--radius-sm); padding: 2px 8px; font-size: var(--fs-xs); cursor: pointer; }
-table.grid td.prop-off .prop-off-btn:hover { border-color: var(--primary); color: var(--primary); }
+table.grid td.prop-off { background: var(--chip); color: var(--muted); text-align: center; font-size: var(--fs-xs); }
+table.grid td.prop-pick { padding: 0; }
+table.grid td.prop-pick .prop-pick-btn { display: block; width: 100%; min-height: 32px; border: 0; background: var(--card); color: var(--text); text-align: right; padding: 0 10px; cursor: pointer; font: inherit; }
+table.grid td.prop-pick .prop-pick-btn:hover { background: var(--primary-tint); }
+table.grid td.prop-pick.off .prop-pick-btn { background: var(--chip); color: var(--muted); text-align: center; font-size: var(--fs-xs); }
+table.grid td.prop-pick.off .prop-pick-btn:hover { background: var(--bad-bg); }
 
-/* 견적서 인건비 매트릭스 */
+/* 견적서 인건비 매트릭스 (표준 그리드 — 근무지 칸은 줄마다 두고 첫 줄에만 이름, 묶음 경계선) */
 .est-view-seg { margin-right: 6px; }
-.est-mx-site { margin: 12px 0 6px; font-weight: 800; display: flex; align-items: center; gap: 8px; }
-table.est-mx th, table.est-mx td { text-align: right; }
-table.est-mx th.l, table.est-mx td.l { text-align: left; }
-.tbl-wrap:has(> table.est-mx) { width: fit-content; max-width: 100%; }
-table.est-mx { width: auto; }
-table.est-mx th:not(.l) { min-width: 96px; }
-table.est-mx td .mm { width: 88px; min-width: 88px; text-align: right; }
-table.est-mx td.est-mx-bad { background: var(--bad-bg); }
-table.est-mx td.est-mx-multi { background: var(--sub); color: var(--text-sub); cursor: help; }
-table.est-mx td.est-mx-off { min-width: 72px; background: repeating-linear-gradient(135deg, var(--sub) 0 6px, var(--card) 6px 12px); }
+table.grid.est-mx { width: auto; }
+.tbl-wrap:has(> table.grid.est-mx) { width: fit-content; max-width: 100%; }
+table.grid.est-mx th:not(.l) { min-width: 104px; }
+table.grid.est-mx td.est-mx-site { background: var(--sub); border-top-color: transparent; min-width: 96px; vertical-align: top; }
+table.grid.est-mx td.est-mx-site.first { border-top: 2px solid var(--line); }
+table.grid.est-mx td.est-mx-site b { display: block; }
+table.grid.est-mx td.est-mx-site span { display: block; }
+table.grid.est-mx tr:has(td.est-mx-site.first) td { border-top: 2px solid var(--line); }
+table.grid.est-mx td.est-mx-role { min-width: 96px; padding: 6px 10px; vertical-align: middle; }
+table.grid.est-mx td.est-mx-site { padding: 6px 10px; text-align: left; }
+table.grid.est-mx td.est-mx-site span { font-size: var(--fs-xs); color: var(--muted); }
+table.grid.est-mx tr.est-mx-sum td:not(.est-mx-site) { background: var(--primary-tint); font-weight: 700; }
+table.grid.est-mx td.est-mx-multi { background: var(--sub); color: var(--text-sub); cursor: help; }
+table.grid.est-mx td.est-mx-off { background: var(--chip); }
+table.grid.est-mx td.est-mx-bad { background: var(--bad-bg); }
 .est-mx-foot { margin-top: 6px; }
+table.grid.est-mx td.est-mx-cell { vertical-align: top; }
+table.grid.est-mx .est-mx-rate { display: block; text-align: right; padding: 0 8px 3px; font-size: var(--fs-xs); color: var(--muted); line-height: 1.2; }
+table.grid.est-mx .est-mx-rate.own { color: var(--primary); font-weight: 700; }
 
-/* 경비: 표마다 달라지던 월 칸 너비를 한 규격으로 (남는 너비는 항목 칸이 가짐) */
-#panel[data-view="expense"] table.grid th.m:not(.rz-set) { width: 112px; min-width: 112px; }
+/* 경비 화면: 일반경비 · 기타경비 · 재료비 · 인비례 표의 월 칸이 같은 x 위치에서 시작 · 끝나게
+   표를 화면 너비로 늘리지 않고(max-content) 월 칸 112px, 앞 칸 차이는 Grid.alignMonths 가 항목 칸을 넓혀 맞춤 */
+#panel[data-view="expense"] table.grid { width: max-content; min-width: 0; }
+#panel[data-view="expense"] table.grid th.m { width: 112px; min-width: 112px; }
+table.grid.est-mx tr.est-mx-sum td { padding: 6px 10px; }

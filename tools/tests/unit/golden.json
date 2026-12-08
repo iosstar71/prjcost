@@ -790,37 +790,64 @@
       "key": "initial",
       "label": "최초 견적",
       "rate": 0,
-      "site_discount": 0,
       "discount": 0,
       "after_discount": 249999999.5,
       "truncation": 0,
       "supply_total": 249999999.5,
-      "sites": [],
-      "items_amount": 249999999.5
+      "groups": [
+       {
+        "key": "_items",
+        "site": "",
+        "items": true,
+        "base": 249999999.5,
+        "rate": 0,
+        "default_rate": 0,
+        "discount": 0,
+        "amount": 249999999.5
+       }
+      ]
      },
      "pr": {
       "key": "pr",
       "label": "PR단계 견적",
       "rate": 0,
-      "site_discount": 0,
       "discount": 0,
       "after_discount": 249999999.5,
       "truncation": 0,
       "supply_total": 249999999.5,
-      "sites": [],
-      "items_amount": 249999999.5
+      "groups": [
+       {
+        "key": "_items",
+        "site": "",
+        "items": true,
+        "base": 249999999.5,
+        "rate": 0,
+        "default_rate": 0,
+        "discount": 0,
+        "amount": 249999999.5
+       }
+      ]
      },
      "purchase": {
       "key": "purchase",
       "label": "구매 견적",
       "rate": 0,
-      "site_discount": 0,
       "discount": 0,
       "after_discount": 249999999.5,
       "truncation": 0,
       "supply_total": 249999999.5,
-      "sites": [],
-      "items_amount": 249999999.5
+      "groups": [
+       {
+        "key": "_items",
+        "site": "",
+        "items": true,
+        "base": 249999999.5,
+        "rate": 0,
+        "default_rate": 0,
+        "discount": 0,
+        "amount": 249999999.5
+       }
+      ]
      }
     },
     "labor": [],
@@ -846,9 +873,14 @@
     "fixed_items_total": 0,
     "subtotal": 249999999.5,
     "discountable_subtotal": 249999999.5,
-    "sites": [],
-    "site_discount_total": 0,
-    "stage_base": 249999999.5,
+    "groups": [
+     {
+      "key": "_items",
+      "site": "",
+      "items": true,
+      "base": 249999999.5
+     }
+    ],
     "discount_rate": 0,
     "discount1": 0,
     "discount2_rate": 0,
@@ -1615,37 +1647,64 @@
       "key": "initial",
       "label": "최초 견적",
       "rate": 0,
-      "site_discount": 0,
       "discount": 0,
       "after_discount": 143833333.33,
       "truncation": 0,
       "supply_total": 143833333.33,
-      "sites": [],
-      "items_amount": 143833333.33
+      "groups": [
+       {
+        "key": "_items",
+        "site": "",
+        "items": true,
+        "base": 143833333.33,
+        "rate": 0,
+        "default_rate": 0,
+        "discount": 0,
+        "amount": 143833333.33
+       }
+      ]
      },
      "pr": {
       "key": "pr",
       "label": "PR단계 견적",
       "rate": 0,
-      "site_discount": 0,
       "discount": 0,
       "after_discount": 143833333.33,
       "truncation": 0,
       "supply_total": 143833333.33,
-      "sites": [],
-      "items_amount": 143833333.33
+      "groups": [
+       {
+        "key": "_items",
+        "site": "",
+        "items": true,
+        "base": 143833333.33,
+        "rate": 0,
+        "default_rate": 0,
+        "discount": 0,
+        "amount": 143833333.33
+       }
+      ]
      },
      "purchase": {
       "key": "purchase",
       "label": "구매 견적",
       "rate": 0,
-      "site_discount": 0,
       "discount": 0,
       "after_discount": 143833333.33,
       "truncation": 0,
       "supply_total": 143833333.33,
-      "sites": [],
-      "items_amount": 143833333.33
+      "groups": [
+       {
+        "key": "_items",
+        "site": "",
+        "items": true,
+        "base": 143833333.33,
+        "rate": 0,
+        "default_rate": 0,
+        "discount": 0,
+        "amount": 143833333.33
+       }
+      ]
      }
     },
     "labor": [],
@@ -1678,9 +1737,14 @@
     "fixed_items_total": 0,
     "subtotal": 143833333.33,
     "discountable_subtotal": 143833333.33,
-    "sites": [],
-    "site_discount_total": 0,
-    "stage_base": 143833333.33,
+    "groups": [
+     {
+      "key": "_items",
+      "site": "",
+      "items": true,
+      "base": 143833333.33
+     }
+    ],
     "discount_rate": 0,
     "discount1": 0,
     "discount2_rate": 0,
@@ -3163,37 +3227,64 @@
       "key": "initial",
       "label": "최초 견적",
       "rate": 0,
-      "site_discount": 0,
       "discount": 0,
       "after_discount": 190166666.67,
       "truncation": 0,
       "supply_total": 190166666.67,
-      "sites": [],
-      "items_amount": 190166666.67
+      "groups": [
+       {
+        "key": "_items",
+        "site": "",
+        "items": true,
+        "base": 190166666.67,
+        "rate": 0,
+        "default_rate": 0,
+        "discount": 0,
+        "amount": 190166666.67
+       }
+      ]
      },
      "pr": {
       "key": "pr",
       "label": "PR단계 견적",
       "rate": 0,
-      "site_discount": 0,
       "discount": 0,
       "after_discount": 190166666.67,
       "truncation": 0,
       "supply_total": 190166666.67,
-      "sites": [],
-      "items_amount": 190166666.67
+      "groups": [
+       {
+        "key": "_items",
+        "site": "",
+        "items": true,
+        "base": 190166666.67,
+        "rate": 0,
+        "default_rate": 0,
+        "discount": 0,
+        "amount": 190166666.67
+       }
+      ]
      },
      "purchase": {
       "key": "purchase",
       "label": "구매 견적",
       "rate": 0,
-      "site_discount": 0,
       "discount": 0,
       "after_discount": 190166666.67,
       "truncation": 0,
       "supply_total": 190166666.67,
-      "sites": [],
-      "items_amount": 190166666.67
+      "groups": [
+       {
+        "key": "_items",
+        "site": "",
+        "items": true,
+        "base": 190166666.67,
+        "rate": 0,
+        "default_rate": 0,
+        "discount": 0,
+        "amount": 190166666.67
+       }
+      ]
      }
     },
     "labor": [],
@@ -3219,9 +3310,14 @@
     "fixed_items_total": 0,
     "subtotal": 190166666.67,
     "discountable_subtotal": 190166666.67,
-    "sites": [],
-    "site_discount_total": 0,
-    "stage_base": 190166666.67,
+    "groups": [
+     {
+      "key": "_items",
+      "site": "",
+      "items": true,
+      "base": 190166666.67
+     }
+    ],
     "discount_rate": 0,
     "discount1": 0,
     "discount2_rate": 0,
@@ -4297,37 +4393,64 @@
       "key": "initial",
       "label": "최초 견적",
       "rate": 0,
-      "site_discount": 0,
       "discount": 0,
       "after_discount": 204541666.66,
       "truncation": 0,
       "supply_total": 204541666.66,
-      "sites": [],
-      "items_amount": 204541666.66
+      "groups": [
+       {
+        "key": "_items",
+        "site": "",
+        "items": true,
+        "base": 204541666.66,
+        "rate": 0,
+        "default_rate": 0,
+        "discount": 0,
+        "amount": 204541666.66
+       }
+      ]
      },
      "pr": {
       "key": "pr",
       "label": "PR단계 견적",
       "rate": 0,
-      "site_discount": 0,
       "discount": 0,
       "after_discount": 204541666.66,
       "truncation": 0,
       "supply_total": 204541666.66,
-      "sites": [],
-      "items_amount": 204541666.66
+      "groups": [
+       {
+        "key": "_items",
+        "site": "",
+        "items": true,
+        "base": 204541666.66,
+        "rate": 0,
+        "default_rate": 0,
+        "discount": 0,
+        "amount": 204541666.66
+       }
+      ]
      },
      "purchase": {
       "key": "purchase",
       "label": "구매 견적",
       "rate": 0,
-      "site_discount": 0,
       "discount": 0,
       "after_discount": 204541666.66,
       "truncation": 0,
       "supply_total": 204541666.66,
-      "sites": [],
-      "items_amount": 204541666.66
+      "groups": [
+       {
+        "key": "_items",
+        "site": "",
+        "items": true,
+        "base": 204541666.66,
+        "rate": 0,
+        "default_rate": 0,
+        "discount": 0,
+        "amount": 204541666.66
+       }
+      ]
      }
     },
     "labor": [],
@@ -4367,9 +4490,14 @@
     "fixed_items_total": 0,
     "subtotal": 204541666.66,
     "discountable_subtotal": 204541666.66,
-    "sites": [],
-    "site_discount_total": 0,
-    "stage_base": 204541666.66,
+    "groups": [
+     {
+      "key": "_items",
+      "site": "",
+      "items": true,
+      "base": 204541666.66
+     }
+    ],
     "discount_rate": 0,
     "discount1": 0,
     "discount2_rate": 0,
@@ -5933,37 +6061,64 @@
       "key": "initial",
       "label": "최초 견적",
       "rate": 0,
-      "site_discount": 0,
       "discount": 0,
       "after_discount": 665000000,
       "truncation": 0,
       "supply_total": 665000000,
-      "sites": [],
-      "items_amount": 665000000
+      "groups": [
+       {
+        "key": "_items",
+        "site": "",
+        "items": true,
+        "base": 665000000,
+        "rate": 0,
+        "default_rate": 0,
+        "discount": 0,
+        "amount": 665000000
+       }
+      ]
      },
      "pr": {
       "key": "pr",
       "label": "PR단계 견적",
       "rate": 0,
-      "site_discount": 0,
       "discount": 0,
       "after_discount": 665000000,
       "truncation": 0,
       "supply_total": 665000000,
-      "sites": [],
-      "items_amount": 665000000
+      "groups": [
+       {
+        "key": "_items",
+        "site": "",
+        "items": true,
+        "base": 665000000,
+        "rate": 0,
+        "default_rate": 0,
+        "discount": 0,
+        "amount": 665000000
+       }
+      ]
      },
      "purchase": {
       "key": "purchase",
       "label": "구매 견적",
       "rate": 0,
-      "site_discount": 0,
       "discount": 0,
       "after_discount": 665000000,
       "truncation": 0,
       "supply_total": 665000000,
-      "sites": [],
-      "items_amount": 665000000
+      "groups": [
+       {
+        "key": "_items",
+        "site": "",
+        "items": true,
+        "base": 665000000,
+        "rate": 0,
+        "default_rate": 0,
+        "discount": 0,
+        "amount": 665000000
+       }
+      ]
      }
     },
     "labor": [],
@@ -6003,9 +6158,14 @@
     "fixed_items_total": 0,
     "subtotal": 665000000,
     "discountable_subtotal": 665000000,
-    "sites": [],
-    "site_discount_total": 0,
-    "stage_base": 665000000,
+    "groups": [
+     {
+      "key": "_items",
+      "site": "",
+      "items": true,
+      "base": 665000000
+     }
+    ],
     "discount_rate": 0,
     "discount1": 0,
     "discount2_rate": 0,
@@ -8111,37 +8271,31 @@
       "key": "initial",
       "label": "최초 견적",
       "rate": 0,
-      "site_discount": 0,
       "discount": 0,
       "after_discount": 0,
       "truncation": 0,
       "supply_total": 0,
-      "sites": [],
-      "items_amount": 0
+      "groups": []
      },
      "pr": {
       "key": "pr",
       "label": "PR단계 견적",
       "rate": 0,
-      "site_discount": 0,
       "discount": 0,
       "after_discount": 0,
       "truncation": 0,
       "supply_total": 0,
-      "sites": [],
-      "items_amount": 0
+      "groups": []
      },
      "purchase": {
       "key": "purchase",
       "label": "구매 견적",
       "rate": 0,
-      "site_discount": 0,
       "discount": 0,
       "after_discount": 0,
       "truncation": 0,
       "supply_total": 0,
-      "sites": [],
-      "items_amount": 0
+      "groups": []
      }
     },
     "labor": [],
@@ -8152,9 +8306,7 @@
     "fixed_items_total": 0,
     "subtotal": 0,
     "discountable_subtotal": 0,
-    "sites": [],
-    "site_discount_total": 0,
-    "stage_base": 0,
+    "groups": [],
     "discount_rate": 0,
     "discount1": 0,
     "discount2_rate": 0,
@@ -10208,37 +10360,64 @@
       "key": "initial",
       "label": "최초 견적",
       "rate": 0,
-      "site_discount": 0,
       "discount": 0,
       "after_discount": 125000,
       "truncation": 0,
       "supply_total": 125000,
-      "sites": [],
-      "items_amount": 125000
+      "groups": [
+       {
+        "key": "_items",
+        "site": "",
+        "items": true,
+        "base": 125000,
+        "rate": 0,
+        "default_rate": 0,
+        "discount": 0,
+        "amount": 125000
+       }
+      ]
      },
      "pr": {
       "key": "pr",
       "label": "PR단계 견적",
       "rate": 0,
-      "site_discount": 0,
       "discount": 0,
       "after_discount": 125000,
       "truncation": 0,
       "supply_total": 125000,
-      "sites": [],
-      "items_amount": 125000
+      "groups": [
+       {
+        "key": "_items",
+        "site": "",
+        "items": true,
+        "base": 125000,
+        "rate": 0,
+        "default_rate": 0,
+        "discount": 0,
+        "amount": 125000
+       }
+      ]
      },
      "purchase": {
       "key": "purchase",
       "label": "구매 견적",
       "rate": 0,
-      "site_discount": 0,
       "discount": 0,
       "after_discount": 125000,
       "truncation": 0,
       "supply_total": 125000,
-      "sites": [],
-      "items_amount": 125000
+      "groups": [
+       {
+        "key": "_items",
+        "site": "",
+        "items": true,
+        "base": 125000,
+        "rate": 0,
+        "default_rate": 0,
+        "discount": 0,
+        "amount": 125000
+       }
+      ]
      }
     },
     "labor": [],
@@ -10257,9 +10436,14 @@
     "fixed_items_total": 0,
     "subtotal": 125000,
     "discountable_subtotal": 125000,
-    "sites": [],
-    "site_discount_total": 0,
-    "stage_base": 125000,
+    "groups": [
+     {
+      "key": "_items",
+      "site": "",
+      "items": true,
+      "base": 125000
+     }
+    ],
     "discount_rate": 0,
     "discount1": 0,
     "discount2_rate": 0,
@@ -11848,37 +12032,64 @@
       "key": "initial",
       "label": "최초 견적",
       "rate": 0,
-      "site_discount": 0,
       "discount": 0,
       "after_discount": 97499999.99,
       "truncation": 0,
       "supply_total": 97499999.99,
-      "sites": [],
-      "items_amount": 97499999.99
+      "groups": [
+       {
+        "key": "_items",
+        "site": "",
+        "items": true,
+        "base": 97499999.99,
+        "rate": 0,
+        "default_rate": 0,
+        "discount": 0,
+        "amount": 97499999.99
+       }
+      ]
      },
      "pr": {
       "key": "pr",
       "label": "PR단계 견적",
       "rate": 0,
-      "site_discount": 0,
       "discount": 0,
       "after_discount": 97499999.99,
       "truncation": 0,
       "supply_total": 97499999.99,
-      "sites": [],
-      "items_amount": 97499999.99
+      "groups": [
+       {
+        "key": "_items",
+        "site": "",
+        "items": true,
+        "base": 97499999.99,
+        "rate": 0,
+        "default_rate": 0,
+        "discount": 0,
+        "amount": 97499999.99
+       }
+      ]
      },
      "purchase": {
       "key": "purchase",
       "label": "구매 견적",
       "rate": 0,
-      "site_discount": 0,
       "discount": 0,
       "after_discount": 97499999.99,
       "truncation": 0,
       "supply_total": 97499999.99,
-      "sites": [],
-      "items_amount": 97499999.99
+      "groups": [
+       {
+        "key": "_items",
+        "site": "",
+        "items": true,
+        "base": 97499999.99,
+        "rate": 0,
+        "default_rate": 0,
+        "discount": 0,
+        "amount": 97499999.99
+       }
+      ]
      }
     },
     "labor": [],
@@ -11918,9 +12129,14 @@
     "fixed_items_total": 0,
     "subtotal": 97499999.99,
     "discountable_subtotal": 97499999.99,
-    "sites": [],
-    "site_discount_total": 0,
-    "stage_base": 97499999.99,
+    "groups": [
+     {
+      "key": "_items",
+      "site": "",
+      "items": true,
+      "base": 97499999.99
+     }
+    ],
     "discount_rate": 0,
     "discount1": 0,
     "discount2_rate": 0,
@@ -13246,37 +13462,64 @@
       "key": "initial",
       "label": "최초 견적",
       "rate": 0,
-      "site_discount": 0,
       "discount": 0,
       "after_discount": 237541666.67,
       "truncation": 0,
       "supply_total": 237541666.67,
-      "sites": [],
-      "items_amount": 237541666.67
+      "groups": [
+       {
+        "key": "_items",
+        "site": "",
+        "items": true,
+        "base": 237541666.67,
+        "rate": 0,
+        "default_rate": 0,
+        "discount": 0,
+        "amount": 237541666.67
+       }
+      ]
      },
      "pr": {
       "key": "pr",
       "label": "PR단계 견적",
       "rate": 0,
-      "site_discount": 0,
       "discount": 0,
       "after_discount": 237541666.67,
       "truncation": 0,
       "supply_total": 237541666.67,
-      "sites": [],
-      "items_amount": 237541666.67
+      "groups": [
+       {
+        "key": "_items",
+        "site": "",
+        "items": true,
+        "base": 237541666.67,
+        "rate": 0,
+        "default_rate": 0,
+        "discount": 0,
+        "amount": 237541666.67
+       }
+      ]
      },
      "purchase": {
       "key": "purchase",
       "label": "구매 견적",
       "rate": 0,
-      "site_discount": 0,
       "discount": 0,
       "after_discount": 237541666.67,
       "truncation": 0,
       "supply_total": 237541666.67,
-      "sites": [],
-      "items_amount": 237541666.67
+      "groups": [
+       {
+        "key": "_items",
+        "site": "",
+        "items": true,
+        "base": 237541666.67,
+        "rate": 0,
+        "default_rate": 0,
+        "discount": 0,
+        "amount": 237541666.67
+       }
+      ]
      }
     },
     "labor": [],
@@ -13309,9 +13552,14 @@
     "fixed_items_total": 0,
     "subtotal": 237541666.67,
     "discountable_subtotal": 237541666.67,
-    "sites": [],
-    "site_discount_total": 0,
-    "stage_base": 237541666.67,
+    "groups": [
+     {
+      "key": "_items",
+      "site": "",
+      "items": true,
+      "base": 237541666.67
+     }
+    ],
     "discount_rate": 0,
     "discount1": 0,
     "discount2_rate": 0,
@@ -15517,37 +15765,31 @@
       "key": "initial",
       "label": "최초 견적",
       "rate": 0,
-      "site_discount": 0,
       "discount": 0,
       "after_discount": 0,
       "truncation": 0,
       "supply_total": 0,
-      "sites": [],
-      "items_amount": 0
+      "groups": []
      },
      "pr": {
       "key": "pr",
       "label": "PR단계 견적",
       "rate": 0,
-      "site_discount": 0,
       "discount": 0,
       "after_discount": 0,
       "truncation": 0,
       "supply_total": 0,
-      "sites": [],
-      "items_amount": 0
+      "groups": []
      },
      "purchase": {
       "key": "purchase",
       "label": "구매 견적",
       "rate": 0,
-      "site_discount": 0,
       "discount": 0,
       "after_discount": 0,
       "truncation": 0,
       "supply_total": 0,
-      "sites": [],
-      "items_amount": 0
+      "groups": []
      }
     },
     "labor": [],
@@ -15558,9 +15800,7 @@
     "fixed_items_total": 0,
     "subtotal": 0,
     "discountable_subtotal": 0,
-    "sites": [],
-    "site_discount_total": 0,
-    "stage_base": 0,
+    "groups": [],
     "discount_rate": 0,
     "discount1": 0,
     "discount2_rate": 0,
@@ -16771,37 +17011,64 @@
       "key": "initial",
       "label": "최초 견적",
       "rate": 0,
-      "site_discount": 0,
       "discount": 0,
       "after_discount": 238333333.33,
       "truncation": 0,
       "supply_total": 238333333.33,
-      "sites": [],
-      "items_amount": 238333333.33
+      "groups": [
+       {
+        "key": "_items",
+        "site": "",
+        "items": true,
+        "base": 238333333.33,
+        "rate": 0,
+        "default_rate": 0,
+        "discount": 0,
+        "amount": 238333333.33
+       }
+      ]
      },
      "pr": {
       "key": "pr",
       "label": "PR단계 견적",
       "rate": 0,
-      "site_discount": 0,
       "discount": 0,
       "after_discount": 238333333.33,
       "truncation": 0,
       "supply_total": 238333333.33,
-      "sites": [],
-      "items_amount": 238333333.33
+      "groups": [
+       {
+        "key": "_items",
+        "site": "",
+        "items": true,
+        "base": 238333333.33,
+        "rate": 0,
+        "default_rate": 0,
+        "discount": 0,
+        "amount": 238333333.33
+       }
+      ]
      },
      "purchase": {
       "key": "purchase",
       "label": "구매 견적",
       "rate": 0,
-      "site_discount": 0,
       "discount": 0,
       "after_discount": 238333333.33,
       "truncation": 0,
       "supply_total": 238333333.33,
-      "sites": [],
-      "items_amount": 238333333.33
+      "groups": [
+       {
+        "key": "_items",
+        "site": "",
+        "items": true,
+        "base": 238333333.33,
+        "rate": 0,
+        "default_rate": 0,
+        "discount": 0,
+        "amount": 238333333.33
+       }
+      ]
      }
     },
     "labor": [],
@@ -16841,9 +17108,14 @@
     "fixed_items_total": 0,
     "subtotal": 238333333.33,
     "discountable_subtotal": 238333333.33,
-    "sites": [],
-    "site_discount_total": 0,
-    "stage_base": 238333333.33,
+    "groups": [
+     {
+      "key": "_items",
+      "site": "",
+      "items": true,
+      "base": 238333333.33
+     }
+    ],
     "discount_rate": 0,
     "discount1": 0,
     "discount2_rate": 0,
@@ -17789,37 +18061,64 @@
       "key": "initial",
       "label": "최초 견적",
       "rate": 0,
-      "site_discount": 0,
       "discount": 0,
       "after_discount": 166666.67,
       "truncation": 0,
       "supply_total": 166666.67,
-      "sites": [],
-      "items_amount": 166666.67
+      "groups": [
+       {
+        "key": "_items",
+        "site": "",
+        "items": true,
+        "base": 166666.67,
+        "rate": 0,
+        "default_rate": 0,
+        "discount": 0,
+        "amount": 166666.67
+       }
+      ]
      },
      "pr": {
       "key": "pr",
       "label": "PR단계 견적",
       "rate": 0,
-      "site_discount": 0,
       "discount": 0,
       "after_discount": 166666.67,
       "truncation": 0,
       "supply_total": 166666.67,
-      "sites": [],
-      "items_amount": 166666.67
+      "groups": [
+       {
+        "key": "_items",
+        "site": "",
+        "items": true,
+        "base": 166666.67,
+        "rate": 0,
+        "default_rate": 0,
+        "discount": 0,
+        "amount": 166666.67
+       }
+      ]
      },
      "purchase": {
       "key": "purchase",
       "label": "구매 견적",
       "rate": 0,
-      "site_discount": 0,
       "discount": 0,
       "after_discount": 166666.67,
       "truncation": 0,
       "supply_total": 166666.67,
-      "sites": [],
-      "items_amount": 166666.67
+      "groups": [
+       {
+        "key": "_items",
+        "site": "",
+        "items": true,
+        "base": 166666.67,
+        "rate": 0,
+        "default_rate": 0,
+        "discount": 0,
+        "amount": 166666.67
+       }
+      ]
      }
     },
     "labor": [],
@@ -17838,9 +18137,14 @@
     "fixed_items_total": 0,
     "subtotal": 166666.67,
     "discountable_subtotal": 166666.67,
-    "sites": [],
-    "site_discount_total": 0,
-    "stage_base": 166666.67,
+    "groups": [
+     {
+      "key": "_items",
+      "site": "",
+      "items": true,
+      "base": 166666.67
+     }
+    ],
     "discount_rate": 0,
     "discount1": 0,
     "discount2_rate": 0,
@@ -20838,37 +21142,64 @@
       "key": "initial",
       "label": "최초 견적",
       "rate": 0,
-      "site_discount": 0,
       "discount": 0,
       "after_discount": 125000,
       "truncation": 0,
       "supply_total": 125000,
-      "sites": [],
-      "items_amount": 125000
+      "groups": [
+       {
+        "key": "_items",
+        "site": "",
+        "items": true,
+        "base": 125000,
+        "rate": 0,
+        "default_rate": 0,
+        "discount": 0,
+        "amount": 125000
+       }
+      ]
      },
      "pr": {
       "key": "pr",
       "label": "PR단계 견적",
       "rate": 0,
-      "site_discount": 0,
       "discount": 0,
       "after_discount": 125000,
       "truncation": 0,
       "supply_total": 125000,
-      "sites": [],
-      "items_amount": 125000
+      "groups": [
+       {
+        "key": "_items",
+        "site": "",
+        "items": true,
+        "base": 125000,
+        "rate": 0,
+        "default_rate": 0,
+        "discount": 0,
+        "amount": 125000
+       }
+      ]
      },
      "purchase": {
       "key": "purchase",
       "label": "구매 견적",
       "rate": 0,
-      "site_discount": 0,
       "discount": 0,
       "after_discount": 125000,
       "truncation": 0,
       "supply_total": 125000,
-      "sites": [],
-      "items_amount": 125000
+      "groups": [
+       {
+        "key": "_items",
+        "site": "",
+        "items": true,
+        "base": 125000,
+        "rate": 0,
+        "default_rate": 0,
+        "discount": 0,
+        "amount": 125000
+       }
+      ]
      }
     },
     "labor": [],
@@ -20887,9 +21218,14 @@
     "fixed_items_total": 0,
     "subtotal": 125000,
     "discountable_subtotal": 125000,
-    "sites": [],
-    "site_discount_total": 0,
-    "stage_base": 125000,
+    "groups": [
+     {
+      "key": "_items",
+      "site": "",
+      "items": true,
+      "base": 125000
+     }
+    ],
     "discount_rate": 0,
     "discount1": 0,
     "discount2_rate": 0,
@@ -21570,37 +21906,64 @@
       "key": "initial",
       "label": "최초 견적",
       "rate": 0,
-      "site_discount": 0,
       "discount": 0,
       "after_discount": 237500000,
       "truncation": 0,
       "supply_total": 237500000,
-      "sites": [],
-      "items_amount": 237500000
+      "groups": [
+       {
+        "key": "_items",
+        "site": "",
+        "items": true,
+        "base": 237500000,
+        "rate": 0,
+        "default_rate": 0,
+        "discount": 0,
+        "amount": 237500000
+       }
+      ]
      },
      "pr": {
       "key": "pr",
       "label": "PR단계 견적",
       "rate": 0,
-      "site_discount": 0,
       "discount": 0,
       "after_discount": 237500000,
       "truncation": 0,
       "supply_total": 237500000,
-      "sites": [],
-      "items_amount": 237500000
+      "groups": [
+       {
+        "key": "_items",
+        "site": "",
+        "items": true,
+        "base": 237500000,
+        "rate": 0,
+        "default_rate": 0,
+        "discount": 0,
+        "amount": 237500000
+       }
+      ]
      },
      "purchase": {
       "key": "purchase",
       "label": "구매 견적",
       "rate": 0,
-      "site_discount": 0,
       "discount": 0,
       "after_discount": 237500000,
       "truncation": 0,
       "supply_total": 237500000,
-      "sites": [],
-      "items_amount": 237500000
+      "groups": [
+       {
+        "key": "_items",
+        "site": "",
+        "items": true,
+        "base": 237500000,
+        "rate": 0,
+        "default_rate": 0,
+        "discount": 0,
+        "amount": 237500000
+       }
+      ]
      }
     },
     "labor": [],
@@ -21626,9 +21989,14 @@
     "fixed_items_total": 0,
     "subtotal": 237500000,
     "discountable_subtotal": 237500000,
-    "sites": [],
-    "site_discount_total": 0,
-    "stage_base": 237500000,
+    "groups": [
+     {
+      "key": "_items",
+      "site": "",
+      "items": true,
+      "base": 237500000
+     }
+    ],
     "discount_rate": 0,
     "discount1": 0,
     "discount2_rate": 0,
@@ -22793,37 +23161,64 @@
       "key": "initial",
       "label": "최초 견적",
       "rate": 0,
-      "site_discount": 0,
       "discount": 0,
       "after_discount": 59916666.67,
       "truncation": 0,
       "supply_total": 59916666.67,
-      "sites": [],
-      "items_amount": 59916666.67
+      "groups": [
+       {
+        "key": "_items",
+        "site": "",
+        "items": true,
+        "base": 59916666.67,
+        "rate": 0,
+        "default_rate": 0,
+        "discount": 0,
+        "amount": 59916666.67
+       }
+      ]
      },
      "pr": {
       "key": "pr",
       "label": "PR단계 견적",
       "rate": 0,
-      "site_discount": 0,
       "discount": 0,
       "after_discount": 59916666.67,
       "truncation": 0,
       "supply_total": 59916666.67,
-      "sites": [],
-      "items_amount": 59916666.67
+      "groups": [
+       {
+        "key": "_items",
+        "site": "",
+        "items": true,
+        "base": 59916666.67,
+        "rate": 0,
+        "default_rate": 0,
+        "discount": 0,
+        "amount": 59916666.67
+       }
+      ]
      },
      "purchase": {
       "key": "purchase",
       "label": "구매 견적",
       "rate": 0,
-      "site_discount": 0,
       "discount": 0,
       "after_discount": 59916666.67,
       "truncation": 0,
       "supply_total": 59916666.67,
-      "sites": [],
-      "items_amount": 59916666.67
+      "groups": [
+       {
+        "key": "_items",
+        "site": "",
+        "items": true,
+        "base": 59916666.67,
+        "rate": 0,
+        "default_rate": 0,
+        "discount": 0,
+        "amount": 59916666.67
+       }
+      ]
      }
     },
     "labor": [],
@@ -22863,9 +23258,14 @@
     "fixed_items_total": 0,
     "subtotal": 59916666.67,
     "discountable_subtotal": 59916666.67,
-    "sites": [],
-    "site_discount_total": 0,
-    "stage_base": 59916666.67,
+    "groups": [
+     {
+      "key": "_items",
+      "site": "",
+      "items": true,
+      "base": 59916666.67
+     }
+    ],
     "discount_rate": 0,
     "discount1": 0,
     "discount2_rate": 0,
@@ -23822,37 +24222,64 @@
       "key": "initial",
       "label": "최초 견적",
       "rate": 0,
-      "site_discount": 0,
       "discount": 0,
       "after_discount": 50500000,
       "truncation": 0,
       "supply_total": 50500000,
-      "sites": [],
-      "items_amount": 50500000
+      "groups": [
+       {
+        "key": "_items",
+        "site": "",
+        "items": true,
+        "base": 50500000,
+        "rate": 0,
+        "default_rate": 0,
+        "discount": 0,
+        "amount": 50500000
+       }
+      ]
      },
      "pr": {
       "key": "pr",
       "label": "PR단계 견적",
       "rate": 0,
-      "site_discount": 0,
       "discount": 0,
       "after_discount": 50500000,
       "truncation": 0,
       "supply_total": 50500000,
-      "sites": [],
-      "items_amount": 50500000
+      "groups": [
+       {
+        "key": "_items",
+        "site": "",
+        "items": true,
+        "base": 50500000,
+        "rate": 0,
+        "default_rate": 0,
+        "discount": 0,
+        "amount": 50500000
+       }
+      ]
      },
      "purchase": {
       "key": "purchase",
       "label": "구매 견적",
       "rate": 0,
-      "site_discount": 0,
       "discount": 0,
       "after_discount": 50500000,
       "truncation": 0,
       "supply_total": 50500000,
-      "sites": [],
-      "items_amount": 50500000
+      "groups": [
+       {
+        "key": "_items",
+        "site": "",
+        "items": true,
+        "base": 50500000,
+        "rate": 0,
+        "default_rate": 0,
+        "discount": 0,
+        "amount": 50500000
+       }
+      ]
      }
     },
     "labor": [],
@@ -23892,9 +24319,14 @@
     "fixed_items_total": 0,
     "subtotal": 50500000,
     "discountable_subtotal": 50500000,
-    "sites": [],
-    "site_discount_total": 0,
-    "stage_base": 50500000,
+    "groups": [
+     {
+      "key": "_items",
+      "site": "",
+      "items": true,
+      "base": 50500000
+     }
+    ],
     "discount_rate": 0,
     "discount1": 0,
     "discount2_rate": 0,
@@ -24929,37 +25361,31 @@
       "key": "initial",
       "label": "최초 견적",
       "rate": 0,
-      "site_discount": 0,
       "discount": 0,
       "after_discount": 0,
       "truncation": 0,
       "supply_total": 0,
-      "sites": [],
-      "items_amount": 0
+      "groups": []
      },
      "pr": {
       "key": "pr",
       "label": "PR단계 견적",
       "rate": 0,
-      "site_discount": 0,
       "discount": 0,
       "after_discount": 0,
       "truncation": 0,
       "supply_total": 0,
-      "sites": [],
-      "items_amount": 0
+      "groups": []
      },
      "purchase": {
       "key": "purchase",
       "label": "구매 견적",
       "rate": 0,
-      "site_discount": 0,
       "discount": 0,
       "after_discount": 0,
       "truncation": 0,
       "supply_total": 0,
-      "sites": [],
-      "items_amount": 0
+      "groups": []
      }
     },
     "labor": [],
@@ -24970,9 +25396,7 @@
     "fixed_items_total": 0,
     "subtotal": 0,
     "discountable_subtotal": 0,
-    "sites": [],
-    "site_discount_total": 0,
-    "stage_base": 0,
+    "groups": [],
     "discount_rate": 0,
     "discount1": 0,
     "discount2_rate": 0,
@@ -25626,37 +26050,64 @@
       "key": "initial",
       "label": "최초 견적",
       "rate": 0,
-      "site_discount": 0,
       "discount": 0,
       "after_discount": 2000000,
       "truncation": 0,
       "supply_total": 2000000,
-      "sites": [],
-      "items_amount": 2000000
+      "groups": [
+       {
+        "key": "_items",
+        "site": "",
+        "items": true,
+        "base": 2000000,
+        "rate": 0,
+        "default_rate": 0,
+        "discount": 0,
+        "amount": 2000000
+       }
+      ]
      },
      "pr": {
       "key": "pr",
       "label": "PR단계 견적",
       "rate": 0,
-      "site_discount": 0,
       "discount": 0,
       "after_discount": 2000000,
       "truncation": 0,
       "supply_total": 2000000,
-      "sites": [],
-      "items_amount": 2000000
+      "groups": [
+       {
+        "key": "_items",
+        "site": "",
+        "items": true,
+        "base": 2000000,
+        "rate": 0,
+        "default_rate": 0,
+        "discount": 0,
+        "amount": 2000000
+       }
+      ]
      },
      "purchase": {
       "key": "purchase",
       "label": "구매 견적",
       "rate": 0,
-      "site_discount": 0,
       "discount": 0,
       "after_discount": 2000000,
       "truncation": 0,
       "supply_total": 2000000,
-      "sites": [],
-      "items_amount": 2000000
+      "groups": [
+       {
+        "key": "_items",
+        "site": "",
+        "items": true,
+        "base": 2000000,
+        "rate": 0,
+        "default_rate": 0,
+        "discount": 0,
+        "amount": 2000000
+       }
+      ]
      }
     },
     "labor": [],
@@ -25675,9 +26126,14 @@
     "fixed_items_total": 0,
     "subtotal": 2000000,
     "discountable_subtotal": 2000000,
-    "sites": [],
-    "site_discount_total": 0,
-    "stage_base": 2000000,
+    "groups": [
+     {
+      "key": "_items",
+      "site": "",
+      "items": true,
+      "base": 2000000
+     }
+    ],
     "discount_rate": 0,
     "discount1": 0,
     "discount2_rate": 0,
@@ -26910,37 +27366,64 @@
       "key": "initial",
       "label": "최초 견적",
       "rate": 0,
-      "site_discount": 0,
       "discount": 0,
       "after_discount": 12541666.66,
       "truncation": 0,
       "supply_total": 12541666.66,
-      "sites": [],
-      "items_amount": 12541666.66
+      "groups": [
+       {
+        "key": "_items",
+        "site": "",
+        "items": true,
+        "base": 12541666.66,
+        "rate": 0,
+        "default_rate": 0,
+        "discount": 0,
+        "amount": 12541666.66
+       }
+      ]
      },
      "pr": {
       "key": "pr",
       "label": "PR단계 견적",
       "rate": 0,
-      "site_discount": 0,
       "discount": 0,
       "after_discount": 12541666.66,
       "truncation": 0,
       "supply_total": 12541666.66,
-      "sites": [],
-      "items_amount": 12541666.66
+      "groups": [
+       {
+        "key": "_items",
+        "site": "",
+        "items": true,
+        "base": 12541666.66,
+        "rate": 0,
+        "default_rate": 0,
+        "discount": 0,
+        "amount": 12541666.66
+       }
+      ]
      },
      "purchase": {
       "key": "purchase",
       "label": "구매 견적",
       "rate": 0,
-      "site_discount": 0,
       "discount": 0,
       "after_discount": 12541666.66,
       "truncation": 0,
       "supply_total": 12541666.66,
-      "sites": [],
-      "items_amount": 12541666.66
+      "groups": [
+       {
+        "key": "_items",
+        "site": "",
+        "items": true,
+        "base": 12541666.66,
+        "rate": 0,
+        "default_rate": 0,
+        "discount": 0,
+        "amount": 12541666.66
+       }
+      ]
      }
     },
     "labor": [],
@@ -26966,9 +27449,14 @@
     "fixed_items_total": 0,
     "subtotal": 12541666.66,
     "discountable_subtotal": 12541666.66,
-    "sites": [],
-    "site_discount_total": 0,
-    "stage_base": 12541666.66,
+    "groups": [
+     {
+      "key": "_items",
+      "site": "",
+      "items": true,
+      "base": 12541666.66
+     }
+    ],
     "discount_rate": 0,
     "discount1": 0,
     "discount2_rate": 0,
@@ -27832,37 +28320,64 @@
       "key": "initial",
       "label": "최초 견적",
       "rate": 0,
-      "site_discount": 0,
       "discount": 0,
       "after_discount": 1833333.32,
       "truncation": 0,
       "supply_total": 1833333.32,
-      "sites": [],
-      "items_amount": 1833333.32
+      "groups": [
+       {
+        "key": "_items",
+        "site": "",
+        "items": true,
+        "base": 1833333.32,
+        "rate": 0,
+        "default_rate": 0,
+        "discount": 0,
+        "amount": 1833333.32
+       }
+      ]
      },
      "pr": {
       "key": "pr",
       "label": "PR단계 견적",
       "rate": 0,
-      "site_discount": 0,
       "discount": 0,
       "after_discount": 1833333.32,
       "truncation": 0,
       "supply_total": 1833333.32,
-      "sites": [],
-      "items_amount": 1833333.32
+      "groups": [
+       {
+        "key": "_items",
+        "site": "",
+        "items": true,
+        "base": 1833333.32,
+        "rate": 0,
+        "default_rate": 0,
+        "discount": 0,
+        "amount": 1833333.32
+       }
+      ]
      },
      "purchase": {
       "key": "purchase",
       "label": "구매 견적",
       "rate": 0,
-      "site_discount": 0,
       "discount": 0,
       "after_discount": 1833333.32,
       "truncation": 0,
       "supply_total": 1833333.32,
-      "sites": [],
-      "items_amount": 1833333.32
+      "groups": [
+       {
+        "key": "_items",
+        "site": "",
+        "items": true,
+        "base": 1833333.32,
+        "rate": 0,
+        "default_rate": 0,
+        "discount": 0,
+        "amount": 1833333.32
+       }
+      ]
      }
     },
     "labor": [],
@@ -27902,9 +28417,14 @@
     "fixed_items_total": 0,
     "subtotal": 1833333.32,
     "discountable_subtotal": 1833333.32,
-    "sites": [],
-    "site_discount_total": 0,
-    "stage_base": 1833333.32,
+    "groups": [
+     {
+      "key": "_items",
+      "site": "",
+      "items": true,
+      "base": 1833333.32
+     }
+    ],
     "discount_rate": 0,
     "discount1": 0,
     "discount2_rate": 0,
@@ -29021,37 +29541,64 @@
       "key": "initial",
       "label": "최초 견적",
       "rate": 0,
-      "site_discount": 0,
       "discount": 0,
       "after_discount": 499999.99,
       "truncation": 0,
       "supply_total": 499999.99,
-      "sites": [],
-      "items_amount": 499999.99
+      "groups": [
+       {
+        "key": "_items",
+        "site": "",
+        "items": true,
+        "base": 499999.99,
+        "rate": 0,
+        "default_rate": 0,
+        "discount": 0,
+        "amount": 499999.99
+       }
+      ]
      },
      "pr": {
       "key": "pr",
       "label": "PR단계 견적",
       "rate": 0,
-      "site_discount": 0,
       "discount": 0,
       "after_discount": 499999.99,
       "truncation": 0,
       "supply_total": 499999.99,
-      "sites": [],
-      "items_amount": 499999.99
+      "groups": [
+       {
+        "key": "_items",
+        "site": "",
+        "items": true,
+        "base": 499999.99,
+        "rate": 0,
+        "default_rate": 0,
+        "discount": 0,
+        "amount": 499999.99
+       }
+      ]
      },
      "purchase": {
       "key": "purchase",
       "label": "구매 견적",
       "rate": 0,
-      "site_discount": 0,
       "discount": 0,
       "after_discount": 499999.99,
       "truncation": 0,
       "supply_total": 499999.99,
-      "sites": [],
-      "items_amount": 499999.99
+      "groups": [
+       {
+        "key": "_items",
+        "site": "",
+        "items": true,
+        "base": 499999.99,
+        "rate": 0,
+        "default_rate": 0,
+        "discount": 0,
+        "amount": 499999.99
+       }
+      ]
      }
     },
     "labor": [],
@@ -29070,9 +29617,14 @@
     "fixed_items_total": 0,
     "subtotal": 499999.99,
     "discountable_subtotal": 499999.99,
-    "sites": [],
-    "site_discount_total": 0,
-    "stage_base": 499999.99,
+    "groups": [
+     {
+      "key": "_items",
+      "site": "",
+      "items": true,
+      "base": 499999.99
+     }
+    ],
     "discount_rate": 0,
     "discount1": 0,
     "discount2_rate": 0,
@@ -30705,37 +31257,64 @@
       "key": "initial",
       "label": "최초 견적",
       "rate": 0,
-      "site_discount": 0,
       "discount": 0,
       "after_discount": 47541666.67,
       "truncation": 0,
       "supply_total": 47541666.67,
-      "sites": [],
-      "items_amount": 47541666.67
+      "groups": [
+       {
+        "key": "_items",
+        "site": "",
+        "items": true,
+        "base": 47541666.67,
+        "rate": 0,
+        "default_rate": 0,
+        "discount": 0,
+        "amount": 47541666.67
+       }
+      ]
      },
      "pr": {
       "key": "pr",
       "label": "PR단계 견적",
       "rate": 0,
-      "site_discount": 0,
       "discount": 0,
       "after_discount": 47541666.67,
       "truncation": 0,
       "supply_total": 47541666.67,
-      "sites": [],
-      "items_amount": 47541666.67
+      "groups": [
+       {
+        "key": "_items",
+        "site": "",
+        "items": true,
+        "base": 47541666.67,
+        "rate": 0,
+        "default_rate": 0,
+        "discount": 0,
+        "amount": 47541666.67
+       }
+      ]
      },
      "purchase": {
       "key": "purchase",
       "label": "구매 견적",
       "rate": 0,
-      "site_discount": 0,
       "discount": 0,
       "after_discount": 47541666.67,
       "truncation": 0,
       "supply_total": 47541666.67,
-      "sites": [],
-      "items_amount": 47541666.67
+      "groups": [
+       {
+        "key": "_items",
+        "site": "",
+        "items": true,
+        "base": 47541666.67,
+        "rate": 0,
+        "default_rate": 0,
+        "discount": 0,
+        "amount": 47541666.67
+       }
+      ]
      }
     },
     "labor": [],
@@ -30761,9 +31340,14 @@
     "fixed_items_total": 0,
     "subtotal": 47541666.67,
     "discountable_subtotal": 47541666.67,
-    "sites": [],
-    "site_discount_total": 0,
-    "stage_base": 47541666.67,
+    "groups": [
+     {
+      "key": "_items",
+      "site": "",
+      "items": true,
+      "base": 47541666.67
+     }
+    ],
     "discount_rate": 0,
     "discount1": 0,
     "discount2_rate": 0,
@@ -31564,37 +32148,64 @@
       "key": "initial",
       "label": "최초 견적",
       "rate": 0,
-      "site_discount": 0,
       "discount": 0,
       "after_discount": 142625000,
       "truncation": 0,
       "supply_total": 142625000,
-      "sites": [],
-      "items_amount": 142625000
+      "groups": [
+       {
+        "key": "_items",
+        "site": "",
+        "items": true,
+        "base": 142625000,
+        "rate": 0,
+        "default_rate": 0,
+        "discount": 0,
+        "amount": 142625000
+       }
+      ]
      },
      "pr": {
       "key": "pr",
       "label": "PR단계 견적",
       "rate": 0,
-      "site_discount": 0,
       "discount": 0,
       "after_discount": 142625000,
       "truncation": 0,
       "supply_total": 142625000,
-      "sites": [],
-      "items_amount": 142625000
+      "groups": [
+       {
+        "key": "_items",
+        "site": "",
+        "items": true,
+        "base": 142625000,
+        "rate": 0,
+        "default_rate": 0,
+        "discount": 0,
+        "amount": 142625000
+       }
+      ]
      },
      "purchase": {
       "key": "purchase",
       "label": "구매 견적",
       "rate": 0,
-      "site_discount": 0,
       "discount": 0,
       "after_discount": 142625000,
       "truncation": 0,
       "supply_total": 142625000,
-      "sites": [],
-      "items_amount": 142625000
+      "groups": [
+       {
+        "key": "_items",
+        "site": "",
+        "items": true,
+        "base": 142625000,
+        "rate": 0,
+        "default_rate": 0,
+        "discount": 0,
+        "amount": 142625000
+       }
+      ]
      }
     },
     "labor": [],
@@ -31620,9 +32231,14 @@
     "fixed_items_total": 0,
     "subtotal": 142625000,
     "discountable_subtotal": 142625000,
-    "sites": [],
-    "site_discount_total": 0,
-    "stage_base": 142625000,
+    "groups": [
+     {
+      "key": "_items",
+      "site": "",
+      "items": true,
+      "base": 142625000
+     }
+    ],
     "discount_rate": 0,
     "discount1": 0,
     "discount2_rate": 0,
@@ -32675,37 +33291,31 @@
       "key": "initial",
       "label": "최초 견적",
       "rate": 0,
-      "site_discount": 0,
       "discount": 0,
       "after_discount": 0,
       "truncation": 0,
       "supply_total": 0,
-      "sites": [],
-      "items_amount": 0
+      "groups": []
      },
      "pr": {
       "key": "pr",
       "label": "PR단계 견적",
       "rate": 0,
-      "site_discount": 0,
       "discount": 0,
       "after_discount": 0,
       "truncation": 0,
       "supply_total": 0,
-      "sites": [],
-      "items_amount": 0
+      "groups": []
      },
      "purchase": {
       "key": "purchase",
       "label": "구매 견적",
       "rate": 0,
-      "site_discount": 0,
       "discount": 0,
       "after_discount": 0,
       "truncation": 0,
       "supply_total": 0,
-      "sites": [],
-      "items_amount": 0
+      "groups": []
      }
     },
     "labor": [],
@@ -32716,9 +33326,7 @@
     "fixed_items_total": 0,
     "subtotal": 0,
     "discountable_subtotal": 0,
-    "sites": [],
-    "site_discount_total": 0,
-    "stage_base": 0,
+    "groups": [],
     "discount_rate": 0,
     "discount1": 0,
     "discount2_rate": 0,
@@ -34812,37 +35420,64 @@
       "key": "initial",
       "label": "최초 견적",
       "rate": 0,
-      "site_discount": 0,
       "discount": 0,
       "after_discount": 1166666.66,
       "truncation": 0,
       "supply_total": 1166666.66,
-      "sites": [],
-      "items_amount": 1166666.66
+      "groups": [
+       {
+        "key": "_items",
+        "site": "",
+        "items": true,
+        "base": 1166666.66,
+        "rate": 0,
+        "default_rate": 0,
+        "discount": 0,
+        "amount": 1166666.66
+       }
+      ]
      },
      "pr": {
       "key": "pr",
       "label": "PR단계 견적",
       "rate": 0,
-      "site_discount": 0,
       "discount": 0,
       "after_discount": 1166666.66,
       "truncation": 0,
       "supply_total": 1166666.66,
-      "sites": [],
-      "items_amount": 1166666.66
+      "groups": [
+       {
+        "key": "_items",
+        "site": "",
+        "items": true,
+        "base": 1166666.66,
+        "rate": 0,
+        "default_rate": 0,
+        "discount": 0,
+        "amount": 1166666.66
+       }
+      ]
      },
      "purchase": {
       "key": "purchase",
       "label": "구매 견적",
       "rate": 0,
-      "site_discount": 0,
       "discount": 0,
       "after_discount": 1166666.66,
       "truncation": 0,
       "supply_total": 1166666.66,
-      "sites": [],
-      "items_amount": 1166666.66
+      "groups": [
+       {
+        "key": "_items",
+        "site": "",
+        "items": true,
+        "base": 1166666.66,
+        "rate": 0,
+        "default_rate": 0,
+        "discount": 0,
+        "amount": 1166666.66
+       }
+      ]
      }
     },
     "labor": [],
@@ -34868,9 +35503,14 @@
     "fixed_items_total": 0,
     "subtotal": 1166666.66,
     "discountable_subtotal": 1166666.66,
-    "sites": [],
-    "site_discount_total": 0,
-    "stage_base": 1166666.66,
+    "groups": [
+     {
+      "key": "_items",
+      "site": "",
+      "items": true,
+      "base": 1166666.66
+     }
+    ],
     "discount_rate": 0,
     "discount1": 0,
     "discount2_rate": 0,
@@ -36127,37 +36767,64 @@
       "key": "initial",
       "label": "최초 견적",
       "rate": 0,
-      "site_discount": 0,
       "discount": 0,
       "after_discount": 97666666.67,
       "truncation": 0,
       "supply_total": 97666666.67,
-      "sites": [],
-      "items_amount": 97666666.67
+      "groups": [
+       {
+        "key": "_items",
+        "site": "",
+        "items": true,
+        "base": 97666666.67,
+        "rate": 0,
+        "default_rate": 0,
+        "discount": 0,
+        "amount": 97666666.67
+       }
+      ]
      },
      "pr": {
       "key": "pr",
       "label": "PR단계 견적",
       "rate": 0,
-      "site_discount": 0,
       "discount": 0,
       "after_discount": 97666666.67,
       "truncation": 0,
       "supply_total": 97666666.67,
-      "sites": [],
-      "items_amount": 97666666.67
+      "groups": [
+       {
+        "key": "_items",
+        "site": "",
+        "items": true,
+        "base": 97666666.67,
+        "rate": 0,
+        "default_rate": 0,
+        "discount": 0,
+        "amount": 97666666.67
+       }
+      ]
      },
      "purchase": {
       "key": "purchase",
       "label": "구매 견적",
       "rate": 0,
-      "site_discount": 0,
       "discount": 0,
       "after_discount": 97666666.67,
       "truncation": 0,
       "supply_total": 97666666.67,
-      "sites": [],
-      "items_amount": 97666666.67
+      "groups": [
+       {
+        "key": "_items",
+        "site": "",
+        "items": true,
+        "base": 97666666.67,
+        "rate": 0,
+        "default_rate": 0,
+        "discount": 0,
+        "amount": 97666666.67
+       }
+      ]
      }
     },
     "labor": [],
@@ -36197,9 +36864,14 @@
     "fixed_items_total": 0,
     "subtotal": 97666666.67,
     "discountable_subtotal": 97666666.67,
-    "sites": [],
-    "site_discount_total": 0,
-    "stage_base": 97666666.67,
+    "groups": [
+     {
+      "key": "_items",
+      "site": "",
+      "items": true,
+      "base": 97666666.67
+     }
+    ],
     "discount_rate": 0,
     "discount1": 0,
     "discount2_rate": 0,
@@ -37618,37 +38290,64 @@
       "key": "initial",
       "label": "최초 견적",
       "rate": 0,
-      "site_discount": 0,
       "discount": 0,
       "after_discount": 2958333.33,
       "truncation": 0,
       "supply_total": 2958333.33,
-      "sites": [],
-      "items_amount": 2958333.33
+      "groups": [
+       {
+        "key": "_items",
+        "site": "",
+        "items": true,
+        "base": 2958333.33,
+        "rate": 0,
+        "default_rate": 0,
+        "discount": 0,
+        "amount": 2958333.33
+       }
+      ]
      },
      "pr": {
       "key": "pr",
       "label": "PR단계 견적",
       "rate": 0,
-      "site_discount": 0,
       "discount": 0,
       "after_discount": 2958333.33,
       "truncation": 0,
       "supply_total": 2958333.33,
-      "sites": [],
-      "items_amount": 2958333.33
+      "groups": [
+       {
+        "key": "_items",
+        "site": "",
+        "items": true,
+        "base": 2958333.33,
+        "rate": 0,
+        "default_rate": 0,
+        "discount": 0,
+        "amount": 2958333.33
+       }
+      ]
      },
      "purchase": {
       "key": "purchase",
       "label": "구매 견적",
       "rate": 0,
-      "site_discount": 0,
       "discount": 0,
       "after_discount": 2958333.33,
       "truncation": 0,
       "supply_total": 2958333.33,
-      "sites": [],
-      "items_amount": 2958333.33
+      "groups": [
+       {
+        "key": "_items",
+        "site": "",
+        "items": true,
+        "base": 2958333.33,
+        "rate": 0,
+        "default_rate": 0,
+        "discount": 0,
+        "amount": 2958333.33
+       }
+      ]
      }
     },
     "labor": [],
@@ -37688,9 +38387,14 @@
     "fixed_items_total": 0,
     "subtotal": 2958333.33,
     "discountable_subtotal": 2958333.33,
-    "sites": [],
-    "site_discount_total": 0,
-    "stage_base": 2958333.33,
+    "groups": [
+     {
+      "key": "_items",
+      "site": "",
+      "items": true,
+      "base": 2958333.33
+     }
+    ],
     "discount_rate": 0,
     "discount1": 0,
     "discount2_rate": 0,
@@ -39710,37 +40414,64 @@
       "key": "initial",
       "label": "최초 견적",
       "rate": 0,
-      "site_discount": 0,
       "discount": 0,
       "after_discount": 166666.67,
       "truncation": 0,
       "supply_total": 166666.67,
-      "sites": [],
-      "items_amount": 166666.67
+      "groups": [
+       {
+        "key": "_items",
+        "site": "",
+        "items": true,
+        "base": 166666.67,
+        "rate": 0,
+        "default_rate": 0,
+        "discount": 0,
+        "amount": 166666.67
+       }
+      ]
      },
      "pr": {
       "key": "pr",
       "label": "PR단계 견적",
       "rate": 0,
-      "site_discount": 0,
       "discount": 0,
       "after_discount": 166666.67,
       "truncation": 0,
       "supply_total": 166666.67,
-      "sites": [],
-      "items_amount": 166666.67
+      "groups": [
+       {
+        "key": "_items",
+        "site": "",
+        "items": true,
+        "base": 166666.67,
+        "rate": 0,
+        "default_rate": 0,
+        "discount": 0,
+        "amount": 166666.67
+       }
+      ]
      },
      "purchase": {
       "key": "purchase",
       "label": "구매 견적",
       "rate": 0,
-      "site_discount": 0,
       "discount": 0,
       "after_discount": 166666.67,
       "truncation": 0,
       "supply_total": 166666.67,
-      "sites": [],
-      "items_amount": 166666.67
+      "groups": [
+       {
+        "key": "_items",
+        "site": "",
+        "items": true,
+        "base": 166666.67,
+        "rate": 0,
+        "default_rate": 0,
+        "discount": 0,
+        "amount": 166666.67
+       }
+      ]
      }
     },
     "labor": [],
@@ -39759,9 +40490,14 @@
     "fixed_items_total": 0,
     "subtotal": 166666.67,
     "discountable_subtotal": 166666.67,
-    "sites": [],
-    "site_discount_total": 0,
-    "stage_base": 166666.67,
+    "groups": [
+     {
+      "key": "_items",
+      "site": "",
+      "items": true,
+      "base": 166666.67
+     }
+    ],
     "discount_rate": 0,
     "discount1": 0,
     "discount2_rate": 0,
@@ -42035,37 +42771,64 @@
       "key": "initial",
       "label": "최초 견적",
       "rate": 0,
-      "site_discount": 0,
       "discount": 0,
       "after_discount": 95166666.67,
       "truncation": 0,
       "supply_total": 95166666.67,
-      "sites": [],
-      "items_amount": 95166666.67
+      "groups": [
+       {
+        "key": "_items",
+        "site": "",
+        "items": true,
+        "base": 95166666.67,
+        "rate": 0,
+        "default_rate": 0,
+        "discount": 0,
+        "amount": 95166666.67
+       }
+      ]
      },
      "pr": {
       "key": "pr",
       "label": "PR단계 견적",
       "rate": 0,
-      "site_discount": 0,
       "discount": 0,
       "after_discount": 95166666.67,
       "truncation": 0,
       "supply_total": 95166666.67,
-      "sites": [],
-      "items_amount": 95166666.67
+      "groups": [
+       {
+        "key": "_items",
+        "site": "",
+        "items": true,
+        "base": 95166666.67,
+        "rate": 0,
+        "default_rate": 0,
+        "discount": 0,
+        "amount": 95166666.67
+       }
+      ]
      },
      "purchase": {
       "key": "purchase",
       "label": "구매 견적",
       "rate": 0,
-      "site_discount": 0,
       "discount": 0,
       "after_discount": 95166666.67,
       "truncation": 0,
       "supply_total": 95166666.67,
-      "sites": [],
-      "items_amount": 95166666.67
+      "groups": [
+       {
+        "key": "_items",
+        "site": "",
+        "items": true,
+        "base": 95166666.67,
+        "rate": 0,
+        "default_rate": 0,
+        "discount": 0,
+        "amount": 95166666.67
+       }
+      ]
      }
     },
     "labor": [],
@@ -42098,9 +42861,14 @@
     "fixed_items_total": 0,
     "subtotal": 95166666.67,
     "discountable_subtotal": 95166666.67,
-    "sites": [],
-    "site_discount_total": 0,
-    "stage_base": 95166666.67,
+    "groups": [
+     {
+      "key": "_items",
+      "site": "",
+      "items": true,
+      "base": 95166666.67
+     }
+    ],
     "discount_rate": 0,
     "discount1": 0,
     "discount2_rate": 0,
@@ -43692,37 +44460,64 @@
       "key": "initial",
       "label": "최초 견적",
       "rate": 0,
-      "site_discount": 0,
       "discount": 0,
       "after_discount": 125000.01,
       "truncation": 0,
       "supply_total": 125000.01,
-      "sites": [],
-      "items_amount": 125000.01
+      "groups": [
+       {
+        "key": "_items",
+        "site": "",
+        "items": true,
+        "base": 125000.01,
+        "rate": 0,
+        "default_rate": 0,
+        "discount": 0,
+        "amount": 125000.01
+       }
+      ]
      },
      "pr": {
       "key": "pr",
       "label": "PR단계 견적",
       "rate": 0,
-      "site_discount": 0,
       "discount": 0,
       "after_discount": 125000.01,
       "truncation": 0,
       "supply_total": 125000.01,
-      "sites": [],
-      "items_amount": 125000.01
+      "groups": [
+       {
+        "key": "_items",
+        "site": "",
+        "items": true,
+        "base": 125000.01,
+        "rate": 0,
+        "default_rate": 0,
+        "discount": 0,
+        "amount": 125000.01
+       }
+      ]
      },
      "purchase": {
       "key": "purchase",
       "label": "구매 견적",
       "rate": 0,
-      "site_discount": 0,
       "discount": 0,
       "after_discount": 125000.01,
       "truncation": 0,
       "supply_total": 125000.01,
-      "sites": [],
-      "items_amount": 125000.01
+      "groups": [
+       {
+        "key": "_items",
+        "site": "",
+        "items": true,
+        "base": 125000.01,
+        "rate": 0,
+        "default_rate": 0,
+        "discount": 0,
+        "amount": 125000.01
+       }
+      ]
      }
     },
     "labor": [],
@@ -43755,9 +44550,14 @@
     "fixed_items_total": 0,
     "subtotal": 125000.01,
     "discountable_subtotal": 125000.01,
-    "sites": [],
-    "site_discount_total": 0,
-    "stage_base": 125000.01,
+    "groups": [
+     {
+      "key": "_items",
+      "site": "",
+      "items": true,
+      "base": 125000.01
+     }
+    ],
     "discount_rate": 0,
     "discount1": 0,
     "discount2_rate": 0,
@@ -44538,37 +45338,64 @@
       "key": "initial",
       "label": "최초 견적",
       "rate": 0,
-      "site_discount": 0,
       "discount": 0,
       "after_discount": 190666666.67,
       "truncation": 0,
       "supply_total": 190666666.67,
-      "sites": [],
-      "items_amount": 190666666.67
+      "groups": [
+       {
+        "key": "_items",
+        "site": "",
+        "items": true,
+        "base": 190666666.67,
+        "rate": 0,
+        "default_rate": 0,
+        "discount": 0,
+        "amount": 190666666.67
+       }
+      ]
      },
      "pr": {
       "key": "pr",
       "label": "PR단계 견적",
       "rate": 0,
-      "site_discount": 0,
       "discount": 0,
       "after_discount": 190666666.67,
       "truncation": 0,
       "supply_total": 190666666.67,
-      "sites": [],
-      "items_amount": 190666666.67
+      "groups": [
+       {
+        "key": "_items",
+        "site": "",
+        "items": true,
+        "base": 190666666.67,
+        "rate": 0,
+        "default_rate": 0,
+        "discount": 0,
+        "amount": 190666666.67
+       }
+      ]
      },
      "purchase": {
       "key": "purchase",
       "label": "구매 견적",
       "rate": 0,
-      "site_discount": 0,
       "discount": 0,
       "after_discount": 190666666.67,
       "truncation": 0,
       "supply_total": 190666666.67,
-      "sites": [],
-      "items_amount": 190666666.67
+      "groups": [
+       {
+        "key": "_items",
+        "site": "",
+        "items": true,
+        "base": 190666666.67,
+        "rate": 0,
+        "default_rate": 0,
+        "discount": 0,
+        "amount": 190666666.67
+       }
+      ]
      }
     },
     "labor": [],
@@ -44601,9 +45428,14 @@
     "fixed_items_total": 0,
     "subtotal": 190666666.67,
     "discountable_subtotal": 190666666.67,
-    "sites": [],
-    "site_discount_total": 0,
-    "stage_base": 190666666.67,
+    "groups": [
+     {
+      "key": "_items",
+      "site": "",
+      "items": true,
+      "base": 190666666.67
+     }
+    ],
     "discount_rate": 0,
     "discount1": 0,
     "discount2_rate": 0,
@@ -46044,37 +46876,64 @@
       "key": "initial",
       "label": "최초 견적",
       "rate": 0,
-      "site_discount": 0,
       "discount": 0,
       "after_discount": 2958333.33,
       "truncation": 0,
       "supply_total": 2958333.33,
-      "sites": [],
-      "items_amount": 2958333.33
+      "groups": [
+       {
+        "key": "_items",
+        "site": "",
+        "items": true,
+        "base": 2958333.33,
+        "rate": 0,
+        "default_rate": 0,
+        "discount": 0,
+        "amount": 2958333.33
+       }
+      ]
      },
      "pr": {
       "key": "pr",
       "label": "PR단계 견적",
       "rate": 0,
-      "site_discount": 0,
       "discount": 0,
       "after_discount": 2958333.33,
       "truncation": 0,
       "supply_total": 2958333.33,
-      "sites": [],
-      "items_amount": 2958333.33
+      "groups": [
+       {
+        "key": "_items",
+        "site": "",
+        "items": true,
+        "base": 2958333.33,
+        "rate": 0,
+        "default_rate": 0,
+        "discount": 0,
+        "amount": 2958333.33
+       }
+      ]
      },
      "purchase": {
       "key": "purchase",
       "label": "구매 견적",
       "rate": 0,
-      "site_discount": 0,
       "discount": 0,
       "after_discount": 2958333.33,
       "truncation": 0,
       "supply_total": 2958333.33,
-      "sites": [],
-      "items_amount": 2958333.33
+      "groups": [
+       {
+        "key": "_items",
+        "site": "",
+        "items": true,
+        "base": 2958333.33,
+        "rate": 0,
+        "default_rate": 0,
+        "discount": 0,
+        "amount": 2958333.33
+       }
+      ]
      }
     },
     "labor": [],
@@ -46114,9 +46973,14 @@
     "fixed_items_total": 0,
     "subtotal": 2958333.33,
     "discountable_subtotal": 2958333.33,
-    "sites": [],
-    "site_discount_total": 0,
-    "stage_base": 2958333.33,
+    "groups": [
+     {
+      "key": "_items",
+      "site": "",
+      "items": true,
+      "base": 2958333.33
+     }
+    ],
     "discount_rate": 0,
     "discount1": 0,
     "discount2_rate": 0,
@@ -49498,37 +50362,31 @@
       "key": "initial",
       "label": "최초 견적",
       "rate": 0,
-      "site_discount": 0,
       "discount": 0,
       "after_discount": 0,
       "truncation": 0,
       "supply_total": 0,
-      "sites": [],
-      "items_amount": 0
+      "groups": []
      },
      "pr": {
       "key": "pr",
       "label": "PR단계 견적",
       "rate": 0,
-      "site_discount": 0,
       "discount": 0,
       "after_discount": 0,
       "truncation": 0,
       "supply_total": 0,
-      "sites": [],
-      "items_amount": 0
+      "groups": []
      },
      "purchase": {
       "key": "purchase",
       "label": "구매 견적",
       "rate": 0,
-      "site_discount": 0,
       "discount": 0,
       "after_discount": 0,
       "truncation": 0,
       "supply_total": 0,
-      "sites": [],
-      "items_amount": 0
+      "groups": []
      }
     },
     "labor": [],
@@ -49539,9 +50397,7 @@
     "fixed_items_total": 0,
     "subtotal": 0,
     "discountable_subtotal": 0,
-    "sites": [],
-    "site_discount_total": 0,
-    "stage_base": 0,
+    "groups": [],
     "discount_rate": 0,
     "discount1": 0,
     "discount2_rate": 0,
@@ -50895,37 +51751,64 @@
       "key": "initial",
       "label": "최초 견적",
       "rate": 0,
-      "site_discount": 0,
       "discount": 0,
       "after_discount": 2166666.67,
       "truncation": 0,
       "supply_total": 2166666.67,
-      "sites": [],
-      "items_amount": 2166666.67
+      "groups": [
+       {
+        "key": "_items",
+        "site": "",
+        "items": true,
+        "base": 2166666.67,
+        "rate": 0,
+        "default_rate": 0,
+        "discount": 0,
+        "amount": 2166666.67
+       }
+      ]
      },
      "pr": {
       "key": "pr",
       "label": "PR단계 견적",
       "rate": 0,
-      "site_discount": 0,
       "discount": 0,
       "after_discount": 2166666.67,
       "truncation": 0,
       "supply_total": 2166666.67,
-      "sites": [],
-      "items_amount": 2166666.67
+      "groups": [
+       {
+        "key": "_items",
+        "site": "",
+        "items": true,
+        "base": 2166666.67,
+        "rate": 0,
+        "default_rate": 0,
+        "discount": 0,
+        "amount": 2166666.67
+       }
+      ]
      },
      "purchase": {
       "key": "purchase",
       "label": "구매 견적",
       "rate": 0,
-      "site_discount": 0,
       "discount": 0,
       "after_discount": 2166666.67,
       "truncation": 0,
       "supply_total": 2166666.67,
-      "sites": [],
-      "items_amount": 2166666.67
+      "groups": [
+       {
+        "key": "_items",
+        "site": "",
+        "items": true,
+        "base": 2166666.67,
+        "rate": 0,
+        "default_rate": 0,
+        "discount": 0,
+        "amount": 2166666.67
+       }
+      ]
      }
     },
     "labor": [],
@@ -50951,9 +51834,14 @@
     "fixed_items_total": 0,
     "subtotal": 2166666.67,
     "discountable_subtotal": 2166666.67,
-    "sites": [],
-    "site_discount_total": 0,
-    "stage_base": 2166666.67,
+    "groups": [
+     {
+      "key": "_items",
+      "site": "",
+      "items": true,
+      "base": 2166666.67
+     }
+    ],
     "discount_rate": 0,
     "discount1": 0,
     "discount2_rate": 0,
@@ -52659,37 +53547,64 @@
       "key": "initial",
       "label": "최초 견적",
       "rate": 0,
-      "site_discount": 0,
       "discount": 0,
       "after_discount": 12541666.66,
       "truncation": 0,
       "supply_total": 12541666.66,
-      "sites": [],
-      "items_amount": 12541666.66
+      "groups": [
+       {
+        "key": "_items",
+        "site": "",
+        "items": true,
+        "base": 12541666.66,
+        "rate": 0,
+        "default_rate": 0,
+        "discount": 0,
+        "amount": 12541666.66
+       }
+      ]
      },
      "pr": {
       "key": "pr",
       "label": "PR단계 견적",
       "rate": 0,
-      "site_discount": 0,
       "discount": 0,
       "after_discount": 12541666.66,
       "truncation": 0,
       "supply_total": 12541666.66,
-      "sites": [],
-      "items_amount": 12541666.66
+      "groups": [
+       {
+        "key": "_items",
+        "site": "",
+        "items": true,
+        "base": 12541666.66,
+        "rate": 0,
+        "default_rate": 0,
+        "discount": 0,
+        "amount": 12541666.66
+       }
+      ]
      },
      "purchase": {
       "key": "purchase",
       "label": "구매 견적",
       "rate": 0,
-      "site_discount": 0,
       "discount": 0,
       "after_discount": 12541666.66,
       "truncation": 0,
       "supply_total": 12541666.66,
-      "sites": [],
-      "items_amount": 12541666.66
+      "groups": [
+       {
+        "key": "_items",
+        "site": "",
+        "items": true,
+        "base": 12541666.66,
+        "rate": 0,
+        "default_rate": 0,
+        "discount": 0,
+        "amount": 12541666.66
+       }
+      ]
      }
     },
     "labor": [],
@@ -52715,9 +53630,14 @@
     "fixed_items_total": 0,
     "subtotal": 12541666.66,
     "discountable_subtotal": 12541666.66,
-    "sites": [],
-    "site_discount_total": 0,
-    "stage_base": 12541666.66,
+    "groups": [
+     {
+      "key": "_items",
+      "site": "",
+      "items": true,
+      "base": 12541666.66
+     }
+    ],
     "discount_rate": 0,
     "discount1": 0,
     "discount2_rate": 0,
@@ -53988,37 +54908,64 @@
       "key": "initial",
       "label": "최초 견적",
       "rate": 0,
-      "site_discount": 0,
       "discount": 0,
       "after_discount": 1000000,
       "truncation": 0,
       "supply_total": 1000000,
-      "sites": [],
-      "items_amount": 1000000
+      "groups": [
+       {
+        "key": "_items",
+        "site": "",
+        "items": true,
+        "base": 1000000,
+        "rate": 0,
+        "default_rate": 0,
+        "discount": 0,
+        "amount": 1000000
+       }
+      ]
      },
      "pr": {
       "key": "pr",
       "label": "PR단계 견적",
       "rate": 0,
-      "site_discount": 0,
       "discount": 0,
       "after_discount": 1000000,
       "truncation": 0,
       "supply_total": 1000000,
-      "sites": [],
-      "items_amount": 1000000
+      "groups": [
+       {
+        "key": "_items",
+        "site": "",
+        "items": true,
+        "base": 1000000,
+        "rate": 0,
+        "default_rate": 0,
+        "discount": 0,
+        "amount": 1000000
+       }
+      ]
      },
      "purchase": {
       "key": "purchase",
       "label": "구매 견적",
       "rate": 0,
-      "site_discount": 0,
       "discount": 0,
       "after_discount": 1000000,
       "truncation": 0,
       "supply_total": 1000000,
-      "sites": [],
-      "items_amount": 1000000
+      "groups": [
+       {
+        "key": "_items",
+        "site": "",
+        "items": true,
+        "base": 1000000,
+        "rate": 0,
+        "default_rate": 0,
+        "discount": 0,
+        "amount": 1000000
+       }
+      ]
      }
     },
     "labor": [],
@@ -54037,9 +54984,14 @@
     "fixed_items_total": 0,
     "subtotal": 1000000,
     "discountable_subtotal": 1000000,
-    "sites": [],
-    "site_discount_total": 0,
-    "stage_base": 1000000,
+    "groups": [
+     {
+      "key": "_items",
+      "site": "",
+      "items": true,
+      "base": 1000000
+     }
+    ],
     "discount_rate": 0,
     "discount1": 0,
     "discount2_rate": 0,
@@ -55313,37 +56265,31 @@
       "key": "initial",
       "label": "최초 견적",
       "rate": 0,
-      "site_discount": 0,
       "discount": 0,
       "after_discount": 0,
       "truncation": 0,
       "supply_total": 0,
-      "sites": [],
-      "items_amount": 0
+      "groups": []
      },
      "pr": {
       "key": "pr",
       "label": "PR단계 견적",
       "rate": 0,
-      "site_discount": 0,
       "discount": 0,
       "after_discount": 0,
       "truncation": 0,
       "supply_total": 0,
-      "sites": [],
-      "items_amount": 0
+      "groups": []
      },
      "purchase": {
       "key": "purchase",
       "label": "구매 견적",
       "rate": 0,
-      "site_discount": 0,
       "discount": 0,
       "after_discount": 0,
       "truncation": 0,
       "supply_total": 0,
-      "sites": [],
-      "items_amount": 0
+      "groups": []
      }
     },
     "labor": [],
@@ -55354,9 +56300,7 @@
     "fixed_items_total": 0,
     "subtotal": 0,
     "discountable_subtotal": 0,
-    "sites": [],
-    "site_discount_total": 0,
-    "stage_base": 0,
+    "groups": [],
     "discount_rate": 0,
     "discount1": 0,
     "discount2_rate": 0,
@@ -56643,37 +57587,64 @@
       "key": "initial",
       "label": "최초 견적",
       "rate": 0,
-      "site_discount": 0,
       "discount": 0,
       "after_discount": 47500000,
       "truncation": 0,
       "supply_total": 47500000,
-      "sites": [],
-      "items_amount": 47500000
+      "groups": [
+       {
+        "key": "_items",
+        "site": "",
+        "items": true,
+        "base": 47500000,
+        "rate": 0,
+        "default_rate": 0,
+        "discount": 0,
+        "amount": 47500000
+       }
+      ]
      },
      "pr": {
       "key": "pr",
       "label": "PR단계 견적",
       "rate": 0,
-      "site_discount": 0,
       "discount": 0,
       "after_discount": 47500000,
       "truncation": 0,
       "supply_total": 47500000,
-      "sites": [],
-      "items_amount": 47500000
+      "groups": [
+       {
+        "key": "_items",
+        "site": "",
+        "items": true,
+        "base": 47500000,
+        "rate": 0,
+        "default_rate": 0,
+        "discount": 0,
+        "amount": 47500000
+       }
+      ]
      },
      "purchase": {
       "key": "purchase",
       "label": "구매 견적",
       "rate": 0,
-      "site_discount": 0,
       "discount": 0,
       "after_discount": 47500000,
       "truncation": 0,
       "supply_total": 47500000,
-      "sites": [],
-      "items_amount": 47500000
+      "groups": [
+       {
+        "key": "_items",
+        "site": "",
+        "items": true,
+        "base": 47500000,
+        "rate": 0,
+        "default_rate": 0,
+        "discount": 0,
+        "amount": 47500000
+       }
+      ]
      }
     },
     "labor": [],
@@ -56692,9 +57663,14 @@
     "fixed_items_total": 0,
     "subtotal": 47500000,
     "discountable_subtotal": 47500000,
-    "sites": [],
-    "site_discount_total": 0,
-    "stage_base": 47500000,
+    "groups": [
+     {
+      "key": "_items",
+      "site": "",
+      "items": true,
+      "base": 47500000
+     }
+    ],
     "discount_rate": 0,
     "discount1": 0,
     "discount2_rate": 0,
@@ -57856,37 +58832,31 @@
       "key": "initial",
       "label": "최초 견적",
       "rate": 0,
-      "site_discount": 0,
       "discount": 0,
       "after_discount": 0,
       "truncation": 0,
       "supply_total": 0,
-      "sites": [],
-      "items_amount": 0
+      "groups": []
      },
      "pr": {
       "key": "pr",
       "label": "PR단계 견적",
       "rate": 0,
-      "site_discount": 0,
       "discount": 0,
       "after_discount": 0,
       "truncation": 0,
       "supply_total": 0,
-      "sites": [],
-      "items_amount": 0
+      "groups": []
      },
      "purchase": {
       "key": "purchase",
       "label": "구매 견적",
       "rate": 0,
-      "site_discount": 0,
       "discount": 0,
       "after_discount": 0,
       "truncation": 0,
       "supply_total": 0,
-      "sites": [],
-      "items_amount": 0
+      "groups": []
      }
     },
     "labor": [],
@@ -57897,9 +58867,7 @@
     "fixed_items_total": 0,
     "subtotal": 0,
     "discountable_subtotal": 0,
-    "sites": [],
-    "site_discount_total": 0,
-    "stage_base": 0,
+    "groups": [],
     "discount_rate": 0,
     "discount1": 0,
     "discount2_rate": 0,
@@ -59529,37 +60497,31 @@
       "key": "initial",
       "label": "최초 견적",
       "rate": 0,
-      "site_discount": 0,
       "discount": 0,
       "after_discount": 0,
       "truncation": 0,
       "supply_total": 0,
-      "sites": [],
-      "items_amount": 0
+      "groups": []
      },
      "pr": {
       "key": "pr",
       "label": "PR단계 견적",
       "rate": 0,
-      "site_discount": 0,
       "discount": 0,
       "after_discount": 0,
       "truncation": 0,
       "supply_total": 0,
-      "sites": [],
-      "items_amount": 0
+      "groups": []
      },
      "purchase": {
       "key": "purchase",
       "label": "구매 견적",
       "rate": 0,
-      "site_discount": 0,
       "discount": 0,
       "after_discount": 0,
       "truncation": 0,
       "supply_total": 0,
-      "sites": [],
-      "items_amount": 0
+      "groups": []
      }
     },
     "labor": [],
@@ -59570,9 +60532,7 @@
     "fixed_items_total": 0,
     "subtotal": 0,
     "discountable_subtotal": 0,
-    "sites": [],
-    "site_discount_total": 0,
-    "stage_base": 0,
+    "groups": [],
     "discount_rate": 0,
     "discount1": 0,
     "discount2_rate": 0,
@@ -60243,37 +61203,64 @@
       "key": "initial",
       "label": "최초 견적",
       "rate": 0,
-      "site_discount": 0,
       "discount": 0,
       "after_discount": 95000000,
       "truncation": 0,
       "supply_total": 95000000,
-      "sites": [],
-      "items_amount": 95000000
+      "groups": [
+       {
+        "key": "_items",
+        "site": "",
+        "items": true,
+        "base": 95000000,
+        "rate": 0,
+        "default_rate": 0,
+        "discount": 0,
+        "amount": 95000000
+       }
+      ]
      },
      "pr": {
       "key": "pr",
       "label": "PR단계 견적",
       "rate": 0,
-      "site_discount": 0,
       "discount": 0,
       "after_discount": 95000000,
       "truncation": 0,
       "supply_total": 95000000,
-      "sites": [],
-      "items_amount": 95000000
+      "groups": [
+       {
+        "key": "_items",
+        "site": "",
+        "items": true,
+        "base": 95000000,
+        "rate": 0,
+        "default_rate": 0,
+        "discount": 0,
+        "amount": 95000000
+       }
+      ]
      },
      "purchase": {
       "key": "purchase",
       "label": "구매 견적",
       "rate": 0,
-      "site_discount": 0,
       "discount": 0,
       "after_discount": 95000000,
       "truncation": 0,
       "supply_total": 95000000,
-      "sites": [],
-      "items_amount": 95000000
+      "groups": [
+       {
+        "key": "_items",
+        "site": "",
+        "items": true,
+        "base": 95000000,
+        "rate": 0,
+        "default_rate": 0,
+        "discount": 0,
+        "amount": 95000000
+       }
+      ]
      }
     },
     "labor": [],
@@ -60292,9 +61279,14 @@
     "fixed_items_total": 0,
     "subtotal": 95000000,
     "discountable_subtotal": 95000000,
-    "sites": [],
-    "site_discount_total": 0,
-    "stage_base": 95000000,
+    "groups": [
+     {
+      "key": "_items",
+      "site": "",
+      "items": true,
+      "base": 95000000
+     }
+    ],
     "discount_rate": 0,
     "discount1": 0,
     "discount2_rate": 0,
@@ -61019,37 +62011,64 @@
       "key": "initial",
       "label": "최초 견적",
       "rate": 0,
-      "site_discount": 0,
       "discount": 0,
       "after_discount": 249999999.5,
       "truncation": 0,
       "supply_total": 249999999.5,
-      "sites": [],
-      "items_amount": 249999999.5
+      "groups": [
+       {
+        "key": "_items",
+        "site": "",
+        "items": true,
+        "base": 249999999.5,
+        "rate": 0,
+        "default_rate": 0,
+        "discount": 0,
+        "amount": 249999999.5
+       }
+      ]
      },
      "pr": {
       "key": "pr",
       "label": "PR단계 견적",
       "rate": 0,
-      "site_discount": 0,
       "discount": 0,
       "after_discount": 249999999.5,
       "truncation": 0,
       "supply_total": 249999999.5,
-      "sites": [],
-      "items_amount": 249999999.5
+      "groups": [
+       {
+        "key": "_items",
+        "site": "",
+        "items": true,
+        "base": 249999999.5,
+        "rate": 0,
+        "default_rate": 0,
+        "discount": 0,
+        "amount": 249999999.5
+       }
+      ]
      },
      "purchase": {
       "key": "purchase",
       "label": "구매 견적",
       "rate": 0,
-      "site_discount": 0,
       "discount": 0,
       "after_discount": 249999999.5,
       "truncation": 0,
       "supply_total": 249999999.5,
-      "sites": [],
-      "items_amount": 249999999.5
+      "groups": [
+       {
+        "key": "_items",
+        "site": "",
+        "items": true,
+        "base": 249999999.5,
+        "rate": 0,
+        "default_rate": 0,
+        "discount": 0,
+        "amount": 249999999.5
+       }
+      ]
      }
     },
     "labor": [],
@@ -61075,9 +62094,14 @@
     "fixed_items_total": 0,
     "subtotal": 249999999.5,
     "discountable_subtotal": 249999999.5,
-    "sites": [],
-    "site_discount_total": 0,
-    "stage_base": 249999999.5,
+    "groups": [
+     {
+      "key": "_items",
+      "site": "",
+      "items": true,
+      "base": 249999999.5
+     }
+    ],
     "discount_rate": 0,
     "discount1": 0,
     "discount2_rate": 0,

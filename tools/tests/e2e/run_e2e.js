@@ -424,10 +424,10 @@ const FIX = JSON.parse(fs.readFileSync(path.join(load.TESTS, "fixtures/sample_v1
     await page.waitForFunction(() => PC.App.S.proj.estimate.labor.length === 3 && PC.App.S.proj.estimate.labor[1].mm === 4.5, null, { timeout: 3000 }).catch(() => {});
     const est = await page.evaluate(() => ({ lines: PC.App.S.calc.estimate.labor.map(l => [l.role, l.level, l.mm, l.amount]), total: PC.App.S.calc.estimate.labor_total, cols: document.querySelectorAll('th.prop').length }));
     // 견적 할인 · 절사: 화면에서 할인율 · 절사 단위를 넣으면 공급가액이 바뀜
-    await page.fill(B("estimate.discount_rate"), "3.5"); await page.keyboard.press("Tab");
+    await page.locator('input[data-bind^="estimate.stage_rates.pr."]').first().fill("3.5"); await page.keyboard.press("Tab");
     await page.selectOption(B("estimate.round_unit"), "100000");
     await page.waitForFunction(() => PC.App.S.calc.estimate.truncation > 0, null, { timeout: 3000 }).catch(() => {});
-    const disc = await page.evaluate(() => { const e = PC.App.S.calc.estimate; return [e.discount_rate, e.round_unit, e.supply_total % 100000, e.supply_total < e.subtotal]; });
+    const disc = await page.evaluate(() => { const e = PC.App.S.calc.estimate, pr = e.stages.pr; return [pr.groups[0].rate, e.round_unit, pr.supply_total % 100000, pr.supply_total < e.stages.initial.supply_total]; });
     check("Estimate: discount rate and truncation unit applied to the supply amount", disc.join() === "3.5,100000,0,true", JSON.stringify(disc));
     await page.keyboard.press("Control+z"); await page.keyboard.press("Control+z");
     check("Proposal role x level rates in settings; estimate labor built from the plan's proposal role/level (estimate MM editable)",
@@ -673,23 +673,32 @@ const FIX = JSON.parse(fs.readFileSync(path.join(load.TESTS, "fixtures/sample_v1
       await page.evaluate(() => { const p = PC.App.S.proj; p.features.sites = true; p.settings.site_discount_rates = { "고객사": 5 };
         p.estimate.labor = [{ role: "PMO", level: "L5", site: "본사", mm: 2, unit_price: "", memo: "" }, { role: "개발자", level: "L3", site: "고객사", mm: 10, unit_price: "", memo: "" }];
         PC.App.S.tab = "estimate"; PC.App.render(); });
-      const siteRows = await page.$$eval("table.est-3col tr.est-site", rs => rs.map(r => r.cells[0].textContent.trim().split(" ")[1] + ":" + r.cells[1].textContent.trim()));
+      const siteRows = await page.$$eval("table.est-3col tr.est-grp", rs => rs.map(r => r.cells[0].textContent.trim().split(" ")[0] + ":" + (r.cells[2].querySelector("input") || {}).placeholder));
+      const prIn = page.locator('input[data-bind="estimate.stage_rates.pr.본사"]');
+      await prIn.fill("2"); await prIn.press("Tab"); await page.waitForTimeout(150);
+      const prRate = await page.evaluate(() => { const e = PC.App.S.proj.estimate, g = PC.Calc.calculateEstimate(e, PC.App.S.proj.settings).stages.pr.groups.find(x => x.key === "본사"); return `${e.stage_rates.pr["본사"]}:${g.rate}`; });
       await page.click('[data-act="setEstView"][data-args*="matrix"]');
       const cell = page.locator('input[data-bind="_estcell"][value=""]').first(), want = JSON.parse(await cell.getAttribute("data-cell"));
       await cell.fill("3"); await cell.press("Tab"); await page.waitForTimeout(150);
       const added = await page.evaluate(w => PC.App.S.proj.estimate.labor.some(l => l.role === w[0] && l.level === w[1] && String(l.site || "") === w[2] && l.mm === 3) && PC.App.S.proj.estimate.labor.length === 3, want);
       await page.click('[data-act="setEstView"][data-args*="list"]');
       await page.evaluate(() => { PC.App.S.tab = "settings"; PC.App.A.showSettings("proposal_rates"); });
-      await page.hover("td.prop-cell"); await page.click("td.prop-cell .prop-off-x");
-      const offCnt = await page.$$eval("td.prop-off", x => x.length);
+      const off0 = await page.$$eval("td.prop-off", x => x.length);
+      await page.click('[data-act="setPropOffMode"][data-args*="true"]');
+      await page.click("td.prop-pick:not(.off) .prop-pick-btn");
+      await page.click('[data-act="setPropOffMode"][data-args*="false"]');
+      const offCnt = (await page.$$eval("td.prop-off", x => x.length)) - off0;
       await page.keyboard.press("Control+z");
       await page.evaluate(() => { PC.App.S.tab = "internal"; PC.App.render(); });
       const w0 = await page.evaluate(() => Math.round(document.querySelector("#panel table.grid thead th.fz:not(:first-child)").getBoundingClientRect().width));
       await page.dblclick("#panel table.grid thead th:last-child .col-rz");
       const fz = await page.evaluate(() => ({ set: [...document.querySelectorAll("#panel table.grid thead th.fz")].filter(th => th.classList.contains("rz-set")).length, all: document.querySelectorAll("#panel table.grid thead th.fz").length }));
-      await page.evaluate(() => { PC.Grid.resetWidths(); PC.App.render(); });
+      await page.evaluate(() => { PC.Grid.resetWidths(); PC.App.S.tab = "expense"; PC.App.render(); });
+      const monthX = await page.$$eval("#panel table.grid", ts => [...new Set(ts.filter(t => t.querySelector("th.m")).map(t => Math.round(t.querySelector("th.m").getBoundingClientRect().left)))]);
+      await page.evaluate(() => { PC.App.S.tab = "internal"; PC.App.render(); });
+      check("Expense: month columns start at the same x in every expense table", monthX.length === 1, JSON.stringify(monthX));
       check("Estimate v1.8.0: per-site rows with site discount, matrix cell creates a row, proposal cell can be set unused, header double-click fits frozen columns too",
-        siteRows.slice(0, 2).join() === "본사:-,고객사:5%" && added && offCnt >= 1 && fz.all > 0 && fz.set === fz.all, JSON.stringify({ siteRows, added, offCnt, w0, fz }));
+        /^본사:/.test(siteRows[0]) && siteRows[1] === "고객사:5" && prRate === "2:2" && added && offCnt === 1 && fz.all > 0 && fz.set === fz.all, JSON.stringify({ siteRows, prRate, added, offCnt, w0, fz }));
     }
     // 기본 양식: 프로그램을 바꾼 뒤 폴더 양식이 다르면 물음 → [그대로 두기] = 버전만 기록 + 사업검토서 창에 '새 양식 있음' → [최신 양식 업데이트] = 이전 양식 backups 로
     await page.evaluate(async () => {

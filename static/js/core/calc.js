@@ -205,33 +205,40 @@
     const itemsTotal = pyRound(discountableItemsTotal + fixedItemsTotal, 2);
     const subtotal = pyRound(laborTotal + itemsTotal, 2);
     const discountableSubtotal = pyRound(laborTotal + discountableItemsTotal, 2);
-    // 근무지별 인건비 합계와 근무지 견적 할인 (모든 단계에 먼저 적용 — 단계 할인은 그 뒤 금액에)
+    // 할인 묶음: 근무지별 인건비 + 할인 항목(SW · HW 등). PR단계 · 구매 견적은 묶음마다 할인율 (최초 견적은 할인 없음)
+    //  묶음 할인율 = 견적서에서 넣은 값(stage_rates[단계][열쇠]) → 비우면 근무지 견적 할인율(프로젝트 설정) → 그것도 없으면 예전 공통 할인율(discount_rate · discount2_rate)
+    //  override_rates[단계] 가 있으면 모든 묶음에 그 값 (시뮬레이션)
     const siteMap = new Map();
     labor.forEach(l => { const g = siteMap.get(l.site) || { site: l.site, base: 0 }; g.base = pyRound(g.base + l.amount, 2); siteMap.set(l.site, g); });
     const siteOrder = ((settings || {}).work_sites || []).concat([""]);
-    const sites = [...siteMap.values()].sort((a, b) => (siteOrder.indexOf(a.site) + 1 || 999) - (siteOrder.indexOf(b.site) + 1 || 999)).map(g => {
-      const rate = siteDiscountRate(settings, g.site), discount = pyRound((g.base * rate) / 100, 2);
-      return { site: g.site, base: g.base, rate, discount, after: pyRound(g.base - discount, 2) };
-    });
-    const siteDiscountTotal = pyRound(sites.reduce((a, x) => a + x.discount, 0), 2);
-    const stageBase = pyRound(discountableSubtotal - siteDiscountTotal, 2);
+    const groups = [...siteMap.values()].sort((a, b) => (siteOrder.indexOf(a.site) + 1 || 999) - (siteOrder.indexOf(b.site) + 1 || 999))
+      .map(g => ({ key: g.site || "-", site: g.site, base: g.base, items: false }));
+    if (discountableItemsTotal) groups.push({ key: "_items", site: "", base: discountableItemsTotal, items: true });
+    const sr = estimate.stage_rates || {}, ov = estimate.override_rates || {};
+    const clampR = v => Math.min(100, Math.max(0, pyRound(num(v), 2)));
+    const common = { pr: estimate.discount_rate, purchase: estimate.discount2_rate };
+    const defaultRate = (k, g) => (!g.items && siteDiscountRate(settings, g.site) > 0 ? siteDiscountRate(settings, g.site) : clampR(common[k]));
+    const rateOf = (k, g) => {
+      if (k === "initial") return 0;
+      if (!isBlank(ov[k])) return clampR(ov[k]);
+      const v = (sr[k] || {})[g.key];
+      return isBlank(v) ? defaultRate(k, g) : clampR(v);
+    };
     const unit = num(estimate.round_unit) > 1 ? num(estimate.round_unit) : 0;
-    const calcStage = (key, label, rate) => {
-      const r = Math.min(100, Math.max(0, num(rate)));
-      const disc = pyRound((stageBase * r) / 100, 2);
-      const after = pyRound(stageBase - disc, 2);
+    const calcStage = (key, label) => {
+      const rows = groups.map(g => { const r = rateOf(key, g), d = pyRound((g.base * r) / 100, 2); return { key: g.key, site: g.site, items: g.items, base: g.base, rate: r, default_rate: key === "initial" ? 0 : defaultRate(key, g), discount: d, amount: pyRound(g.base - d, 2) }; });
+      const disc = pyRound(rows.reduce((a, x) => a + x.discount, 0), 2);
+      const after = pyRound(discountableSubtotal - disc, 2);
       const rounded = unit ? Math.floor(after / unit) * unit : after;
       const trunc = pyRound(after - rounded, 2);
       const supply = pyRound(rounded + fixedItemsTotal, 2);
-      // 근무지별 제안 금액 (근무지 · 단계 할인 후, 절사 전) — 할인 항목은 따로
-      const bySite = sites.map(x => ({ site: x.site, amount: pyRound(x.after * (1 - r / 100), 2) }));
-      return { key, label, rate: r, site_discount: siteDiscountTotal, discount: disc, after_discount: after, truncation: trunc, supply_total: supply, sites: bySite, items_amount: pyRound(discountableItemsTotal * (1 - r / 100), 2) };
+      const eff = discountableSubtotal ? pyRound((disc / discountableSubtotal) * 100, 2) : 0;   // 묶음 할인을 합친 실효 할인율
+      return { key, label, rate: eff, discount: disc, after_discount: after, truncation: trunc, supply_total: supply, groups: rows };
     };
-    const ratePr = Math.min(100, Math.max(0, num(estimate.discount_rate)));
-    const ratePurchase = Math.min(100, Math.max(0, num(estimate.discount2_rate)));
-    const stInitial = calcStage("initial", "최초 견적", 0);
-    const stPr = calcStage("pr", "PR단계 견적", ratePr);
-    const stPurchase = calcStage("purchase", "구매 견적", ratePurchase);
+    const stInitial = calcStage("initial", "최초 견적");
+    const stPr = calcStage("pr", "PR단계 견적");
+    const stPurchase = calcStage("purchase", "구매 견적");
+    const ratePr = stPr.rate, ratePurchase = stPurchase.rate;
     const stages = { initial: stInitial, pr: stPr, purchase: stPurchase };
     const requested = String(estimate.apply_stage || "");
     const activeStage = stages[requested] ? requested : (ratePurchase > 0 ? "purchase" : ratePr > 0 ? "pr" : "initial");
@@ -246,7 +253,7 @@
       labor, labor_total: laborTotal, items, items_total: itemsTotal,
       discountable_items_total: discountableItemsTotal, fixed_items_total: fixedItemsTotal,
       subtotal, discountable_subtotal: discountableSubtotal,
-      sites, site_discount_total: siteDiscountTotal, stage_base: stageBase,
+      groups: groups.map(g => ({ key: g.key, site: g.site, items: g.items, base: g.base })),
       discount_rate: ratePr, discount1: stPr.discount,
       discount2_rate: ratePurchase, discount2: stPurchase.discount,
       after_discount1: stPr.after_discount, after_discount2: stPurchase.after_discount,

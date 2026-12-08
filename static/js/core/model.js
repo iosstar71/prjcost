@@ -183,7 +183,7 @@
     return on.length ? `자료가 있어 사용 기능을 켰습니다: ${on.map(id => FEATURES.find(f => f.id === id).label).join(" · ")}` : "";
   };
 
-  const emptyEstimate = () => ({ estimate_no: "", estimate_date: "", note: "", applied_to_revenue: false, apply_stage: "", labor: [], items: [], discount_rate: 0, discount2_rate: 0, round_unit: 100000 });   // PR·구매 할인율(%) · 적용 단계 · 절사 단위(원, 기본 100,000원)
+  const emptyEstimate = () => ({ estimate_no: "", estimate_date: "", note: "", applied_to_revenue: false, apply_stage: "", labor: [], items: [], discount_rate: 0, discount2_rate: 0, round_unit: 100000, stage_rates: { pr: {}, purchase: {} } });   // PR·구매 할인율(%) · 적용 단계 · 절사 단위(원, 기본 100,000원)
 
   function newProject(settings, id) {
     const y = new Date().getFullYear();
@@ -457,6 +457,10 @@
       if (e.override_memo === undefined) e.override_memo = "";
     });
     if (!Array.isArray(out.estimate.items)) out.estimate.items = [];
+    // 단계별 할인율 (묶음 열쇠: 근무지 이름 · "-"(근무지 없음) · "_items"(할인 항목)) — 시뮬레이션용 override_rates 는 저장하지 않음
+    if (!out.estimate.stage_rates || typeof out.estimate.stage_rates !== "object") out.estimate.stage_rates = {};
+    ["pr", "purchase"].forEach(k => { if (!out.estimate.stage_rates[k] || typeof out.estimate.stage_rates[k] !== "object") out.estimate.stage_rates[k] = {}; });
+    delete out.estimate.override_rates;
     out.estimate.labor.forEach(l => { if (l && l.site === undefined) l.site = ""; });
     out.estimate.items.forEach(it => { if (it && it.no_discount === undefined) it.no_discount = false; });
     delete out.mm_overhead_overrides; delete out.mm_overhead_fixed;   // 인비례는 늘 MM × 기준금액 (예전 수기 · 계획값은 열 때 알리고 지움 — legacyNote)

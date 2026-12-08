@@ -683,8 +683,10 @@
           }
         });
       }
-      if (!isBlank(s.est_discount1)) p.estimate.discount_rate = Math.min(100, Math.max(0, num(s.est_discount1)));
-      if (!isBlank(s.est_discount2)) p.estimate.discount2_rate = Math.min(100, Math.max(0, num(s.est_discount2)));
+      // 시뮬레이션 할인율은 근무지 · 할인 항목 묶음 모두에 같은 값 (견적서의 근무지별 할인율보다 우선)
+      p.estimate.override_rates = Object.assign({}, p.estimate.override_rates);
+      if (!isBlank(s.est_discount1)) p.estimate.discount_rate = p.estimate.override_rates.pr = Math.min(100, Math.max(0, num(s.est_discount1)));
+      if (!isBlank(s.est_discount2)) p.estimate.discount2_rate = p.estimate.override_rates.purchase = Math.min(100, Math.max(0, num(s.est_discount2)));
       if (s.est_stage) p.estimate.apply_stage = s.est_stage;
       const simEst = calculateEstimate(p.estimate, p.settings || fallbackSettings || {});
       if (simEst.supply_total > 0) {

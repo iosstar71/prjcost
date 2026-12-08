@@ -174,11 +174,10 @@
       group("인건비", est.labor.map(l => [`${l.role || "?"} · ${l.level || "?"}`, l.mm, l.applied_rate, true, l.amount]), "인건비 소계", est.labor_total);
       group("기타 항목", est.items.map(it => [it.item_name || "", it.qty, it.unit_price, false, it.amount]), "기타 소계", est.items_total);
       let totalF = PLUS(subRefs);
-      if (est.discount || est.truncation || est.site_discount_total) {
+      if (est.discount || est.truncation) {
         const parts = [I(r)];
         line(C, r++, [[2, 8], [9, 9], [10, 10]], [["합계 (인건비 + 기타)", sub(S.center)], [F(PLUS(subRefs), est.subtotal), sub(S.won)], ["", sub(S.center)]]);
-        if (est.site_discount_total) { parts.push(I(r)); line(C, r++, [[2, 8], [9, 9], [10, 10]], [[`근무지 견적 할인 (${est.sites.filter(x => x.rate).map(x => `${x.site || "미지정"} ${x.rate}%`).join(" · ")})`, S.center], [-est.site_discount_total, S.won], ["", S.center]]); }
-        if (est.discount) { parts.push(I(r)); line(C, r++, [[2, 8], [9, 9], [10, 10]], [[`할인 ${est.discount_rate}%`, S.center], [-est.discount, S.won], ["", S.center]]); }
+        if (est.discount) { parts.push(I(r)); line(C, r++, [[2, 8], [9, 9], [10, 10]], [[`할인 ${est.discount_rate}%${(est.stages[est.apply_stage].groups || []).filter(g => g.rate).length > 1 ? " (근무지별)" : ""}`, S.center], [-est.discount, S.won], ["", S.center]]); }
         if (est.truncation) { parts.push(I(r)); line(C, r++, [[2, 8], [9, 9], [10, 10]], [[`절사 (${est.round_unit.toLocaleString("ko-KR")}원 단위)`, S.center], [-est.truncation, S.won], ["", S.center]]); }
         totalF = PLUS(parts);
       }

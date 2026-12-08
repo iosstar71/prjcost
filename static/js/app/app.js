@@ -128,6 +128,7 @@
       : `<button class="btn sm full-btn" data-act="toggleFull" title="상단 요약 · 탭을 가리고 이 화면을 전체 화면으로" aria-label="넓게">${PC.icon("wide")}<span>넓게</span></button>`);
     PC.Grid.freeze($("panel"));
     PC.Grid.resizable($("panel"), S.tab === "settings" ? `settings.${S.settingsTab}` : S.tab, () => PC.Grid.freeze($("panel")));
+    if (S.tab === "expense") { PC.Grid.alignMonths($("panel")); PC.Grid.freeze($("panel")); }   // 경비: 표마다 월 칸이 같은 위치에서 시작
     if (PC.DatePicker) PC.DatePicker.close();
     renderSaveState();
     renderUndo();
@@ -455,7 +456,7 @@
     if (/^settings\.work_sites\.\d+$/.test(path)) {
       people.forEach(r => { if (r.site === oldV) r.site = newV; });
       (p.estimate.labor || []).forEach(l => { if (l.site === oldV) l.site = newV; });
-      [p.settings.site_rate_factors, p.settings.site_discount_rates].forEach(sf => { if (sf && oldV in sf) { sf[newV] = sf[oldV]; delete sf[oldV]; } });
+      [p.settings.site_rate_factors, p.settings.site_discount_rates, ...Object.values((p.estimate && p.estimate.stage_rates) || {})].forEach(sf => { if (sf && oldV in sf) { sf[newV] = sf[oldV]; delete sf[oldV]; } });
       return;
     }
     if (/^settings\.proposal_levels\.\d+$/.test(path)) {
@@ -975,6 +976,7 @@
       render();
       UI.toast(`${def.label}을(를) ${p.features[id] ? "켰습니다" : "껐습니다"}.`, "ok");
     },
+    setPropOffMode(on) { PC._V.propOffMode = !!on; render(); },
     setEstView(v) { PC._V.estView = v === "matrix" ? "matrix" : "list"; render(); },
     toggleProposalOff(i, level) {   // 제안 단가표: 쓰지 않는 직무 × 등급 칸 (견적 · 인력의 등급 목록에서 빠짐)
       const r = (S.proj.settings.proposal_roles || [])[i];

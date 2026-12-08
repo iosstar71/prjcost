@@ -426,6 +426,20 @@
     });
     if (applied && onDone) onDone();   // 기억한 너비를 넣었으면 고정 열 위치를 다시 잼
   };
+  // 여러 표의 월 칸 시작 위치 맞추기 (경비 화면): 월 칸(th.m) 앞 너비가 가장 넓은 표에 맞춰, 좁은 표는 항목 칸(둘째 칸)을 그만큼 넓힘
+  Grid.alignMonths = root => {
+    const tbls = [...(root || document).querySelectorAll("table.grid")].filter(t => t.tHead && t.tHead.querySelector("th.m"));
+    if (tbls.length < 2) return;
+    const front = t => { const m = t.tHead.querySelector("th.m"); return m.getBoundingClientRect().left - t.getBoundingClientRect().left; };
+    tbls.forEach(t => { const th = t.tHead.rows[0].cells[1]; if (th && !th.classList.contains("rz-set")) { th.style.width = ""; th.style.minWidth = ""; } });
+    const target = Math.max(...tbls.map(front));
+    tbls.forEach(t => {
+      const th = t.tHead.rows[0].cells[1], d = Math.round(target - front(t));
+      if (!th || d < 1 || th.classList.contains("rz-set")) return;
+      const w = Math.round(th.getBoundingClientRect().width + d);
+      th.style.width = `${w}px`; th.style.minWidth = `${w}px`;
+    });
+  };
   Grid.resetWidths = () => { try { localStorage.removeItem(RZ_KEY); } catch (e) {} };
 
   PC.Grid = Grid;
