@@ -85,6 +85,7 @@ const has = c => { try { execFileSync("which", [c], { stdio: "ignore" }); return
       const ren = { "사업1팀": "SI사업부", "사업2팀": "AI사업부" };   // 샘플 부서 이름을 그림용으로
       p.internal_labor.concat(p.external_labor, p.general_expenses, p.custom_costs).forEach(r => { if (ren[r.dept]) r.dept = ren[r.dept]; });
       p.internal_labor[0].dept = "SI사업부"; p.internal_labor[1].dept = "AI사업부"; p.external_labor[0].dept = "AI사업부";
+      p.settings.dept_revenue_basis = "cost";   // 매출은 직접 원가 비율로 자동 (직접 입력 금액은 쓰지 않음)
       p.dept_revenue = { "SI사업부": 140000000, "AI사업부": 100000000 };
       p.phases[0].dept_revenue = { "SI사업부": 70000000, "AI사업부": 40000000 };
       p.phases[1].dept_revenue = { "SI사업부": 70000000, "AI사업부": 60000000 };

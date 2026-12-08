@@ -16,7 +16,8 @@
 | internal_labor[] | staff_id(인력ID `I-001` — 줄 하나, 한 번 정하면 그대로, 없거나 겹치면 `Model.ensureStaffIds` 가 다음 번호) · emp_id(사번 — 문자열, 프로젝트 · 연도가 바뀌어도 같은 사람. 비면 임시 ID `<project_id>-I01`, 같은 이름은 같은 값) · name · role(직접 입력) · area(영역, 마스터) · system(시스템) · dept(부서) · prop_role · prop_level(고객 제안 직무 · 등급 — 견적용 부가정보) · site(근무지, 마스터 목록) · tech_grade(기술등급 — 외주와 같은 목록) · grade(직급) · base_rate(비우면 등급 단가) · overhead_eligible(인비례 대상) · target_mm(총 MM — 달별 MM 을 고치면 그 합) · mm{YYYY-MM: MM} |
 | external_labor[] | staff_id(인력ID `E-001`) · emp_id(사번/외부 ID, 선택 — 비면 임시 ID `<project_id>-E01`, 같은 이름 + 업체는 같은 값) · name · role · area · system · dept · prop_role · prop_level · site · vendor · grade · custom_rate(적용단가, 비우면 업체 · 등급 단가) · base_rate(단가표에 없을 때) · target_mm · mm{} |
 | (인력 공통) rate_snapshot · rate_overridden · rate_override_memo | 단가 스냅샷 {base, chg1_ym, chg1_rate, chg2_ym, chg2_rate}(줄을 만들 때의 단가 — 기준정보를 바꿔도 그대로, [단가 불러오기]로 맞춤). rate_overridden = 개별단가(내부 · 외주 모두) — 단가 불러오기에서 기본으로 빠지고, 함께 맞추기를 고르면 표시 · 메모를 지움 |
-| dept_revenue | 부서별 매출 {부서 이름: 원} — 사용 기능 '복수 부서'를 켜면 [부서별] 탭에서 입력 |
+| dept_revenue | 부서별 매출 {부서 이름: 원} — 사용 기능 '복수 부서'를 켜면 [부서별매출] 탭에서 입력 (매출 기준 `settings.dept_revenue_basis` 가 `manual` 일 때만 씀, `cost` · `mm` 이면 자동) |
+| dept_common | 부서별 공통경비 {부서 이름: 원} — 공통경비 기준이 `manual`(직접 입력)일 때만 씀. 회차는 phases[i].dept_common |
 | project_type | 보고서 양식용 프로젝트 Type |
 | ot_cost | OT비용 (프로젝트 전체, 원) — 내부 인건비에 포함, 달에는 고르게 |
 | materials[] | 재료비 {category(구분), content(내용), amount(원)} — 총 원가에 포함, 달에는 고르게 |
@@ -27,7 +28,7 @@
 
 ## settings
 internal_grades[{grade, rate, chg1_ym, chg1_rate, chg2_ym, chg2_rate}] · external_grades["특급", …] · vendor_rates[{vendor, grade, rate, chg1_ym, chg1_rate, chg2_ym, chg2_rate}] · external_rates{"업체|등급": 단가}(예전 형식) ·
-areas["PMO", …](영역) · work_sites["본사", …](근무지) · systems[](시스템, 프로젝트 전용) · proposal_levels["Lvl1", …] · proposal_roles[{role, rates{등급: 원/MM}, off[등급]}](고객 제안 직무 × 등급 단가, off = 그 직무에서 쓰지 않는 등급 — 프로젝트 설정) · site_rate_factors{근무지: %}(제안 단가 가중치) · site_discount_rates{근무지: %}(견적 할인율 — 견적 PR단계 · 구매 단계 근무지 할인율의 기본값, 프로젝트 전용) · master_version{name, date} · approvers[5](보고서 결재자 이름: 기안(PM) · 검토 · 사업팀장 · 영업팀장 · 본부장) · departments["SI사업부", …](부서 — 사용 기능 '복수 부서'를 켜면 부서 화면, 이름에 '.' 대신 '·') · dept_common_basis(`cost` 직접 원가 비율 / `mm` / `revenue` / `equal` — 공통경비 나누는 기준) ·
+areas["PMO", …](영역) · work_sites["본사", …](근무지) · systems[](시스템, 프로젝트 전용) · proposal_levels["Lvl1", …] · proposal_roles[{role, rates{등급: 원/MM}, off[등급]}](고객 제안 직무 × 등급 단가, off = 그 직무에서 쓰지 않는 등급 — 프로젝트 설정) · site_rate_factors{근무지: %}(제안 단가 가중치) · site_discount_rates{근무지: %}(견적 할인율 — 견적 PR단계 · 구매 단계 근무지 할인율의 기본값, 프로젝트 전용) · master_version{name, date} · approvers[5](보고서 결재자 이름: 기안(PM) · 검토 · 사업팀장 · 영업팀장 · 본부장) · departments["SI사업부", …](부서 — 사용 기능 '복수 부서'를 켜면 부서 화면, 이름에 '.' 대신 '·') · dept_common_basis(`cost` 직접 원가 비율 / `mm` / `revenue` / `equal` / `manual` 직접 입력 — 공통경비 나누는 기준) · dept_revenue_basis(`cost` 직접 원가 비율 / `mm` / `manual` 직접 입력 — 부서 매출 나누는 기준, 예전 파일은 부서 매출이 있으면 manual) ·
 expense_accounts[{account, category, unit_amount, desc}] — category: `general` 일반경비 · `custom` 기타경비 · `mm_internal` 인비례(내부) · `mm_external` 인비례(외주), unit_amount = 인비례 기준금액(원/MM)
 - 예전 internal_overhead_ratio · external_overhead_ratio(인건비의 %)는 더 쓰지 않음 — 열 때 알리고, 저장할 때 지움
 - **단가변경** (내부 직급 · 외주업체 단가 같은 모양, 최대 2번): chg1_ym · chg1_rate(1차 변경월 YYYY-MM · 단가), chg2_ym · chg2_rate(2차). 1차는 달 · 단가가 모두 있어야 쓰고, 2차는 1차가 있고 1차보다 뒤일 때만 (`Calc.rateSteps`). 변경월만 있고 단가가 비면 변경 없음

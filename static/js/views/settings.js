@@ -134,7 +134,7 @@
       + gridTable({ order: true, list: "settings.systems", rows: st.systems || [], newLabel: "시스템 입력", cols: [text("", "시스템")] })}</div></div>`;
     else if (sub === "sites") body = `<div class="split-2 even"><div>${subHead("근무지", "인력마다 고르는 근무지 (본사 · 고객사 · 원격 …)")
       + gridTable({ order: true, list: "settings.work_sites", rows: st.work_sites || [], newLabel: "근무지 입력", cols: [text("", "근무지")] })}</div>
-      <div>${subHead("부서", "[프로젝트 설정 > 사용 기능 > 복수 부서]를 켜면 인력 · 경비에 부서 칸과 [부서별] 탭이 나타납니다")
+      <div>${subHead("부서", "[프로젝트 설정 > 사용 기능 > 복수 부서]를 켜면 인력 · 경비에 부서 칸과 [부서별매출] 탭이 나타납니다")
       + gridTable({ order: true, list: "settings.departments", rows: st.departments || [], newLabel: "부서 입력", cols: [text("", "부서")] })}</div></div>`;
     else if (sub === "accounts") body = subHead("경비 계정", "인비례 계정은 인력 MM × 기준금액(원/MM)으로 자동 계산 — 기준금액은 프로젝트마다 [경비] 탭에서 넣습니다")
       + gridTable({ order: true, list: "settings.expense_accounts", rows: st.expense_accounts || [], newLabel: "계정 입력", cols: [text("account", "계정"),
@@ -173,7 +173,7 @@
     { id: "internal", label: "내부 인력", icon: "users", view: internal, count: p => p.internal_labor.length },
     { id: "external", label: "외주 인력", icon: "partner", view: external, count: p => p.external_labor.length },
     { id: "expense", label: "경비", icon: "wallet", view: expense, count: p => p.general_expenses.length + p.custom_costs.length },
-    { id: "dept", label: "부서별", icon: "building", view: dept, show: p => M.multiDept(p) },
+    { id: "dept", label: "부서별매출", icon: "building", view: dept, show: p => M.multiDept(p) },
     { id: "phase", label: "분할계약", icon: "split", view: phase, count: p => p.phases.length },
     { id: "estimate", label: "견적서", icon: "receipt", view: estimate, count: p => p.estimate.items.length },
     { id: "stats", label: "투입현황 분석", icon: "chart", view: stats },

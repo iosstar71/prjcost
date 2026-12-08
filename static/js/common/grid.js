@@ -406,7 +406,10 @@
           const x0 = e.clientX, w0 = th.getBoundingClientRect().width;
           h.setPointerCapture(e.pointerId);
           document.body.classList.add("col-resizing");
-          const move = ev => { const w = Math.max(32, Math.round(w0 + ev.clientX - x0)); th.style.width = `${w}px`; th.style.minWidth = `${w}px`; };
+          // 끄는 동안에도 고정 열 위치(--fz*)를 다시 매겨 본문 줄이 머리글과 함께 움직이게 (한 화면에 한 번)
+          const tbl = th.closest("table"); let raf = 0;
+          const refreeze = () => { raf = 0; if (tbl && tbl.dataset.freeze && tbl.parentElement) Grid.freeze(tbl.parentElement); };
+          const move = ev => { const w = Math.max(32, Math.round(w0 + ev.clientX - x0)); th.style.width = `${w}px`; th.style.minWidth = `${w}px`; if (!raf) raf = requestAnimationFrame(refreeze); };
           const up = () => {
             h.removeEventListener("pointermove", move); h.removeEventListener("pointerup", up); h.removeEventListener("pointercancel", up);
             document.body.classList.remove("col-resizing");
@@ -429,12 +432,16 @@
   // 여러 표의 월 칸 시작 위치 맞추기 (경비 화면): 월 칸(th.m) 앞 너비가 가장 넓은 표에 맞춰, 좁은 표는 항목 칸(둘째 칸)을 그만큼 넓힘
   Grid.alignMonths = root => {
     const tbls = [...(root || document).querySelectorAll("table.grid")].filter(t => t.tHead && t.tHead.querySelector("th.m"));
-    if (tbls.length < 2) return;
+    if (!tbls.length) return;
     const front = t => { const m = t.tHead.querySelector("th.m"); return m.getBoundingClientRect().left - t.getBoundingClientRect().left; };
-    tbls.forEach(t => { const th = t.tHead.rows[0].cells[1]; if (th && !th.classList.contains("rz-set")) { th.style.width = ""; th.style.minWidth = ""; } });
-    const target = Math.max(...tbls.map(front));
+    const growTh = t => t.tHead.querySelector("th.exp-grow") || t.tHead.rows[0].cells[1];   // 남는 너비를 가질 칸 (항목 · 내용 · 계정)
+    tbls.forEach(t => { const th = growTh(t); if (th && !th.classList.contains("rz-set")) { th.style.width = ""; th.style.minWidth = ""; } });
+    // 월 칸이 다 들어가면 남는 너비까지 항목 칸이 가져 표가 화면 너비를 채움 (월 칸은 표 맨 오른쪽)
+    const t0 = tbls[0], monthsW = t0.getBoundingClientRect().right - t0.tHead.querySelector("th.m").getBoundingClientRect().left;
+    const avail = Math.floor((t0.parentElement ? t0.parentElement.clientWidth : 0) - monthsW - 2);
+    const target = Math.max(avail, ...tbls.map(front));
     tbls.forEach(t => {
-      const th = t.tHead.rows[0].cells[1], d = Math.round(target - front(t));
+      const th = growTh(t), d = Math.round(target - front(t));
       if (!th || d < 1 || th.classList.contains("rz-set")) return;
       const w = Math.round(th.getBoundingClientRect().width + d);
       th.style.width = `${w}px`; th.style.minWidth = `${w}px`;

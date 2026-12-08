@@ -510,6 +510,12 @@ const FIX = JSON.parse(fs.readFileSync(path.join(load.TESTS, "fixtures/sample_v1
     await page.click('[data-act="showTab"][data-args*="internal"]');
     const newDept = await page.evaluate(() => PC.App.S.proj.internal_labor.map(r => r.dept || ""));
     await page.click('[data-act="showTab"][data-args*="dept"]');
+    // 매출 기준 (기본 직접 원가 비율): 자동으로 계약 매출을 나눔 · 입력 칸 없음 → 직접 입력으로 바꾸면 칸
+    const autoRev = await page.evaluate(() => ({ tab: (document.querySelector('[data-act="showTab"][data-args*="dept"]') || {}).textContent.trim(), inputs: document.querySelectorAll('[data-bind^="dept_revenue."]').length, basis: PC.App.S.proj.settings.dept_revenue_basis, sum: PC.Calc.deptSummary(PC.App.S.proj, PC.App.S.calc).total.revenue, rev: PC.App.S.calc.summary.revenue }));
+    await page.selectOption(B("settings.dept_revenue_basis"), "manual");
+    await page.waitForSelector(B("dept_revenue.SI사업부"));
+    check("Dept revenue: tab named 부서별매출; default basis splits the contract revenue by direct cost (no inputs); 직접 입력 shows the inputs",
+      /부서별매출/.test(autoRev.tab) && autoRev.inputs === 0 && autoRev.basis === "cost" && autoRev.sum === autoRev.rev, JSON.stringify(autoRev));
     await page.fill(B("dept_revenue.SI사업부"), "140,000,000"); await page.keyboard.press("Tab");
     await page.fill(B("dept_revenue.AI사업부"), "100,000,000"); await page.keyboard.press("Tab");
     await page.waitForFunction(() => (PC.App.S.proj.dept_revenue || {})["AI사업부"] === 100000000, null, { timeout: 3000 }).catch(() => {});
@@ -517,6 +523,14 @@ const FIX = JSON.parse(fs.readFileSync(path.join(load.TESTS, "fixtures/sample_v1
     const dv = await page.evaluate(() => ({ rows: [...document.querySelectorAll(".dept-tbl tbody tr")].map(r => r.cells[0].innerText.trim()), total: document.querySelector(".dept-tbl tr.total").cells[7].innerText.trim(), cost: PC.App.S.calc.summary.total_cost, warn: !!document.querySelector(".note-warn"), ext: PC.Calc.deptSummary(PC.App.S.proj, PC.App.S.calc).rows.find(g => g.dept === "AI사업부").external_labor }));
     check("Departments: hidden while the 복수 부서 feature is off (even with 2 departments); turned on, staff without one go to the first department, department columns and a Department P&L tab (external staff mapped, revenue entered, total = project cost)",
       !noDept.tab && noDept.col === 0 && !oneDept && newDept.join() === "SI사업부,SI사업부" && dv.rows.join() === "SI사업부,AI사업부,합계 (통합)" && dv.total === dv.cost.toLocaleString("ko-KR") && !dv.warn && dv.ext > 0, JSON.stringify({ noDept, oneDept, newDept, dv }));
+    // 공통경비 직접 입력: 부서마다 금액 → 그대로 쓰고, 합계와 다르면 경고
+    await page.selectOption(B("settings.dept_common_basis"), "manual");
+    await page.fill(B("dept_common.SI사업부"), "1,000,000"); await page.keyboard.press("Tab");
+    await page.waitForFunction(() => (PC.App.S.proj.dept_common || {})["SI사업부"] === 1000000, null, { timeout: 3000 }).catch(() => {});
+    await page.waitForTimeout(50);
+    const cmn = await page.evaluate(() => ({ si: PC.Calc.deptSummary(PC.App.S.proj, PC.App.S.calc).rows[0].common, warn: /공통경비 입력 합/.test((document.querySelector(".note-warn") || {}).textContent || "") }));
+    await page.selectOption(B("settings.dept_common_basis"), "cost");
+    check("Dept common expense: 직접 입력 = amount per department as entered, gap to the common total warned", cmn.si === 1000000 && cmn.warn, JSON.stringify(cmn));
     // 부서 이름을 바꾸면 인력 · 매출도 따라감
     await page.click('[data-act="showTab"][data-args*="settings"]');
     await page.evaluate(id => PC.App.A.showSettings(id), "depts");
@@ -671,16 +685,16 @@ const FIX = JSON.parse(fs.readFileSync(path.join(load.TESTS, "fixtures/sample_v1
     // v1.8.0 견적: 근무지 견적 할인율 · 근무지별 제안금액 · 매트릭스 입력 · 제안 단가표 [사용 안 함] · 열 너비 맞춤(고정 열 포함)
     {
       await page.evaluate(() => { const p = PC.App.S.proj; p.features.sites = true; p.settings.site_discount_rates = { "고객사": 5 };
-        p.estimate.labor = [{ role: "PMO", level: "L5", site: "본사", mm: 2, unit_price: "", memo: "" }, { role: "개발자", level: "L3", site: "고객사", mm: 10, unit_price: "", memo: "" }];
+        const lv = p.settings.proposal_levels || [];
+        p.estimate.labor = [{ role: "PMO", level: lv[0], site: "본사", mm: 2, unit_price: "", memo: "" }, { role: "개발자", level: lv[2], site: "고객사", mm: 10, unit_price: "", memo: "" }];
         PC.App.S.tab = "estimate"; PC.App.render(); });
       const siteRows = await page.$$eval("table.est-3col tr.est-grp", rs => rs.map(r => r.cells[0].textContent.trim().split(" ")[0] + ":" + (r.cells[2].querySelector("input") || {}).placeholder));
       const prIn = page.locator('input[data-bind="estimate.stage_rates.pr.본사"]');
       await prIn.fill("2"); await prIn.press("Tab"); await page.waitForTimeout(150);
       const prRate = await page.evaluate(() => { const e = PC.App.S.proj.estimate, g = PC.Calc.calculateEstimate(e, PC.App.S.proj.settings).stages.pr.groups.find(x => x.key === "본사"); return `${e.stage_rates.pr["본사"]}:${g.rate}`; });
       await page.click('[data-act="setEstView"][data-args*="matrix"]');
-      const cell = page.locator('input[data-bind="_estcell"][value=""]').first(), want = JSON.parse(await cell.getAttribute("data-cell"));
-      await cell.fill("3"); await cell.press("Tab"); await page.waitForTimeout(150);
-      const added = await page.evaluate(w => PC.App.S.proj.estimate.labor.some(l => l.role === w[0] && l.level === w[1] && String(l.site || "") === w[2] && l.mm === 3) && PC.App.S.proj.estimate.labor.length === 3, want);
+      const mx = await page.evaluate(() => ({ inputs: document.querySelectorAll("table.est-mx input").length, roles: [...document.querySelectorAll("table.est-mx tbody tr:not(.est-mx-sum)")].map(r => r.cells.length > 1 ? r.cells[1].textContent.trim() : "(" + r.textContent.trim().slice(0, 40) + ")").join(), amt: !!document.querySelector("table.est-mx tr.est-mx-sum .est-mx-amt") }));
+      const added = mx.inputs === 0 && mx.roles === "PMO,개발자" && mx.amt;
       await page.click('[data-act="setEstView"][data-args*="list"]');
       await page.evaluate(() => { PC.App.S.tab = "settings"; PC.App.A.showSettings("proposal_rates"); });
       const off0 = await page.$$eval("td.prop-off", x => x.length);
@@ -695,10 +709,18 @@ const FIX = JSON.parse(fs.readFileSync(path.join(load.TESTS, "fixtures/sample_v1
       const fz = await page.evaluate(() => ({ set: [...document.querySelectorAll("#panel table.grid thead th.fz")].filter(th => th.classList.contains("rz-set")).length, all: document.querySelectorAll("#panel table.grid thead th.fz").length }));
       await page.evaluate(() => { PC.Grid.resetWidths(); PC.App.S.tab = "expense"; PC.App.render(); });
       const monthX = await page.$$eval("#panel table.grid", ts => [...new Set(ts.filter(t => t.querySelector("th.m")).map(t => Math.round(t.querySelector("th.m").getBoundingClientRect().left)))]);
+      const fit12 = await page.evaluate(() => { const t = document.querySelector("#panel table.grid th.m").closest("table"); return [PC.App.S.calc.months.length, Math.round(t.getBoundingClientRect().width), t.parentElement.clientWidth, [...t.tHead.rows[0].cells].filter(c => !c.classList.contains("m")).map(c => c.textContent.trim().slice(0, 6) + ":" + Math.round(c.getBoundingClientRect().width) + (c.classList.contains("rz-set") ? "*" : "")).join(" ")]; });
       await page.evaluate(() => { PC.App.S.tab = "internal"; PC.App.render(); });
-      check("Expense: month columns start at the same x in every expense table", monthX.length === 1, JSON.stringify(monthX));
+      check("Expense: month columns start at the same x in every expense table; 12 months fit without scrolling", monthX.length === 1 && (fit12[0] > 12 || fit12[1] <= fit12[2]), JSON.stringify({ monthX, fit12 }));
+      // 고정 열 너비를 끄는 동안에도 본문 줄이 머리글과 함께 움직임
+      await page.evaluate(() => { PC.App.S.tab = "internal"; PC.App.render(); });
+      const hb = await (await page.$("#panel table.grid[data-freeze] thead th.fz:nth-child(2) .col-rz")).boundingBox();
+      await page.mouse.move(hb.x + 2, hb.y + 5); await page.mouse.down(); await page.mouse.move(hb.x + 80, hb.y + 5, { steps: 5 }); await page.waitForTimeout(50);
+      const dragX = await page.evaluate(() => { const t = document.querySelector("#panel table.grid[data-freeze]"); return [t.tHead.rows[0].cells[2], t.tBodies[0].rows[0].cells[2]].map(c => Math.round(c.getBoundingClientRect().left)); });
+      await page.mouse.up(); await page.evaluate(() => { PC.Grid.resetWidths(); PC.App.render(); });
+      check("Frozen columns: while dragging a header width, body cells move with the header", dragX[0] === dragX[1], JSON.stringify(dragX));
       check("Estimate v1.8.0: per-site rows with site discount, matrix cell creates a row, proposal cell can be set unused, header double-click fits frozen columns too",
-        /^본사:/.test(siteRows[0]) && siteRows[1] === "고객사:5" && prRate === "2:2" && added && offCnt === 1 && fz.all > 0 && fz.set === fz.all, JSON.stringify({ siteRows, prRate, added, offCnt, w0, fz }));
+        /^본사:/.test(siteRows[0]) && siteRows[1] === "고객사:5" && prRate === "2:2" && added && offCnt === 1 && fz.all > 0 && fz.set === fz.all, JSON.stringify({ siteRows, prRate, mx, offCnt, w0, fz }));
     }
     // 기본 양식: 프로그램을 바꾼 뒤 폴더 양식이 다르면 물음 → [그대로 두기] = 버전만 기록 + 사업검토서 창에 '새 양식 있음' → [최신 양식 업데이트] = 이전 양식 backups 로
     await page.evaluate(async () => {

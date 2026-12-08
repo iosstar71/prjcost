@@ -190,17 +190,17 @@
     const modesFor = r => modesOf(p, r);
     const accounts = (p.settings.expense_accounts || []).filter(a => a.category === cat).map(a => `<option value="${esc(a.account)}"></option>`).join("");
     const leftCols = [
-      { b: "name", t: "text", l: "계정", th: `<th class="l">계정 / 항목</th>`, cell: (r, base, i) => `<td class="l"><div class="name-fx-wrap">${inp(`${base}.name`, r.name, { cls: "w-lg", list: `acc_${list}`, label: "계정" })}${r._sim_src === "ai" || r._sim_virtual ? '<span class="sim-virt-tag" title="시나리오 시뮬레이션에서 자동 생성된 행">시뮬생성</span>' : ""}${(r.dist_mode === "pct_revenue" || r.dist_mode === "pct_cost") ? "" : fxBadge(p, list, i, r)}</div></td>` },
-      ...(M.multiDept(p) ? [{ b: "dept", t: "dept", l: "부서", th: `<th title="비우면 공통 — 부서별 손익에서 기준에 따라 나눔">부서</th>`, cell: (r, base) => `<td>${sel(`${base}.dept`, r.dept || "", [{ v: "", t: "공통" }].concat(deptChoices(p)), { label: "부서", cls: "s-md" })}</td>` }] : []),
-      { b: "dist_mode", t: "mode", l: "분배", th: `<th>분배 방식</th>`, cell: (r, base) => `<td>${sel(`${base}.dist_mode`, r.dist_mode || "equal_total", modesFor(r), { label: "분배 방식", cls: "s-mode" })}</td>` },
-      { b: "@amount", t: "num", l: "금액", th: `<th title="총액 균등: 전체 금액 / 매달 같은 금액: 한 달 금액 / 비율(%): 매출·직접원가 대비 %">입력 금액 · 비율</th>`, cell: (r, base) => {
+      { b: "name", t: "text", l: "계정", th: `<th class="l exp-grow">계정 / 항목</th>`, cell: (r, base, i) => `<td class="l"><div class="name-fx-wrap">${inp(`${base}.name`, r.name, { cls: "w-lg", list: `acc_${list}`, label: "계정" })}${r._sim_src === "ai" || r._sim_virtual ? '<span class="sim-virt-tag" title="시나리오 시뮬레이션에서 자동 생성된 행">시뮬생성</span>' : ""}${(r.dist_mode === "pct_revenue" || r.dist_mode === "pct_cost") ? "" : fxBadge(p, list, i, r)}</div></td>` },
+      ...(M.multiDept(p) ? [{ b: "dept", t: "dept", l: "부서", th: `<th class="exp-dept" title="비우면 공통 — 부서별 손익에서 기준에 따라 나눔">부서</th>`, cell: (r, base) => `<td>${sel(`${base}.dept`, r.dept || "", [{ v: "", t: "공통" }].concat(deptChoices(p)), { label: "부서", cls: "s-md" })}</td>` }] : []),
+      { b: "dist_mode", t: "mode", l: "분배", th: `<th class="exp-mode">분배 방식</th>`, cell: (r, base) => `<td>${sel(`${base}.dist_mode`, r.dist_mode || "equal_total", modesFor(r), { label: "분배 방식", cls: "s-mode" })}</td>` },
+      { b: "@amount", t: "num", l: "금액", th: `<th class="exp-amt" title="총액 균등: 전체 금액 / 매달 같은 금액: 한 달 금액 / 비율(%): 매출·직접원가 대비 %">입력 금액 · 비율</th>`, cell: (r, base) => {
         if (r.dist_mode === "manual") return `<td class="c"><span class="tag">달마다</span></td>`;
         if (r.dist_mode === "by_phase") return `<td class="c"><button type="button" class="tag tag-link" data-act="showTab" data-args="${args("phase")}" title="[분할계약]의 회차별 경비 표에서 회차마다 금액을 넣습니다">회차별</button></td>`;
         if (r.dist_mode === "pct_revenue" || r.dist_mode === "pct_cost") return `<td>${inp(`${base}.rate_input`, r.rate_input || "", { type: "number", step: "0.1", kind: "num", cls: "w-sm", ph: "0", label: "비율(%)" })}<span class="cell-cost">${r.dist_mode === "pct_revenue" ? "매출 %" : "직접원가 %"}</span></td>`;
         const isFx = p.fx_enabled && r.currency && r.currency !== baseCur;
         return `<td>${fxInpWrap(isFx, r.currency, inp(r.dist_mode === "fill_all" ? `${base}.unit_input` : `${base}.total_input`, r.dist_mode === "fill_all" ? r.unit_input : r.total_input, { money: true, cls: "w-md", label: "입력 금액" }))}</td>`;
       } },
-      { b: "@total", t: "skip", l: "합계", th: `<th>합계</th>`, cell: r => {
+      { b: "@total", t: "skip", l: "합계", th: `<th class="exp-tot">합계</th>`, cell: r => {
         const isPct = r.dist_mode === "pct_revenue" || r.dist_mode === "pct_cost";
         const isFx = !isPct && p.fx_enabled && r.currency && r.currency !== baseCur;
         const mainAmt = isFx ? fxAmt(r.orig_total_cost !== undefined ? r.orig_total_cost : r.total_cost, r.currency) : won(r.total_cost);
@@ -260,22 +260,22 @@
           return `<td class="num">${isFx ? fxFmt(v, cur) : won(v)}<span class="cell-cost">${mmFmt(o.mm_monthly[m])} MM</span></td>`;
         }).join("")}</tr>`;
     }).join("");
-    const mmHead = `<tr><th class="w-del"></th><th class="l">계정</th><th>대상 인력</th><th>기준금액 (/MM)</th><th>합계</th>${months.map(m => `<th class="m">${esc(m.slice(2).replace("-", "."))}</th>`).join("")}</tr>`;
+    const mmHead = `<tr><th class="w-del"></th><th class="l exp-grow">계정</th><th class="exp-mode">대상 인력</th><th class="exp-amt">기준금액 (/MM)</th><th class="exp-tot">합계</th>${months.map(m => `<th class="m">${esc(m.slice(2).replace("-", "."))}</th>`).join("")}</tr>`;
     const totalAll = b.general_expense + b.internal_overhead + b.external_overhead + b.custom_cost;
     return head("wallet", "경비 · 재료비", `${b.material ? `재료 ${won(b.material)} · ` : ""}일반 ${won(b.general_expense)} · 인비례 ${won(b.internal_overhead + b.external_overhead)} · 기타 ${won(b.custom_cost)} = ${won(totalAll + b.material)}`, "")
       + `<div class="stack">
       <section>${subHead("일반경비", "금액을 넣고 달에 나누는 방식을 고릅니다 · " + GRID_HINT, (isSb ? sandboxDiffChip(genDiff.size, sbOnly) : "") + btn("일반경비", "addRow", ["general_expenses"], "sm", "", "plus"))}${expenseGrid("general_expenses", p, c, "일반경비", isSb ? genDiff : null, genFilter)}</section>
       <section>${subHead("재료비", "구분 · 내용 · 분배 방식 · 금액 — 총액 균등/투입월/공수 비례 또는 월별 직접 입력 · " + GRID_HINT, (isSb ? sandboxDiffChip(matDiff.size, sbOnly) : "") + btn("재료비", "addRow", ["materials"], "sm", "", "plus"))}
         ${gridTable({ list: "materials", rows: d.materials || [], newLabel: "구분 입력", freezeTo: "content", rowCls: isSb ? (_r, i) => [matDiff.has(i) ? "sim-diff-row" : "", matFilter && !matDiff.has(i) ? "sim-diff-hidden" : ""].filter(Boolean).join(" ") : null, cols: [
-          { b: "category", t: "text", l: "구분", th: `<th class="l">구분</th>`, cell: (r, base, i) => `<td class="l"><div class="name-fx-wrap">${inp(`${base}.category`, r.category, { cls: "w-md", label: "구분" })}${fxBadge(p, "materials", i, r)}</div></td>` },
-          { b: "content", t: "text", l: "내용", th: `<th class="l">내용</th>`, cell: (r, base) => `<td class="l">${inp(`${base}.content`, r.content, { cls: "w-lg", label: "내용" })}</td>` },
-          { b: "dist_mode", t: "mode", l: "분배", th: `<th>분배 방식</th>`, cell: (r, base) => `<td>${sel(`${base}.dist_mode`, r.dist_mode || "equal_total", MAT_MODES, { label: "분배 방식", cls: "s-mode" })}</td>` },
-          { b: "@amount", t: "num", l: "금액", th: `<th>입력 금액</th>`, cell: (r, base) => {
+          { b: "category", t: "text", l: "구분", th: `<th class="l exp-cat">구분</th>`, cell: (r, base, i) => `<td class="l"><div class="name-fx-wrap">${inp(`${base}.category`, r.category, { cls: "w-md", label: "구분" })}${fxBadge(p, "materials", i, r)}</div></td>` },
+          { b: "content", t: "text", l: "내용", th: `<th class="l exp-grow">내용</th>`, cell: (r, base) => `<td class="l">${inp(`${base}.content`, r.content, { cls: "w-lg", label: "내용" })}</td>` },
+          { b: "dist_mode", t: "mode", l: "분배", th: `<th class="exp-mode">분배 방식</th>`, cell: (r, base) => `<td>${sel(`${base}.dist_mode`, r.dist_mode || "equal_total", MAT_MODES, { label: "분배 방식", cls: "s-mode" })}</td>` },
+          { b: "@amount", t: "num", l: "금액", th: `<th class="exp-amt">입력 금액</th>`, cell: (r, base) => {
             if (r.dist_mode === "manual") return `<td class="c"><span class="tag">달마다</span></td>`;
             const isFx = p.fx_enabled && r.currency && r.currency !== baseCur;
             return `<td>${fxInpWrap(isFx, r.currency, inp(`${base}.amount`, r.amount, { money: true, cls: "w-md", label: "금액" }))}</td>`;
           } },
-          { b: "@total", t: "skip", l: "합계", th: `<th>합계</th>`, cell: r => {
+          { b: "@total", t: "skip", l: "합계", th: `<th class="exp-tot">합계</th>`, cell: r => {
             const isFx = p.fx_enabled && r.currency && r.currency !== baseCur;
             const mainAmt = isFx ? fxAmt(r.orig_total_cost !== undefined ? r.orig_total_cost : r.total_cost, r.currency) : won(r.total_cost);
             return `<td class="num exp-total-cell"><b>${mainAmt}</b>${isFx ? `<span class="cell-cost">${won(r.total_cost)}</span>` : ""}</td>`;
@@ -491,40 +491,45 @@
       rowCls: l => (l.missing || isOff(l) ? "bad-row" : "") });
 
     // ---- 인건비 매트릭스 (근무지 × 제안 직무 × 제안 등급 → 견적 MM). 근무지 칸은 줄마다 두고 화면에서만 합쳐 보임 (칸 위치로 이동하는 표라)
+    // 매트릭스 보기 (읽기 전용): 근무지 × 직무(MM 이 있는 줄만) × 등급 — 칸 = 견적 MM 과 제안 단가, 합계 = MM 과 금액
     const matrix = () => {
       const groups = showSite ? sites.concat(est.labor.some(l => !l.site || !sites.includes(l.site)) ? [""] : []) : [null];
-      let rowNo = 0;
-      const body = groups.map(g => {
+      const mmTxt = v => (v ? v.toFixed(2) : "");
+      const pair = (mm, sub, cls) => (mm ? `<b class="est-mx-mm">${mm.toFixed(2)}</b><span class="${cls}">${sub}</span>` : "");
+      const allMm = {}, allAmt = {};
+      const parts = groups.map(g => {
         const inG = l => g === null || (g === "" ? (!l.site || !sites.includes(l.site)) : l.site === g);
         const lvMm = {}, lvAmt = {};
         const gl = g === null ? "인건비" : (g || "근무지 미지정");
-        const badge = g ? [PC.Calc.siteRateFactor(st, g) !== 100 ? `<span class="muted fs-xs">단가 ×${PC.Calc.siteRateFactor(st, g)}%</span>` : "", PC.Calc.siteDiscountRate(st, g) ? `<span class="muted fs-xs">할인 ${PC.Calc.siteDiscountRate(st, g)}%</span>` : ""].join("") : "";
-        const rRows = (st.proposal_roles || []).map((r, ri) => {
+        const badge = g && PC.Calc.siteRateFactor(st, g) !== 100 ? `<span>단가 ×${PC.Calc.siteRateFactor(st, g)}%</span>` : "";
+        const roles = (st.proposal_roles || []).map(r => r.role).concat(est.labor.filter(inG).map(l => l.role)).filter((x, i, a) => x && a.indexOf(x) === i);
+        const rows = roles.map(role => {
+          const r = (st.proposal_roles || []).find(x => x.role === role) || { role, off: [] };
           let rMm = 0, rAmt = 0;
           const cells = levels.map(lv => {
-            const hit = est.labor.filter(l => inG(l) && l.role === r.role && l.level === lv);
+            const hit = est.labor.filter(l => inG(l) && l.role === role && l.level === lv);
             const mm = hit.reduce((a, l) => a + num(l.mm), 0), amt = hit.reduce((a, l) => a + num(l.amount), 0);
             rMm += mm; rAmt += amt; lvMm[lv] = (lvMm[lv] || 0) + mm; lvAmt[lv] = (lvAmt[lv] || 0) + amt;
             const off = (r.off || []).includes(lv);
-            if (hit.length > 1) return `<td class="num est-mx-multi" title="줄 ${hit.length}개 — [목록]에서 고치세요">${mm.toFixed(2)}</td>`;
-            if (off && !mm) return `<td class="est-mx-off" title="${esc(`${r.role} ${lv}`)}: 사용 안 함"></td>`;
-            const cell = esc(JSON.stringify([r.role, lv, g === null ? "" : g]));
-            // 제안 단가: 줄이 있으면 그 줄에 적용된 단가(직접 입력 포함), 없으면 제안 단가표 × 근무지 가중치
-            const rate = hit.length ? num(hit[0].applied_rate) : PC.Calc.proposalRate(st, r.role, lv, g || "");
-            const own = hit.length && !PC.isBlank(hit[0].unit_price);
-            return `<td class="est-mx-cell${off ? " est-mx-bad" : ""}"${off ? ` title="${esc(`${r.role} ${lv}`)}: 사용 안 함 칸 — MM 을 지우거나 다른 등급으로"` : ""}>${mmInp("_estcell", mm || "", `${g || ""} ${r.role} ${lv} 견적 MM`.trim(), "mm").replace('data-bind="_estcell"', `data-bind="_estcell" data-cell="${cell}"`).replace('placeholder="0.00"', 'placeholder=""')}<span class="est-mx-rate${own ? " own" : ""}"${own ? ' title="[목록]에서 직접 넣은 단가"' : ""}>${rate ? won(rate) : "-"}</span></td>`;
+            if (!mm) return `<td class="${off ? "est-mx-off" : ""}"${off ? ` title="${esc(`${role} ${lv}`)}: 사용 안 함"` : ""}></td>`;
+            // 제안 단가: 그 칸 줄에 적용된 단가 (줄이 둘 이상이면 금액 ÷ MM), 목록에서 직접 넣은 단가는 파란 글자
+            const own = hit.some(l => !PC.isBlank(l.unit_price)), rate = hit.length > 1 ? amt / mm : num(hit[0].applied_rate);
+            return `<td class="num est-mx-cell${off ? " est-mx-bad" : ""}"${off ? ` title="${esc(`${role} ${lv}`)}: 사용 안 함 등급 — [목록]에서 고치세요"` : hit.length > 1 ? ` title="줄 ${hit.length}개 (평균 단가)"` : ""}>${pair(mm, won(rate), `est-mx-rate${own ? " own" : ""}`)}</td>`;
           }).join("");
-          return `<tr data-row="${rowNo++}"><td class="est-mx-site${ri === 0 ? " first" : ""}">${ri === 0 ? `<b>${esc(gl)}</b>${badge}` : ""}</td><td class="l est-mx-role">${esc(r.role)}</td>${cells}<td class="num">${rMm ? rMm.toFixed(2) : ""}</td><td class="num">${rAmt ? won(rAmt) : ""}</td></tr>`;
-        }).join("");
+          return rMm ? { html: `${cells}<td class="num est-mx-cell">${mmTxt(rMm)}</td><td class="num est-mx-cell">${won(rAmt)}</td>`, role } : null;
+        }).filter(Boolean);
+        if (!rows.length) return "";
+        levels.forEach(lv => { allMm[lv] = (allMm[lv] || 0) + (lvMm[lv] || 0); allAmt[lv] = (allAmt[lv] || 0) + (lvAmt[lv] || 0); });
         const tMm = Object.values(lvMm).reduce((a, b) => a + b, 0), tAmt = Object.values(lvAmt).reduce((a, b) => a + b, 0);
-        return rRows
-          + `<tr class="est-mx-sum"><td class="est-mx-site"></td><td class="l">합계 MM</td>${levels.map(lv => `<td class="num">${(lvMm[lv] || 0).toFixed(2)}</td>`).join("")}<td class="num"><b>${tMm.toFixed(2)}</b></td><td></td></tr>`
-          + `<tr class="est-mx-sum last"><td class="est-mx-site"></td><td class="l">금액</td>${levels.map(lv => `<td class="num">${lvAmt[lv] ? won(lvAmt[lv]) : "-"}</td>`).join("")}<td></td><td class="num"><b>${won(tAmt)}</b></td></tr>`;
-      }).join("");
-      return `<div class="tbl-wrap"><table class="grid est-mx"><thead><tr><th class="l">${showSite ? "근무지" : ""}</th><th class="l">직무 / 등급</th>${levels.map(l => `<th>${esc(l)}</th>`).join("")}<th>MM 합계</th><th class="est-amt-th">금액</th></tr></thead><tbody>${(st.proposal_roles || []).length ? body : empty(levels.length + 4, "제안 직무가 없습니다.")}</tbody></table></div>`
-        + `<div class="est-mx-foot muted fs-sm">칸에 견적 MM 을 넣으면 그 ${showSite ? "근무지 · " : ""}직무 · 등급의 줄이 생깁니다 (단가 · 비고는 [목록]에서). 회색 칸 = 제안 단가표에서 [사용 안 함]. 인건비 소계 ${won(est.labor_total)} · 견적 MM ${estMm.toFixed(2)}</div>`;
+        return rows.map((x, i) => `<tr><td class="est-mx-site${i === 0 ? " first" : ""}">${i === 0 ? `<b>${esc(gl)}</b>${badge}` : ""}</td><td class="l est-mx-role">${esc(x.role)}</td>${x.html}</tr>`).join("")
+          + `<tr class="est-mx-sum"><td class="est-mx-site"></td><td class="l">합계</td>${levels.map(lv => `<td class="num est-mx-cell">${pair(lvMm[lv] || 0, won(lvAmt[lv] || 0), "est-mx-amt")}</td>`).join("")}<td class="num est-mx-cell">${pair(tMm, "", "")}</td><td class="num est-mx-cell"><span class="est-mx-amt">${won(tAmt)}</span></td></tr>`;
+      }).filter(Boolean);
+      const allT = Object.values(allMm).reduce((a, b) => a + b, 0);
+      const grand = parts.length > 1 ? `<tr class="est-mx-sum est-mx-grand"><td class="est-mx-site first"><b>전체</b></td><td class="l">합계</td>${levels.map(lv => `<td class="num est-mx-cell">${pair(allMm[lv] || 0, won(allAmt[lv] || 0), "est-mx-amt")}</td>`).join("")}<td class="num est-mx-cell">${pair(allT, "", "")}</td><td class="num est-mx-cell"><span class="est-mx-amt">${won(est.labor_total)}</span></td></tr>` : "";
+      return `<div class="tbl-wrap"><table class="grid est-mx"><thead><tr><th class="l">${showSite ? "근무지" : ""}</th><th class="l">직무 / 등급</th>${levels.map(l => `<th>${esc(l)}</th>`).join("")}<th>MM 합계</th><th class="est-amt-th">금액</th></tr></thead><tbody>${parts.length ? parts.join("") + grand : empty(levels.length + 4, "견적 MM 이 있는 줄이 없습니다 — [목록]에서 넣으세요.")}</tbody></table></div>`
+        + `<div class="est-mx-foot muted fs-sm">보기 전용 — 고치려면 [목록]에서. 칸 = 견적 MM · 그 아래 제안 단가 (파란 글자 = 목록에서 직접 넣은 단가), 합계 줄 = MM · 금액. 인건비 소계 ${won(est.labor_total)} · 견적 MM ${estMm.toFixed(2)}</div>`;
     };
-    const viewSeg = `<div class="seg est-view-seg" role="tablist" aria-label="견적 인건비 보기">${[["list", "목록"], ["matrix", "매트릭스"]].map(([v, t]) => `<button type="button" class="seg-btn${estView === v ? " active" : ""}" data-act="setEstView" data-args="${args(v)}">${t}</button>`).join("")}</div>`;
+    const viewSeg = `<div class="seg est-view-seg" role="tablist" aria-label="견적 인건비 보기">${[["list", "목록"], ["matrix", "매트릭스 보기"]].map(([v, t]) => `<button type="button" class="seg-btn${estView === v ? " active" : ""}" data-act="setEstView" data-args="${args(v)}">${t}</button>`).join("")}</div>`;
 
     // ---- 기타 항목 (표준 그리드) ----
     const itemCols = [
@@ -542,22 +547,25 @@
     const SK = ["initial", "pr", "purchase"];
     const stCls = k => (k === "initial" ? "col-base" : activeStage === k ? "col-sim" : "");
     const gName = g => (g.items ? "할인 항목 (SW · HW 등)" : !showSite ? "인건비" : (g.site || "근무지 미지정"));
-    const rateCell = (k, gi) => {
+    // PR단계 · 구매 견적은 [할인율 | 금액] 두 열 (금액이 할인율 아래로 내려가 줄이 높아지지 않게)
+    const C = (k, amt, rate, cls) => (k === "initial" ? `<td class="num ${stCls(k)}${cls ? ` ${cls}` : ""}">${amt}</td>`
+      : `<td class="num est-rate-td ${stCls(k)}">${rate || ""}</td><td class="num ${stCls(k)}${cls ? ` ${cls}` : ""}">${amt}</td>`);
+    const rateInp = (k, gi) => {
       const g = est.stages[k].groups[gi], label = `${gName(g)} ${stageNames[k]} 할인율(%)`, cur = ((p.estimate.stage_rates || {})[k] || {})[g.key];
-      return `<td class="num ${stCls(k)}"><div class="est-rate-cell"><span class="est-disc-inp">${inp(`estimate.stage_rates.${k}.${g.key}`, cur === undefined ? "" : cur, { type: "number", step: "0.1", kind: "blank-num", cls: "w-xs", ph: String(g.default_rate), label })} %</span><span class="cell-cost">${won(g.amount)}</span></div></td>`;
+      return `<span class="est-disc-inp">${inp(`estimate.stage_rates.${k}.${g.key}`, cur === undefined ? "" : cur, { type: "number", step: "0.1", kind: "blank-num", cls: "w-xs", ph: String(g.default_rate), label })} %</span>`;
     };
-    const groupRows = est.stages.initial.groups.map((g, gi) => `<tr class="est-grp"><td class="l">${esc(gName(g))}${!g.items && showSite && g.site && PC.Calc.siteDiscountRate(st, g.site) ? ` <span class="muted fs-xs">기본 할인 ${PC.Calc.siteDiscountRate(st, g.site)}%</span>` : ""}</td><td class="num col-base">${won(g.base)}</td>${rateCell("pr", gi)}${rateCell("purchase", gi)}</tr>`).join("");
+    const groupRows = est.stages.initial.groups.map((g, gi) => `<tr class="est-grp"><td class="l">${esc(gName(g))}${!g.items && showSite && g.site && PC.Calc.siteDiscountRate(st, g.site) ? ` <span class="muted fs-xs">기본 할인 ${PC.Calc.siteDiscountRate(st, g.site)}%</span>` : ""}</td>${SK.map(k => C(k, won(k === "initial" ? g.base : est.stages[k].groups[gi].amount), k === "initial" ? "" : rateInp(k, gi))).join("")}</tr>`).join("");
     const stageTable = `<div class="tbl-wrap"><table class="est-3col"><thead><tr>
         <th class="l">견적 단계</th>
-        ${SK.map(k => `<th class="${stCls(k)}"><div class="est-stage-hd"><span>${stageNames[k]}</span>${activeStage === k ? '<span class="tag ok">선택</span>' : ""}</div></th>`).join("")}
+        ${SK.map(k => `${k === "initial" ? "" : `<th class="est-rate-td ${stCls(k)}">할인율</th>`}<th class="${stCls(k)}"><div class="est-stage-hd"><span>${stageNames[k]}</span>${activeStage === k ? '<span class="tag ok">선택</span>' : ""}</div></th>`).join("")}
       </tr></thead><tbody>
-        <tr><td class="l">할인 대상 합계 (인건비 + 할인 항목)</td>${SK.map(k => `<td class="num ${stCls(k)}">${won(est.discountable_subtotal)}</td>`).join("")}</tr>
+        <tr><td class="l">할인 대상 합계 (인건비 + 할인 항목)</td>${SK.map(k => C(k, won(est.discountable_subtotal))).join("")}</tr>
         ${groupRows}
-        <tr><td class="l">할인 금액${est.stages.pr.rate || est.stages.purchase.rate ? ` <span class="muted fs-xs">(실효 할인율 PR ${est.stages.pr.rate}% · 구매 ${est.stages.purchase.rate}%)</span>` : ""}</td>${SK.map(k => `<td class="num ${stCls(k)}">${est.stages[k].discount ? `− ${won(est.stages[k].discount)}` : "-"}</td>`).join("")}</tr>
-        <tr><td class="l">절사 ${sel("estimate.round_unit", String(p.estimate.round_unit || 100000), ROUND_UNITS, { kind: "num", label: "절사 단위", cls: "s-md" })}</td>${SK.map(k => `<td class="num ${stCls(k)}">${est.stages[k].truncation ? `− ${won(est.stages[k].truncation)}` : "-"}</td>`).join("")}</tr>
-        ${est.fixed_items_total > 0 ? `<tr class="auto"><td class="l">비할인 고정비 합산 (해외 출장비 등)</td>${SK.map(k => `<td class="num ${stCls(k)}">+ ${won(est.fixed_items_total)}</td>`).join("")}</tr>` : ""}
-        <tr class="total"><td class="l">단계별 견적 금액 (공급가액)</td>${SK.map(k => `<td class="num ${stCls(k)} est-stage-amt">${won(est.stages[k].supply_total)}</td>`).join("")}</tr>
-        <tr><td class="l">계약 매출 반영</td>${SK.map(k => `<td class="num ${stCls(k)}">${btn(activeStage === k && est.applied_to_revenue ? "적용 중" : `${{ initial: "최초 견적", pr: "PR단계", purchase: "구매 견적" }[k]} 적용`, "applyEstimate", [k], activeStage === k ? "primary sm" : "sm", `${stageNames[k]} 금액을 계약 매출에 반영`)}</td>`).join("")}</tr>
+        <tr><td class="l">할인 금액</td>${SK.map(k => C(k, est.stages[k].discount ? `− ${won(est.stages[k].discount)}` : "-", est.stages[k].rate ? `<span class="muted fs-xs" title="전체 할인 대상 합계 기준 실효 할인율">실효 ${est.stages[k].rate}%</span>` : "")).join("")}</tr>
+        <tr><td class="l">절사 ${sel("estimate.round_unit", String(p.estimate.round_unit || 100000), ROUND_UNITS, { kind: "num", label: "절사 단위", cls: "s-md" })}</td>${SK.map(k => C(k, est.stages[k].truncation ? `− ${won(est.stages[k].truncation)}` : "-")).join("")}</tr>
+        ${est.fixed_items_total > 0 ? `<tr class="auto"><td class="l">비할인 고정비 합산 (해외 출장비 등)</td>${SK.map(k => C(k, `+ ${won(est.fixed_items_total)}`)).join("")}</tr>` : ""}
+        <tr class="total"><td class="l">단계별 견적 금액 (공급가액)</td>${SK.map(k => C(k, won(est.stages[k].supply_total), "", "est-stage-amt")).join("")}</tr>
+        <tr><td class="l">계약 매출 반영</td>${SK.map(k => `<td class="num ${stCls(k)}"${k === "initial" ? "" : ' colspan="2"'}>${btn(activeStage === k && est.applied_to_revenue ? "적용 중" : `${{ initial: "최초 견적", pr: "PR단계", purchase: "구매 견적" }[k]} 적용`, "applyEstimate", [k], activeStage === k ? "primary sm" : "sm", `${stageNames[k]} 금액을 계약 매출에 반영`)}</td>`).join("")}</tr>
       </tbody></table></div>`;
 
     return head("receipt", "견적서", est.applied_to_revenue ? `${stageNames[activeStage] || "견적"} 금액이 계약 매출에 적용됨` : "근무지별 제안 단가 · 최초 / PR단계 / 구매 견적 3단계 비교 · 비할인 고정비",

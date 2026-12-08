@@ -479,7 +479,7 @@
     const f = m[1] === "areas" ? "area" : "dept";
     const lists = f === "area" ? [p.internal_labor, p.external_labor] : [p.internal_labor, p.external_labor, p.general_expenses, p.custom_costs];
     lists.forEach(l => l.forEach(r => { if (r[f] === oldV) r[f] = newV; }));
-    if (f === "dept") [p.dept_revenue].concat(p.phases.map(ph => ph.dept_revenue)).forEach(m => { if (m && oldV in m) { m[newV] = m[oldV]; delete m[oldV]; } });
+    if (f === "dept") [p.dept_revenue, p.dept_common].concat(p.phases.map(ph => ph.dept_revenue), p.phases.map(ph => ph.dept_common)).forEach(m => { if (m && oldV in m) { m[newV] = m[oldV]; delete m[oldV]; } });
   }
   // 총 MM = 프로젝트 기간 달별 MM 의 합
   function syncTotal(row) {
@@ -542,22 +542,6 @@
         if (ok) apply();
         else { el.value = prevMode; render(); }
       });
-      return;
-    }
-
-    // 1-0) 견적서 매트릭스 칸: 근무지 · 직무 · 등급의 견적 MM (줄이 없으면 만들고, 0 이고 단가 · 비고가 없으면 줄을 지움)
-    if (path === "_estcell") {
-      const [role, level, site] = JSON.parse(el.dataset.cell || "[]"), L = S.proj.estimate.labor;
-      const hit = L.filter(l => l.role === role && l.level === level && String(l.site || "") === site);
-      if (hit.length > 1) return render();
-      if (num(hit.length ? hit[0].mm : 0) === num(v)) return;
-      pushUndo();
-      if (hit.length) {
-        const l = hit[0];
-        if (!v && PC.isBlank(l.unit_price) && !String(l.memo || "").trim()) L.splice(L.indexOf(l), 1); else l.mm = v || "";
-      } else if (v) L.push({ role, level, site, mm: v, unit_price: "", memo: "" });
-      clearTimeout(onInput.t);
-      onInput.t = setTimeout(render, 0);   // Tab 으로 다음 칸에 간 뒤 다시 그림
       return;
     }
 

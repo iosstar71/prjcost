@@ -26,16 +26,17 @@
     external: [["external_grades", "names", "기술등급"], ["vendor_rates", "keyed", "외주업체 단가", v => `${v.vendor} · ${v.grade}`, RATE_F]],
     proposal: [["proposal_levels", "names", "제안 등급"], ["proposal_roles", "keyed", "제안 직무", r => r.role, ["rates", "off"]], ["site_rate_factors", "map", "근무지 가중치(%)"], ["site_discount_rates", "map", "근무지 견적 할인율(%)"]],
     accounts: [["expense_accounts", "keyed", "경비 계정", a => `${a.account} (${catText(a.category)})`, ["unit_amount", "desc"]]],
-    org: [["departments", "names", "부서"], ["dept_common_basis", "value", "공통경비 기준"], ["areas", "names", "영역"], ["systems", "names", "시스템"], ["work_sites", "names", "근무지"]],
+    org: [["departments", "names", "부서"], ["dept_common_basis", "value", "공통경비 기준"], ["dept_revenue_basis", "value", "매출 기준"], ["areas", "names", "영역"], ["systems", "names", "시스템"], ["work_sites", "names", "근무지"]],
     report: [["approvers", "value", "결재자"], ["master_version", "value", "기준정보 이름 · 날짜"]]
   };
   const CATS = [{ v: "general", t: "일반경비" }, { v: "custom", t: "기타경비" }, { v: "mm_internal", t: "인비례 · 내부" }, { v: "mm_external", t: "인비례 · 외주" }];
-  const BASIS = [{ v: "cost", t: "직접 원가 비율" }, { v: "mm", t: "MM 비율" }, { v: "revenue", t: "매출 비율" }, { v: "equal", t: "똑같이" }];
+  const BASIS = [{ v: "cost", t: "직접 원가 비율" }, { v: "mm", t: "MM 비율" }, { v: "revenue", t: "매출 비율" }, { v: "equal", t: "똑같이" }, { v: "manual", t: "직접 입력" }];
+  const REV_BASIS = BASIS.filter(b => ["cost", "mm", "manual"].includes(b.v));
   const catText = c => (CATS.find(x => x.v === c) || CATS[0]).t;
   const same = (a, b) => JSON.stringify(a === undefined ? null : a) === JSON.stringify(b === undefined ? null : b);
   const fmt = v => (v === undefined || v === null || v === "" ? "-" : typeof v === "number" ? v.toLocaleString("ko-KR") : typeof v === "object"
     ? (Array.isArray(v) ? v.filter(Boolean).join(" · ") || "-" : Object.entries(v).filter(([, x]) => !isBlank(x)).map(([k, x]) => `${k} ${typeof x === "number" ? x.toLocaleString("ko-KR") : x}`).join(", ") || "-") : String(v));
-  const fieldText = (f, x) => (f === "dept_common_basis" ? (BASIS.find(b => b.v === x) || {}).t || x : f === "approvers" ? fmt(x) : f === "master_version" ? `${(x || {}).name || "-"}${(x || {}).date ? ` (${x.date})` : ""}` : fmt(x));
+  const fieldText = (f, x) => (f === "dept_common_basis" || f === "dept_revenue_basis" ? (BASIS.find(b => b.v === x) || {}).t || x : f === "approvers" ? fmt(x) : f === "master_version" ? `${(x || {}).name || "-"}${(x || {}).date ? ` (${x.date})` : ""}` : fmt(x));
   const blankValue = (f, v) => (f === "approvers" ? !(v || []).some(Boolean) : f === "master_version" ? !(v && (v.name || v.date)) : isBlank(v));
 
   // 이 프로젝트가 쓰는 항목 (똑같이 맞추기에서 지우지 않음)
@@ -157,6 +158,7 @@
       { name: SHEETS.org, cols: [18, 18, 18], rows: [head(["부서", "영역", "시스템"]), ...Array.from({ length: orgN }, (_, i) => ({ cells: org.map(l => T(l[i])) }))] },
       { name: SHEETS.etc, cols: [22, 36], rows: [head(["항목", "값"]),
         { cells: [T("공통경비 기준"), T((BASIS.find(b => b.v === st.dept_common_basis) || BASIS[0]).t)] },
+        { cells: [T("매출 기준"), T((REV_BASIS.find(b => b.v === st.dept_revenue_basis) || REV_BASIS[0]).t)] },
         ...APPROVERS.map((t, i) => ({ cells: [T(`결재 ${i + 1} ${t}`), T((st.approvers || [])[i])] })),
         { cells: [T("기준정보 이름"), T((st.master_version || {}).name)] }, { cells: [T("기준정보 날짜"), T((st.master_version || {}).date)] }] },
       { name: SHEETS.meta, hidden: true, rows: [{ cells: ["kind", "prjcost-settings"] }, { cells: ["project_id", meta.project_id || ""] }, { cells: ["version", meta.version || ""] }, { cells: ["saved_at", meta.saved_at || ""] }] }
@@ -233,6 +235,8 @@
       const val = label => { const r = rows.find(x => txt(x[0]).startsWith(label)); return r ? txt(r[1]) : undefined; };
       const b = val("공통경비 기준");
       if (b !== undefined) { groups.add("org"); const hit = BASIS.find(x => x.t === b || x.v === b); if (hit) st.dept_common_basis = hit.v; else if (b) warnings.push(`기타: 공통경비 기준을 모름 (${b})`); }
+      const rb = val("매출 기준");
+      if (rb !== undefined) { groups.add("org"); const hit = REV_BASIS.find(x => x.t === rb || x.v === rb); if (hit) st.dept_revenue_basis = hit.v; else if (rb) warnings.push(`기타: 매출 기준을 모름 (${rb})`); }
       if (APPROVERS.some((t, i) => val(`결재 ${i + 1}`) !== undefined)) { groups.add("report"); st.approvers = APPROVERS.map((t, i) => val(`결재 ${i + 1}`) || ""); }
       if (val("기준정보 이름") !== undefined || val("기준정보 날짜") !== undefined) { groups.add("report"); st.master_version = { name: val("기준정보 이름") || "", date: val("기준정보 날짜") || "" }; }
     }

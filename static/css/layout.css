@@ -421,7 +421,7 @@ tbody tr:hover td.col-base { background: var(--base-col-head); }
 tbody tr:hover td.col-sim { background: var(--sim-col-head); }
 
 /* ---------- 견적서 3단계 가로 비교 표 (v1.0.15 #2) ---------- */
-.tbl-wrap:has(> table.est-3col) { max-width: 980px; }
+.tbl-wrap:has(> table.est-3col) { max-width: 1240px; }
 table.est-3col th { text-align: right; padding: 8px 12px; }
 table.est-3col th.l { text-align: left; }
 table.est-3col td { padding: 8px 12px; }
@@ -1627,7 +1627,6 @@ button.tag-link:hover { color: var(--primary); }
 
 /* 견적서 단계 비교: 묶음(근무지 · 할인 항목)마다 단계 할인율 + 할인 후 금액 */
 table.est-3col tr.est-grp td.l { padding-left: 24px; color: var(--text-sub); }
-table.est-3col .est-rate-cell { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
 table.est-3col .est-rate-cell .cell-cost { font-size: var(--fs-xs); }
 
 /* 제안 단가표: 쓰지 않는 직무 × 등급 칸 */
@@ -1656,12 +1655,29 @@ table.grid.est-mx td.est-mx-multi { background: var(--sub); color: var(--text-su
 table.grid.est-mx td.est-mx-off { background: var(--chip); }
 table.grid.est-mx td.est-mx-bad { background: var(--bad-bg); }
 .est-mx-foot { margin-top: 6px; }
-table.grid.est-mx td.est-mx-cell { vertical-align: top; }
-table.grid.est-mx .est-mx-rate { display: block; text-align: right; padding: 0 8px 3px; font-size: var(--fs-xs); color: var(--muted); line-height: 1.2; }
+table.grid.est-mx td.est-mx-cell { padding: 5px 10px; vertical-align: middle; line-height: 1.25; }
+table.grid.est-mx .est-mx-mm { display: block; font-weight: 600; }
+table.grid.est-mx .est-mx-rate { display: block; text-align: right; font-size: var(--fs-xs); color: var(--muted); }
+table.grid.est-mx .est-mx-amt { display: block; text-align: right; color: var(--primary); font-weight: 700; }
+table.grid.est-mx tr.est-mx-grand td { border-top: 2px solid var(--line); }
 table.grid.est-mx .est-mx-rate.own { color: var(--primary); font-weight: 700; }
 
 /* 경비 화면: 일반경비 · 기타경비 · 재료비 · 인비례 표의 월 칸이 같은 x 위치에서 시작 · 끝나게
    표를 화면 너비로 늘리지 않고(max-content) 월 칸 112px, 앞 칸 차이는 Grid.alignMonths 가 항목 칸을 넓혀 맞춤 */
 #panel[data-view="expense"] table.grid { width: max-content; min-width: 0; }
-#panel[data-view="expense"] table.grid th.m { width: 112px; min-width: 112px; }
+#panel[data-view="expense"] table.grid th.m { width: 90px; min-width: 90px; }
+/* 12개월이 한 화면(1920)에: 입력 금액 = 합계 너비, 앞 칸 입력은 칸 너비에 맞춤 — 남는 너비는 Grid.alignMonths 가 항목 칸에 */
+#panel[data-view="expense"] table.grid th.exp-amt, #panel[data-view="expense"] table.grid th.exp-tot { width: 118px; min-width: 118px; }
+#panel[data-view="expense"] table.grid td input.w-md, #panel[data-view="expense"] table.grid td input.w-lg, #panel[data-view="expense"] table.grid td input.mm-unit-inp,
+#panel[data-view="expense"] table.grid td input.w-sm, #panel[data-view="expense"] table.grid td .name-fx-wrap,
+#panel[data-view="expense"] table.grid td select { width: 0; min-width: 100%; }
+#panel[data-view="expense"] table.grid td select { text-overflow: ellipsis; }
+#panel[data-view="expense"] table.grid td .name-fx-wrap > input.w-lg, #panel[data-view="expense"] table.grid td .name-fx-wrap > input.w-md { width: 0; min-width: 0; flex: 1 1 0; }
+#panel[data-view="expense"] table.grid th.exp-grow { width: 150px; min-width: 150px; }
+#panel[data-view="expense"] table.grid th.exp-cat { width: 110px; min-width: 110px; }
+#panel[data-view="expense"] table.grid th.exp-dept { width: 96px; min-width: 96px; }
+#panel[data-view="expense"] table.grid th.exp-mode { width: 124px; min-width: 124px; }
 table.grid.est-mx tr.est-mx-sum td { padding: 6px 10px; }
+
+table.est-3col .est-rate-td { width: 110px; white-space: nowrap; }
+table.est-3col tr.est-grp td { padding-top: 4px; padding-bottom: 4px; }

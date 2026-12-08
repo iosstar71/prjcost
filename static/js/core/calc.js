@@ -752,10 +752,12 @@
   }
 
   // ---------- 부서별 손익 ----------
-  //  인건비 · 인비례 경비는 사람의 부서, 일반 · 기타경비는 항목의 부서(비우면 공통 → 기준에 따라 나눔), 매출은 부서별로 직접 입력
-  //  부서 합계 = 통합 원가 (나눌 때 생기는 1원 단위 끝수는 가장 큰 부서에)
-  const DEPT_BASIS = [{ v: "cost", t: "직접 원가 비율" }, { v: "mm", t: "MM 비율" }, { v: "revenue", t: "매출 비율" }, { v: "equal", t: "똑같이" }];
-  //  o: { months: 이 달들만 (분할계약 회차), revenue: 부서별 매출 {부서: 원} (없으면 project.dept_revenue),
+  //  인건비 · 인비례 경비는 사람의 부서, 일반 · 기타경비는 항목의 부서(비우면 공통 → 기준에 따라 나눔)
+  //  매출은 기준(settings.dept_revenue_basis)에 따라 부서 직접 원가 · MM 비율로 나누거나 직접 입력
+  //  부서 합계 = 통합 원가 (나눌 때 생기는 1원 단위 끝수는 가장 큰 부서에). 공통경비를 직접 입력하면 입력한 금액 그대로 (차이는 common_gap)
+  const DEPT_BASIS = [{ v: "cost", t: "직접 원가 비율" }, { v: "mm", t: "MM 비율" }, { v: "revenue", t: "매출 비율" }, { v: "equal", t: "똑같이" }, { v: "manual", t: "직접 입력" }];
+  const DEPT_REV_BASIS = [{ v: "cost", t: "직접 원가 비율" }, { v: "mm", t: "MM 비율" }, { v: "manual", t: "직접 입력" }];
+  //  o: { months: 이 달들만 (분할계약 회차), revenue: 부서별 매출 {부서: 원} (없으면 project.dept_revenue), common: 직접 입력한 공통경비 {부서: 원} (없으면 project.dept_common),
   //       override: 회차에 별도 원가를 넣었으면 그 금액 — 계산한 부서 비율대로 맞춤, target_revenue: 비교할 매출 (회차 매출) }
   // 분할계약 회차의 달과 경계 달 나누기: 회차 i 가 다음 회차 시작 달에 끝나고 end_share(0~1)가 있으면
   // 그 달 값의 end_share 만큼은 회차 i, 나머지는 회차 i+1 (금액은 앞 회차를 반올림, 나머지를 뒤 회차에)
@@ -857,7 +859,8 @@
   function deptSummary(project, calc, o = {}) {
     const st = project.settings || {}, depts = [...new Set((st.departments || []).map(d => String(d).trim()).filter(Boolean))];
     const basis = DEPT_BASIS.some(b => b.v === st.dept_common_basis) ? st.dept_common_basis : "cost";
-    const UNK = "(미지정)", revIn = o.revenue || project.dept_revenue || {};
+    const revBasis = DEPT_REV_BASIS.some(b => b.v === st.dept_revenue_basis) ? st.dept_revenue_basis : "manual";
+    const UNK = "(미지정)", revIn = revBasis === "manual" ? (o.revenue || project.dept_revenue || {}) : {}, comIn = o.common || project.dept_common || {};
     const months = o.months ? calc.months.filter(m => o.months.includes(m)) : calc.months;
     const W = o.part || ((m, v) => num(v));   // 경계 달은 회차 몫만 (금액은 원 단위, MM 은 소수 2자리)
     const sumM = f => pyRound(months.reduce((a, m) => a + num(f(m)), 0), 2);
@@ -911,9 +914,19 @@
         if (depts.includes(d)) { add(get(d), "expense", v); dm(get(d), m, v); } else commonM[m] = pyRound((commonM[m] || 0) + v, 2);
       });
     });
-    // 공통경비 나누기 (등록된 부서에만, 달마다): 그 달의 직접 원가 · MM 비율, 매출 비율, 또는 똑같이
     const real = depts.map(d => rows.get(d));
-    Object.entries(commonM).forEach(([m, cm]) => {
+    const target = o.target_revenue !== undefined ? o.target_revenue : calc.summary.revenue;
+    // 매출 자동 나누기 (등록된 부서에만): 부서 직접 원가(인건비 · 인비례 · 직접 경비) 또는 MM 비율, 둘 다 0 이면 똑같이
+    if (revBasis !== "manual" && real.length) {
+      const rw = g => (revBasis === "mm" ? g.mm : g.internal_labor + g.external_labor + g.overhead + g.expense);
+      const rs = real.reduce((a, g) => a + rw(g), 0), w = rs > 0 ? rw : () => 1, ws = rs > 0 ? rs : real.length;
+      real.forEach(g => { g.revenue = 0; });
+      settle(real.map(g => [g, pyRound((num(target) * w(g)) / ws, 2)]), pyRound(num(target), 2), "revenue");
+    }
+    // 공통경비 나누기 (등록된 부서에만, 달마다): 그 달의 직접 원가 · MM 비율, 매출 비율, 똑같이, 또는 부서마다 직접 입력한 금액
+    const commonTotal = pyRound(Object.values(commonM).reduce((a, v) => a + v, 0), 2);
+    if (basis === "manual") real.forEach(g => { g.common = pyRound(num(comIn[g.dept]), 2); });
+    else Object.entries(commonM).forEach(([m, cm]) => {
       if (!cm || !real.length) return;
       const weight = g => (basis === "mm" ? num((g.mmM || {})[m]) : basis === "revenue" ? g.revenue : basis === "equal" ? 1 : num((g.d || {})[m]));
       let wsum = real.reduce((a, g) => a + weight(g), 0);
@@ -943,15 +956,15 @@
     const total = { revenue: sum("revenue"), internal_labor: sum("internal_labor"), external_labor: sum("external_labor"), overhead: sum("overhead"), expense: sum("expense"), common: sum("common"), cost: sum("cost"), mm: sum("mm"), people: out.reduce((a, g) => a + g.people, 0) };
     total.profit = pyRound(total.revenue - total.cost, 2);
     total.margin_rate = total.revenue > 0 ? pyRound((total.profit / total.revenue) * 100, 2) : 0;
-    const target = o.target_revenue !== undefined ? o.target_revenue : calc.summary.revenue;
-    return { rows: out, total, basis, common: sum("common"), months, overridden, revenue_gap: pyRound(target - total.revenue, 2), unassigned: out.some(g => g.dept === UNK) };
+    const commonGap = basis === "manual" ? pyRound(commonTotal - sum("common"), 2) : 0;
+    return { rows: out, total, basis, revenue_basis: revBasis, common_total: commonTotal, common_gap: commonGap, common: sum("common"), months, overridden, revenue_gap: pyRound(target - total.revenue, 2), unassigned: out.some(g => g.dept === UNK) };
   }
   // 분할계약 회차마다 부서별 손익 (기간은 회차 기간 그대로, 매출은 회차 × 부서로 입력: phases[i].dept_revenue)
   function phaseDeptSummary(project, calc) {
     const split = phaseSplit(project.phases, project);
     return calc.phases.map((ph, i) => Object.assign({ phase: ph }, deptSummary(project, calc, {
       months: split.months[i] || [], part: split.part(i), phaseIdx: i,
-      revenue: ((project.phases || [])[i] || {}).dept_revenue || {},
+      revenue: ((project.phases || [])[i] || {}).dept_revenue || {}, common: ((project.phases || [])[i] || {}).dept_common || {},
       override: ph.overridden ? ph.cost : undefined, target_revenue: ph.revenue })));
   }
 
@@ -1215,7 +1228,7 @@
   // ---------------- 스마트 시뮬레이션: 등급별 마진 구조 + 규칙 기반 추천 엔진 ----------------
   PC.Calc = Object.assign(PC.Calc || {}, {
     OLAP_DIMS, validateOlapAxes, olapPivot, phaseMatrix, fxRateBetween, fxSummary,
-    byEmp, rateChange, siteRateFactor, siteDiscountRate, proposalRate, estimateFromPlan, DEPT_BASIS,
+    byEmp, rateChange, siteRateFactor, siteDiscountRate, proposalRate, estimateFromPlan, DEPT_BASIS, DEPT_REV_BASIS,
     deptSummary, phaseDeptSummary, phaseSplit, phaseTailOpen, phaseCheck, defaultEndShare, phaseAmountsOf, carryDistInput, orderRows, rankOf, compareVersions,
     calculateProjectCost, calculateEstimate, resolveInternalRate, rateSteps,
     rateStepIssue, distributeMonthly, staffStats

@@ -17,8 +17,9 @@
   // 기준정보가 하나도 없을 때(새 폴더) 쓰는 값. 인비례 기준금액(원/MM)은 회사 기준으로 넣어 쓰도록 0
   function defaultSettings() {
     return {
-      departments: [],           // 부서 — 2개 이상이면 부서 칸 · [부서별] 탭이 나타남
-      dept_common_basis: "cost", // 공통경비(부서를 정하지 않은 경비)를 나누는 기준
+      departments: [],           // 부서 — 2개 이상이면 부서 칸 · [부서별매출] 탭이 나타남
+      dept_common_basis: "cost", // 공통경비(부서를 정하지 않은 경비)를 나누는 기준 (manual = 부서마다 금액 입력: dept_common · phases[i].dept_common)
+      dept_revenue_basis: "cost", // 부서 매출을 나누는 기준: cost(직접 원가) · mm · manual(dept_revenue · phases[i].dept_revenue 입력)
       approvers: ["", "", "", "", ""],   // 보고서 결재자 (기안(PM) · 검토 · 사업팀장 · 영업팀장 · 본부장) — 인사이동이 있을 때만 바꿈
       areas: ["PMO", "분석 · 설계", "개발", "테스트", "인프라"],   // 인력의 영역 (프로젝트 설정)
       systems: [],                // 시스템 (프로젝트마다) — 인력마다 하나
@@ -62,7 +63,7 @@
   // ---------- 마스터 (전사에서 같이 쓰는 기준정보 — master/master_rates.xlsx 로 배포) ----------
   //  마스터 = 전사 공통 목록(이름)뿐 — 금액(직급 단가 · 변경 단가 · 제안 단가 · 인비례 기준금액)과 프로젝트마다 다른 것(외주업체 단가 · 시스템 · 공통경비 기준)은 넣지 않음
   //  raise_month 는 예전 마스터에 남아 있을 수 있어 지울 목록에 둠
-  const PROJECT_ONLY = ["vendor_rates", "external_rates", "systems", "areas", "dept_common_basis", "raise_month", "site_rate_factors", "site_discount_rates"];
+  const PROJECT_ONLY = ["vendor_rates", "external_rates", "systems", "areas", "dept_common_basis", "dept_revenue_basis", "raise_month", "site_rate_factors", "site_discount_rates"];
   function masterOf(settings) {
     const m = clone(settings || {});
     PROJECT_ONLY.forEach(k => { delete m[k]; });
@@ -141,7 +142,7 @@
   const FEATURES = [
     { id: "fx", label: "외환 사용", desc: "인력 · 경비 항목의 통화 단추와 환율 칸" },
     { id: "sites", label: "복수 근무지", desc: "인력 · 견적의 근무지 열과 근무지별 제안 단가 가중치" },
-    { id: "depts", label: "복수 부서 (매출 · 원가 분리)", desc: "인력 · 경비의 부서 열과 [부서별] 탭" },
+    { id: "depts", label: "복수 부서 (매출 · 원가 분리)", desc: "인력 · 경비의 부서 열과 [부서별매출] 탭" },
     { id: "vendorRateChange", label: "외주 단가 변경", desc: "외주업체 단가의 변경 차수 · 변경 월 칸" },
     { id: "costAdj", label: "원가 보정", desc: "외주 최종원가 직접 수정과 [보정 초기화] (끄면 읽기만)" },
     { id: "advDist", label: "분배 방식 고도화", desc: "경비 분배의 회차별 금액 · 매출 % · 직접원가 % (끄면 총액 균등 · 투입월 균등 · MM 비례만)" }
@@ -194,7 +195,7 @@
       date_mode: "month", start_date: `${y}-01`, end_date: `${y}-06`, contract_revenue: 0, target_hurdle_rate: 18.0,
       min_internal_ratio: 0, min_internal_basis: "mm",
       settings: st,
-      internal_labor: [], external_labor: [], general_expenses: [], custom_costs: [], phases: [], estimate: emptyEstimate(), versions: [], scenarios: [], dept_revenue: {},
+      internal_labor: [], external_labor: [], general_expenses: [], custom_costs: [], phases: [], estimate: emptyEstimate(), versions: [], scenarios: [], dept_revenue: {}, dept_common: {},
       project_type: "", ot_cost: 0, materials: [],
       fx_enabled: false, base_currency: "KRW", fx_rates: Object.assign({}, PC.DEFAULT_FX_RATES || { KRW: 1, USD: 1400, EUR: 1520, JPY: 9.5, CNY: 195 }),
       features: allFeatures(false)   // 새 프로젝트는 모두 끔
@@ -273,7 +274,7 @@
     const genAccs = accsOf("general"), cusAccs = accsOf("custom");
     st.systems = ["PMO", "원가관리", "공정관리", "포털·UI"];
     st.approvers = SAMPLE_APPROVERS.slice();
-    // 샘플은 부서 둘 — 부서 칸(내부 · 외주 인력 · 경비) · 부서별 매출 · [부서별] 탭을 바로 볼 수 있게
+    // 샘플은 부서 둘 — 부서 칸(내부 · 외주 인력 · 경비) · 부서별 매출 · [부서별매출] 탭을 바로 볼 수 있게
     if ((st.departments || []).filter(x => String(x || "").trim()).length < 2) st.departments = ["사업1팀", "사업2팀"];
     const depts = (st.departments || []).filter(x => String(x || "").trim());
     const dept = i => (depts.length > 1 ? depts[i % depts.length] : "");
@@ -341,6 +342,7 @@
     });
     // 부서가 2개 이상이면 부서별 매출도 (첫 두 부서)
     if (depts.length > 1) {
+      p.settings.dept_revenue_basis = "manual";
       p.dept_revenue = { [depts[0]]: 700000000, [depts[1]]: 630000000 };
       p.phases[0].dept_revenue = { [depts[0]]: 210000000, [depts[1]]: 190000000 };
       p.phases[1].dept_revenue = { [depts[0]]: 310000000, [depts[1]]: 290000000 };
@@ -394,6 +396,7 @@
   function normalize(p, master) {
     const base = newProject(master);
     const out = Object.assign(base, p || {});
+    const revBasisIn = out.settings ? out.settings.dept_revenue_basis : undefined;
     if (!out.settings || !Object.keys(out.settings).length) out.settings = clone(master || defaultSettings());
     out.settings = Object.assign(defaultSettings(), out.settings);
     ensureMmAccounts(out.settings);
@@ -445,7 +448,10 @@
     if (!Array.isArray(out.settings.departments)) out.settings.departments = [];
     if (!out.settings.dept_common_basis) out.settings.dept_common_basis = "cost";
     if (!out.dept_revenue || typeof out.dept_revenue !== "object") out.dept_revenue = {};
-    out.phases.forEach(ph => { if (!ph.dept_revenue || typeof ph.dept_revenue !== "object") ph.dept_revenue = {}; });   // 회차 × 부서 매출
+    if (!out.dept_common || typeof out.dept_common !== "object") out.dept_common = {};
+    out.phases.forEach(ph => { if (!ph.dept_revenue || typeof ph.dept_revenue !== "object") ph.dept_revenue = {}; if (!ph.dept_common || typeof ph.dept_common !== "object") ph.dept_common = {}; });   // 회차 × 부서 매출 · 공통경비(직접 입력)
+    // 매출 기준이 없던 예전 파일: 부서 매출을 넣어 두었으면 직접 입력, 아니면 직접 원가 비율
+    if (!["cost", "mm", "manual"].includes(revBasisIn)) out.settings.dept_revenue_basis = [out.dept_revenue].concat(out.phases.map(ph => ph.dept_revenue)).some(m => Object.values(m || {}).some(v => Number(v) > 0)) ? "manual" : "cost";
     out.estimate = Object.assign(emptyEstimate(), out.estimate || {});
     if (!["", "initial", "pr", "purchase"].includes(out.estimate.apply_stage)) out.estimate.apply_stage = "";
     out.external_labor.forEach(e => { e.custom_rate_fixed = !!e.custom_rate_fixed; e.monthly_rates = (e.monthly_rates && typeof e.monthly_rates === "object") ? e.monthly_rates : {}; });
@@ -556,7 +562,7 @@
     return changed;
   }
 
-  // 부서 칸 · [부서별] 탭: 사용 기능 '복수 부서'를 켰을 때만
+  // 부서 칸 · [부서별매출] 탭: 사용 기능 '복수 부서'를 켰을 때만
   const multiDept = p => feat(p, "depts");
 
   // 버전(기준선): 저장할 때 이름 · 메모를 붙여 그때의 자료를 통째로 남김 (초기 계획 · 실계약 · 수정계약 …) — project.versions[]

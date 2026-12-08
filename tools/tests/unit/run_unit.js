@@ -147,7 +147,7 @@ eq("monthRange reversed → start month only", PC.monthRange("2026-05", "2026-02
   dp.settings.departments = ["SI", "AI"];
   dp.internal_labor[0].dept = "SI"; dp.internal_labor[1].dept = "AI"; dp.external_labor[0].dept = "SI";
   dp.custom_costs[0].dept = "AI";
-  dp.dept_revenue = { SI: 140000000, AI: 100000000 };
+  dp.dept_revenue = { SI: 140000000, AI: 100000000 }; dp.settings.dept_revenue_basis = "manual";
   const dc = PC.Calc.calculateProjectCost(dp, dp.settings), ds = PC.Calc.deptSummary(dp, dc);
   const bk = dc.summary.breakdown;
   eq("dept totals = project totals (cost, revenue, overhead)", [ds.total.cost, ds.total.revenue, ds.total.overhead, ds.revenue_gap], [dc.summary.total_cost, 240000000, bk.internal_overhead + bk.external_overhead, 0]);
@@ -170,6 +170,24 @@ eq("monthRange reversed → start month only", PC.monthRange("2026-05", "2026-02
   dp.phases[1].override_cost = 50000000;
   const po = PC.Calc.phaseDeptSummary(dp, PC.Calc.calculateProjectCost(dp, dp.settings))[1];
   eq("phase x dept: override cost scaled to the dept ratio", [po.overridden, po.total.cost], [true, 50000000]);
+  // 매출 자동 나누기 (직접 원가 · MM 비율) · 공통경비 직접 입력 (금액 그대로, 합계 차이는 common_gap)
+  {
+    delete dp.phases[1].override_cost;
+    const q = PC.Calc.calculateProjectCost(dp, dp.settings);
+    dp.settings.dept_revenue_basis = "cost";
+    const rc = PC.Calc.deptSummary(dp, q), dir = g => g.internal_labor + g.external_labor + g.overhead + g.expense;
+    dp.settings.dept_revenue_basis = "mm";
+    const rm = PC.Calc.deptSummary(dp, q);
+    eq("dept revenue auto: by direct cost and by MM; sums to the contract revenue; phase revenue split too",
+      [rc.total.revenue, rc.revenue_gap, Math.abs(rc.rows[0].revenue / rc.total.revenue - dir(rc.rows[0]) / (dir(rc.rows[0]) + dir(rc.rows[1]))) < 1e-6,
+        Math.abs(rm.rows[0].revenue / rm.total.revenue - rm.rows[0].mm / (rm.rows[0].mm + rm.rows[1].mm)) < 1e-6, PC.Calc.phaseDeptSummary(dp, q).map(r => r.revenue_gap).join()],
+      [q.summary.revenue, 0, true, true, q.phases.map(() => 0).join()]);
+    dp.settings.dept_common_basis = "manual"; dp.dept_common = { SI: 1000000, AI: 500000 };
+    const cm = PC.Calc.deptSummary(dp, q);
+    eq("dept common expense entered per dept: kept as entered, gap to the common total shown",
+      [cm.rows.map(g => g.common).join(), cm.common_gap, cm.common_total], ["1000000,500000", PC.pyRound(cm.common_total - 1500000, 2), PC.pyRound(cm.common_total, 2)]);
+    dp.settings.dept_common_basis = "cost"; dp.settings.dept_revenue_basis = "manual";
+  }
 
   // 보고서 양식: 자리표시 칸에만 값 (숫자는 숫자로 → 양식 서식), 섞인 글은 글자로, 모르는 이름은 알림
   const T = PC.Template, tp = SAMPLE();
