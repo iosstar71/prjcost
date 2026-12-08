@@ -24,9 +24,15 @@
 @media (max-width: 1366px) { #projectSelect { min-width: 130px; max-width: 140px; } }
 
 /* ---------- 본문 ---------- */
-.workspace { max-width: 1560px; margin: 10px auto; padding: 0 20px 44px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
-:root[data-wide="1"] .workspace, :root[data-wide="1"] .sticky-inner { max-width: none; }
-:root[data-wide="1"] .ks-item.ks-proj b { max-width: 420px; }
+.workspace { max-width: 1920px; margin: 10px auto; padding: 0 20px 44px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+/* 전체 화면 (내부 · 외주 · 경비): 상단바 · 요약 · 탭 · 알림을 가리고 제목줄부터 화면 전체. 표는 가로 스크롤 없이 화면 너비에 맞춤 */
+:root[data-full="1"] .sticky-shell, :root[data-full="1"] .topbar, :root[data-full="1"] #noticeBox { display: none; }
+:root[data-full="1"] .workspace { max-width: none; margin: 0; padding: 10px 14px; }
+:root[data-full="1"] #panel { min-height: calc(100vh - 20px); }
+:root[data-full="1"] #panel .tbl-wrap { max-height: calc(100vh - 230px); }
+/* 상단바도 내용과 같은 1920px 안에 (배경 띠는 화면 전체) */
+.topbar { padding-inline: max(20px, calc((100% - 1920px) / 2 + 20px)); }
+.full-btn.is-active { background: var(--primary-tint); color: var(--primary); border-color: var(--primary); }
 /* 내용 너비 단계 — 넓게 보기에서도 읽기 좋은 너비 유지. 제목줄(panel-head)은 카드 전체, 그 아래 구역은 단계 상한·왼쪽 정렬.
    월별 표 화면(내부·외주 인력·경비)은 상한 없음. 소제목 버튼은 구역 오른쪽 끝에 붙으므로 표와 함께 움직임 */
 :root { --w-narrow: 860px; --w-mid: 1200px; --w-wide: 1600px; }
@@ -593,7 +599,7 @@ table.grid.mm-oh-grid td .cell-cost { position: absolute; right: 8px; bottom: 4p
   will-change: transform;
 }
 .sticky-inner {
-  max-width: 1560px; margin: 8px auto 0; padding: 0 20px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px;
+  max-width: 1920px; margin: 8px auto 0; padding: 0 20px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px;
 }
 .sticky-inner > * { min-width: 0; }
 .kpis-wrap { position: relative; display: flex; align-items: stretch; gap: 8px; }
@@ -1569,6 +1575,7 @@ table.grid tr.labor-amt-row.row-selected > td {
 /* 열 너비 조절 손잡이 (Grid.resizable) — 머리글 칸 오른쪽 경계 */
 th.rz-rel { position: relative; }
 .col-rz { position: absolute; top: 0; right: -3px; width: 7px; height: 100%; cursor: col-resize; z-index: 2; touch-action: none; }
+th:last-child > .col-rz { right: 0; }   /* 마지막 열 손잡이가 표 밖으로 3px 나가 가로 스크롤이 생기던 것 */
 .col-rz:hover, body.col-resizing .col-rz:active { background: color-mix(in srgb, var(--primary) 35%, transparent); }
 body.col-resizing, body.col-resizing * { cursor: col-resize; user-select: none; }
 @media print {

@@ -786,19 +786,24 @@ const FIX = JSON.parse(fs.readFileSync(path.join(load.TESTS, "fixtures/sample_v1
     const idc = await page.evaluate(() => ({ file: PC.App.S.file, list: (PC.App.S.list || []).map(x => x.file).filter(f => /PRJ-V4/.test(f)).sort() }));
     check("Project ID: read-only field with [ID 변경]; the same ID is refused in the dialog; copy saves a new file and keeps the old one",
       roId && /같습니다/.test(sameErr) && idc.file === "PRJ-V4-COPY.xlsx" && idc.list.join() === "PRJ-V4-COPY.xlsx,PRJ-V4-OLD.xlsx", JSON.stringify({ roId, sameErr, idc }));
-    // 넓게 보기: 견적서·단가 표는 읽기 좋은 너비로 멈추고, 소제목 버튼은 표 오른쪽 끝에 붙어 있음 / 월별 표는 계속 넓음
+    // 화면 상한 1920px: 견적서 · 단가 표는 읽기 좋은 너비, 소제목 버튼은 표 오른쪽 끝 / 월별 표 화면은 [넓게] = 제목줄부터 전체 화면, Esc 로 돌아옴
     await page.setViewportSize({ width: 2560, height: 1200 });
-    await page.evaluate(() => { document.documentElement.dataset.wide = "1"; });
     const fitOf = async (tab, sub) => { await page.evaluate(([t, s]) => { PC.App.S.tab = t; if (s) PC.App.S.settingsTab = s; PC.App.render(); }, [tab, sub]);
       return page.evaluate(() => { const panel = document.getElementById("panel"), sec = panel.querySelector(".sec-head .bar-group .btn") ? panel.querySelector(".sec-head") : null;
         const wrap = sec ? sec.parentElement.querySelector(".tbl-wrap") : panel.querySelector(".tbl-wrap");
         const btns = sec ? [...sec.querySelectorAll(".bar-group .btn")] : [];
-        return { panel: Math.round(panel.getBoundingClientRect().width), table: wrap ? Math.round(wrap.getBoundingClientRect().width) : 0,
+        return { panel: Math.round(panel.getBoundingClientRect().width), table: wrap ? Math.round(wrap.getBoundingClientRect().width) : 0, over: wrap ? wrap.scrollWidth - wrap.clientWidth : -1,
           gap: btns.length && wrap ? Math.round(Math.abs(Math.max(...btns.map(b => b.getBoundingClientRect().right)) - wrap.getBoundingClientRect().right)) : -1 }; }); };
     const wEst = await fitOf("estimate"), wRate = await fitOf("settings", "rates"), wAcc = await fitOf("settings", "accounts"), wInt = await fitOf("internal");
-    check("Wide view: estimate and rate tables stop at a readable width (≤1600px) with section buttons at the table's right edge; month tables still use the full width",
-      wEst.table <= 1600 && wEst.gap >= 0 && wEst.gap <= 2 && wRate.table <= 1600 && wRate.gap >= 0 && wRate.gap <= 2 && wAcc.table <= 860 && wInt.table > 2000, JSON.stringify({ wEst, wRate, wAcc, wInt }));
-    await page.evaluate(() => { delete document.documentElement.dataset.wide; });
+    check("Screen cap 1920px: estimate and rate tables stop at a readable width with section buttons at the table's right edge; no stray 3px scroll from the last column's resize handle",
+      wEst.table <= 1600 && wEst.gap >= 0 && wEst.gap <= 2 && wEst.over === 0 && wRate.table <= 1600 && wRate.gap >= 0 && wRate.gap <= 2 && wAcc.table <= 860 && wInt.panel <= 1880, JSON.stringify({ wEst, wRate, wAcc, wInt }));
+    await page.click('#panel [data-act="toggleFull"]');
+    const fOn = await page.evaluate(() => ({ full: document.documentElement.dataset.full === "1", top: !!document.querySelector(".sticky-shell").offsetParent, panel: Math.round(document.getElementById("panel").getBoundingClientRect().width), btn: (document.querySelector('#panel [data-act="toggleFull"]') || {}).textContent }));
+    await page.keyboard.press("Escape");
+    const fOff = await page.evaluate(() => ({ full: !!document.documentElement.dataset.full, top: !!document.querySelector(".sticky-shell").offsetParent }));
+    const fEst = await page.evaluate(() => { PC.App.S.tab = "estimate"; PC.App.render(); return !!document.querySelector('#panel [data-act="toggleFull"]'); });
+    check("Month-table screens: [넓게] hides the top bar · summary · tabs and fills the screen from the title row; [좁게] / Esc returns; other tabs have no such button",
+      fOn.full && !fOn.top && fOn.panel > 2400 && fOn.btn === "좁게" && !fOff.full && fOff.top && !fEst, JSON.stringify({ fOn, fOff, fEst }));
     await page.setViewportSize({ width: 1440, height: 900 });
     check("No page errors", errors.length === 0, errors.join(" | "));
   } finally {

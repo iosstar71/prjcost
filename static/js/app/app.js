@@ -99,6 +99,7 @@
 
   // ---------------- 그리기 ----------------
   const renderTimes = [];
+  const FULL_TABS = ["internal", "external", "expense"];
   function render(focusBind) {
     const now = Date.now();
     // 그리기가 그리기를 부르는 반복(몇 ms 간격)만 잡음 — 빠른 입력 · 자동 시험(20ms 간격)은 해당 없음
@@ -115,10 +116,16 @@
     renderTabs();
     const tab = shownTabs().find(t => t.id === S.tab) || Views.TABS[0];
     $("panel").dataset.view = S.tab === "settings" ? `set-${S.settingsTab}` : S.tab;
+    if (!FULL_TABS.includes(S.tab)) S.full = false;
+    if (S.full) document.documentElement.dataset.full = "1"; else delete document.documentElement.dataset.full;
     $("panel").innerHTML = tab.view(S.proj, S.calc, { file: S.file, sub: S.settingsTab, stats: S.stats, olap: S.olap, olapSaved: S.olapSaved, cmp: S.cmp, deptPhase: S.deptPhase, master: S.master, settingsSources: (S.list || []).map(x => x.file).filter(f => f !== S.file).concat(S.settingsFiles || []), empView: S.empView, compactCols: S.compactCols, colGroups: S.colGroups, compOpen: S.compOpen, phaseHidden: S.phaseHidden, selRow: S.selRow, syncDismissed: S.syncDismissed, sim: S.sim, simCmp: S.simCmp, sandbox: S.sandbox, sbDiffOnly: S.sbDiffOnly });
     $("panel").querySelectorAll("input.mm-unit-inp, input.mm-ov-inp, input.sim-money-inp").forEach(el => { if (el.value.length > 15) el.style.minWidth = `${el.value.length + 2}ch`; });
     syncSandboxUI();
     renderProjVerBadge();
+    const fullBar = FULL_TABS.includes(S.tab) && $("panel").querySelector(".panel-head > .bar-group");
+    if (fullBar) fullBar.insertAdjacentHTML("beforeend", S.full
+      ? `<button class="btn sm full-btn is-active" data-act="toggleFull" title="원래 화면으로 (Esc)" aria-label="좁게">${PC.icon("wide")}<span>좁게</span></button>`
+      : `<button class="btn sm full-btn" data-act="toggleFull" title="상단 요약 · 탭을 가리고 이 화면을 전체 화면으로" aria-label="넓게">${PC.icon("wide")}<span>넓게</span></button>`);
     PC.Grid.freeze($("panel"));
     PC.Grid.resizable($("panel"), S.tab === "settings" ? `settings.${S.settingsTab}` : S.tab, () => PC.Grid.freeze($("panel")));
     if (PC.DatePicker) PC.DatePicker.close();
@@ -316,16 +323,6 @@
     $("btnTheme").setAttribute("aria-label", `테마 전환: ${nextMeta.label}`);
     const fav = $("appFavicon");
     if (fav) fav.href = cur === "light" ? FAV_MONO : FAV_COLOR;
-  };
-  const renderWide = () => {
-    const on = document.documentElement.dataset.wide === "1";
-    const b = $("btnWide");
-    if (!b) return;
-    b.classList.toggle("is-active", on);
-    b.setAttribute("aria-pressed", on ? "true" : "false");
-    b.innerHTML = `${PC.icon("wide")}<span class="lbl">${on ? "기본 폭" : "넓게 보기"}</span>`;
-    b.title = on ? "기본 화면 폭(1560px)으로 돌아가기" : "화면 전체 폭으로 넓게 보기";
-    b.setAttribute("aria-label", on ? "기본 폭" : "넓게 보기");
   };
   function notice(html) { const n = $("noticeBox"); n.hidden = !html; n.innerHTML = html || ""; }
 
@@ -1460,13 +1457,10 @@
       renderTheme();
       try { localStorage.setItem("prjcost.theme", next); } catch (e) { /* 저장 못 해도 이번 화면은 바뀜 */ }
     },
-    toggleWide() {
-      const on = document.documentElement.dataset.wide === "1";
-      if (on) delete document.documentElement.dataset.wide;
-      else document.documentElement.dataset.wide = "1";
-      renderWide();
-      try { localStorage.setItem("prjcost.wide", on ? "0" : "1"); } catch (e) {}
-      requestAnimationFrame(() => PC.Grid.freeze($("panel")));
+    toggleFull() {   // 월별 표 화면(내부 · 외주 · 경비): 상단바 · 요약 · 탭을 가리고 제목줄부터 화면 전체로
+      S.full = !S.full;
+      render();
+      window.scrollTo(0, 0);
     },
     async connectFolder() {
       if (!guardSandbox()) return;
@@ -1952,6 +1946,13 @@
     };
     $("panel").addEventListener("click", syncLaborFx);
     $("panel").addEventListener("focusin", syncLaborFx);
+    // 전체 화면에서 Esc = 원래 화면 (창이 열려 있거나 칸에 치던 중이면 그쪽 몫)
+    document.addEventListener("keydown", e => {
+      if (e.key !== "Escape" || !S.full || document.querySelector(".overlay")) return;
+      const a = document.activeElement;
+      if (a && a.matches && a.matches("input, select, textarea") && a.value !== a.defaultValue) return;
+      A.toggleFull();
+    });
     // Enter = 칸 확정 (다음 계산), Ctrl+S = 저장
     document.addEventListener("keydown", e => {
       if (e.isComposing || e.keyCode === 229) return;   // 한글 조합 중 키는 입력기 몫
@@ -2009,7 +2010,6 @@
     renderFolder();
     renderList();
     renderTheme();
-    renderWide();
     if (!Store.supported) {
       notice(`<b>이 브라우저는 폴더 저장을 지원하지 않습니다.</b> 크롬 또는 엣지로 여세요. 지금은 [저장]을 누르면 엑셀 파일을 내려받습니다.`);
       return;
