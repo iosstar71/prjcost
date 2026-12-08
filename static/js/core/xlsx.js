@@ -114,7 +114,7 @@
         return i;
       },
       xml() {
-        const fontXml = f => { const o = JSON.parse(f); return `<font>${o.b ? "<b/>" : ""}${o.i ? "<i/>" : ""}<sz val="${o.sz || 10}"/>${o.color ? `<color rgb="${argb(o.color)}"/>` : ""}<name val="${FONT_NAME}"/></font>`; };
+        const fontXml = f => { const o = JSON.parse(f); return `<font>${o.b ? "<b/>" : ""}${o.i ? "<i/>" : ""}<sz val="${o.sz || 10}"/>${o.color ? `<color rgb="${argb(o.color)}"/>` : ""}<name val="${FONT_NAME}"/><family val="3"/><charset val="129"/></font>`; };   // 한글 문자셋 — Excel 이 맑은 고딕을 바로 고름
         const fillXml = f => (f === "none" || f === "gray125" ? `<fill><patternFill patternType="${f}"/></fill>` : `<fill><patternFill patternType="solid"><fgColor rgb="${f}"/></patternFill></fill>`);
         const side = (tag, k) => { const L = LINE[k]; return L ? `<${tag} style="${L[0]}"><color rgb="${L[1]}"/></${tag}>` : `<${tag}/>`; };
         const borderXml = bd => { const o = JSON.parse(bd); return `<border>${side("left", o.l)}${side("right", o.r)}${side("top", o.t)}${side("bottom", o.b)}<diagonal/></border>`; };

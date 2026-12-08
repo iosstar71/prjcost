@@ -638,6 +638,16 @@ eq("monthRange reversed → start month only", PC.monthRange("2026-05", "2026-02
     const ds = PC.Model.sampleProject(PC.Model.defaultSettings()), td = await trip(ds);
     eq("working review: round trip has no changes, check sheet matches program, date-mode sample too",
       [same.changes.length, same.warnings.length, chk.length > 3 && chk.every(Boolean), W.plan(ds, td.data, { calc: td.c }).changes.length], [0, 0, true, 0]);
+    // 칸 꾸밈: 노랑 입력 칸은 채움 + 잠금 해제(보호한 시트에서 고칠 수 있게), 수식 칸은 회색 · 쉼표, 글꼴 맑은 고딕(한글 문자셋), 머리글 줄 높이
+    const zf = await PC.Xlsx.unzip(await PC.Xlsx.build(t.sh).arrayBuffer()), td8 = x => new TextDecoder().decode(x);
+    const sty = td8(zf["xl/styles.xml"]), staffX = td8(zf["xl/worksheets/sheet3.xml"]);
+    const xfs = [...sty.match(/<cellXfs[\s\S]*?<\/cellXfs>/)[0].matchAll(/<xf\b[^>]*?(\/>|>[\s\S]*?<\/xf>)/g)].map(m => m[0]);
+    const fills = [...sty.match(/<fills[\s\S]*?<\/fills>/)[0].matchAll(/<fill>[\s\S]*?<\/fill>/g)].map(m => m[0]);
+    const nameXf = xfs[Number(/<c r="C5" s="(\d+)"/.exec(staffX)[1])], costXf = xfs[Number(/<c r="P5" s="(\d+)"/.exec(staffX)[1])];
+    eq("working review styles: yellow unlocked inputs, gray #,##0 formulas, Malgun Gothic with Korean charset, tall header row",
+      [fills[Number(/fillId="(\d+)"/.exec(nameXf)[1])].includes("FFFFF4C2"), /locked="0"/.test(nameXf), /numFmtId="3"/.test(costXf), fills[Number(/fillId="(\d+)"/.exec(costXf)[1])].includes("FFE8EDF3"),
+        /<name val="맑은 고딕"\/><family val="3"\/><charset val="129"\/>/.test(sty), /<row r="4" ht="32"/.test(staffX)],
+      [true, true, true, true, true, true]);
     // 칸 고치기
     const d = JSON.parse(JSON.stringify(t.data)), h = d.staff.head, m0 = d.staff.months[0];
     d.staff.rows[0][m0[1]] = 9;

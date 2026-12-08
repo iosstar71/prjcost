@@ -13,7 +13,7 @@
   const FORMAT = "PMHubCost.WorkingReview", SCHEMA = 1;
   const SH = { guide: "안내", info: "사업개요", staff: "원가상세", exp: "경비", phase: "분할계약", pexp: "분할계약_경비", check: "검증", lists: "_목록", meta: "_정보" };
   const HEAD = 4, FIRST = 5, SPARE = 10, MAX_PHASES = 5;
-  const YELLOW = "FFF4C2", GRAY = "EEF2F7", DARK = "CBD5E1";
+  const YELLOW = "FFF4C2", GRAY = "E8EDF3", DARK = "CBD5E1";
   const ST = {
     in: { fill: YELLOW, border: "light", lock: 0 },
     inMoney: { fill: YELLOW, border: "light", lock: 0, fmt: 3 },
@@ -24,12 +24,16 @@
     fxPct: { fill: GRAY, border: "light", fmt: "0.0%" },
     pg: { fill: DARK, border: "light" },
     pgMoney: { fill: DARK, border: "light", fmt: 3 },
-    label: "label", head: "head", title: "title",
-    note: { font: { color: "475569" } },
+    label: "label",
+    head: { font: { b: 1, color: "FFFFFF" }, fill: "334155", border: "light", h: "center", v: "center", wrap: 1 },   // 머리글은 두 줄까지 (칸에 잘리지 않게)
+    title: { font: { b: 1, sz: 14, color: "0F172A" }, v: "center" },
+    note: { font: { color: "475569" }, wrap: 1, v: "top" },
     group: { font: { b: 1, color: "334155" } }
   };
-  const c = (v, s) => ({ v: v === undefined ? "" : v, s });
-  const f = (formula, s) => ({ f: formula, v: null, s: s || "fx" });
+  // 꾸밈 이름(in · fx · pg …) → 꾸밈 객체. Xlsx 는 head · label 같은 공통 이름만 알아서, 이름 그대로 넘기면 색 · 서식 · 잠금 해제가 빠짐
+  const styleOf = s => (typeof s === "string" && ST[s] && typeof ST[s] === "object" ? ST[s] : s);
+  const c = (v, s) => ({ v: v === undefined ? "" : v, s: styleOf(s) });
+  const f = (formula, s) => ({ f: formula, v: null, s: styleOf(s || "fx") });
   const col = i => PC.Xlsx.colName(i);
   const at = (sheet, ci, r, abs) => `'${sheet}'!${abs ? "$" : ""}${col(ci)}${abs ? "$" : ""}${r}`;
   const KIND = { internal_labor: "내부", external_labor: "외주" };
@@ -305,7 +309,50 @@
       cells[PH.other].v = pyRound(num(cp.calc_cost) - num(cells[PH.labor].v) - num(cells[PH.exp].v), 2);
     });
     fillValues(out);
+    out.forEach(polish);
     return out;
+  }
+
+  // ---------------- 보기 좋게 (열 너비 · 머리글 높이 · 안내문 줄바꿈) ----------------
+  //  열 너비 = 머리글 · 값이 잘리지 않는 너비 (한글 2칸, 머리글은 두 줄까지), 안내문은 표 너비만큼 칸을 합쳐 줄바꿈
+  const textW = t => [...String(t)].reduce((a, ch) => a + (ch.codePointAt(0) >= 0x1100 ? 1.9 : 1.05), 0);
+  function shownText(x) {
+    const v = x && typeof x === "object" ? x.v : x;
+    if (v === null || v === undefined || v === "") return "";
+    if (typeof v !== "number") return String(v);
+    const fmt = x && x.s && typeof x.s === "object" ? x.s.fmt : 3;
+    if (fmt === 4) return v.toFixed(2);
+    if (fmt === "0.0%") return `${(v * 100).toFixed(1)}%`;
+    return Math.round(v).toLocaleString("en-US");
+  }
+  function polish(sh) {
+    if (sh.hidden || !sh.rows) return;
+    const rows = sh.rows, nCols = Math.max(0, ...rows.map(r => ((r && r.cells) || []).length));
+    const isNote = r => r && r.cells && r.cells[0] && r.cells[0].s === ST.note && r.cells.slice(1).every(x => !x || x.v === "" || x.v === undefined);
+    const headAt = rows.findIndex(r => r && r.cells && r.cells.some(x => x && x.s === ST.head));
+    const w = Array.from({ length: nCols }, (_, i) => (sh.cols || [])[i] || 8);
+    rows.forEach((r, ri) => {
+      if (!r || !r.cells || isNote(r) || (headAt >= 0 && ri < headAt)) return;
+      const cellsN = r.cells.filter(x => x && x.v !== "" && x.v !== undefined).length;
+      if (cellsN < 2) return;   // 제목 · 묶음 글 한 칸은 옆 칸으로 넘쳐 보임
+      r.cells.forEach((x, ci) => {
+        if (!x || (x.s && typeof x.s === "object" && x.s.wrap && x.s !== ST.head)) return;
+        const t = shownText(x); if (!t) return;
+        const need = x.s === ST.head && textW(t) > 10 ? Math.ceil(textW(t) / 2) + 1 : textW(t);
+        w[ci] = Math.max(w[ci], Math.min(Math.ceil(need + 2), 40));
+      });
+    });
+    sh.cols = w;
+    rows.forEach(r => { if (r && r.cells && r.cells.some(x => x && x.s === ST.head)) r.ht = 32; });
+    if (rows[0] && rows[0].cells && rows[0].cells[0] && rows[0].cells[0].s === ST.title) rows[0].ht = 24;
+    rows.forEach(r => {
+      if (!isNote(r)) return;
+      let last = 0, width = w[0] || 8;   // 안내문: 표 너비(최대 약 120칸)만큼 합침
+      while (last + 1 < nCols && width < 120) { last++; width += w[last]; }
+      if (last > 0) r.merge = [0, last];
+      const lines = Math.max(1, Math.ceil(textW(r.cells[0].v) / Math.max(width - 2, 10)));
+      r.ht = Math.max(16, lines * 15 + 3);
+    });
   }
 
   // 수식 칸에 미리 계산한 값 (파일을 열자마자 보이게 — 열 때 Excel 이 다시 계산)
