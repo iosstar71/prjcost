@@ -19,24 +19,24 @@
       { id: "rates", label: "인건비 단가" },
       { id: "vendors", label: "외주업체 단가", count: st => (st.vendor_rates || []).length },
       { id: "proposal_rates", label: "제안 단가" },
-      { id: "areas", label: "영역", count: st => (st.areas || []).length },
-      { id: "systems", label: "시스템", count: st => (st.systems || []).length },
+      { id: "areas", label: "영역 · 시스템", count: st => (st.areas || []).length + (st.systems || []).length },
       { id: "fx", label: "외환 · 통화" },
       { id: "forms", label: "보고서 양식 · 샘플" },
       { id: "transfer", label: "설정 주고받기" }] },
     { id: "master", label: "마스터 (전사 공통)", desc: "전사가 같이 쓰는 목록 — 금액 없음. 고친 뒤 [마스터 파일 > 마스터로 저장]으로 배포", tabs: [
       { id: "grades", label: "직급 · 기술등급", count: st => (st.internal_grades || []).length + (st.external_grades || []).length },
       { id: "proposal", label: "제안 직무 · 등급", count: st => (st.proposal_roles || []).length },
-      { id: "sites", label: "근무지", count: st => (st.work_sites || []).length },
+      { id: "sites", label: "근무지 · 부서", count: st => (st.work_sites || []).length + (st.departments || []).length },
       { id: "accounts", label: "경비 계정", count: st => (st.expense_accounts || []).length },
-      { id: "depts", label: "부서", count: st => (st.departments || []).length },
       { id: "approvers", label: "결재자" },
       { id: "masterfile", label: "마스터 파일" }] }
   ];
   const ALL_SETTING_TABS = SETTING_GROUPS.flatMap(g => g.tabs.map(t => Object.assign({ group: g.id }, t)));
   function settings(p, c, ctx) {
     const st = p.settings;
-    const sub = ALL_SETTING_TABS.some(t => t.id === ctx.sub) ? ctx.sub : "rates";
+    const ALIAS = { systems: "areas", depts: "sites" };   // v1.7.4: 영역 · 시스템, 근무지 · 부서를 한 화면으로
+    const want = ALIAS[ctx.sub] || ctx.sub;
+    const sub = ALL_SETTING_TABS.some(t => t.id === want) ? want : "rates";
     const group = SETTING_GROUPS.find(g => g.tabs.some(t => t.id === sub));
     const groupBar = `<div class="set-groups">${SETTING_GROUPS.map(g => `<button class="set-group${g === group ? " active" : ""}" data-act="showSettings" data-args="${args(g.tabs[0].id)}"><b>${esc(g.label)}</b><small>${esc(g.desc)}</small></button>`).join("")}</div>`;
     const subTabs = `<div class="seg" role="tablist">${group.tabs.map(t => `<button class="seg-btn${t.id === sub ? " active" : ""}" data-act="showSettings" data-args="${args(t.id)}">${esc(t.label)}${t.count ? `<span class="cnt">${t.count(st)}</span>` : ""}</button>`).join("")}</div>`;
@@ -91,8 +91,6 @@
         }).join("")}</div>
         <p class="muted fs-sm mt">파일을 열거나 올릴 때 · 작업용 사업검토서를 반영할 때, 자료가 있는 기능은 자동으로 켜집니다 (끄지는 않음). 새 프로젝트는 모두 꺼진 채로 시작하고 [새 프로젝트] 창에서 고를 수 있습니다.</p></section>`);
     }
-    else if (sub === "systems") body = narrow(subHead("시스템", "인력마다 시스템 하나 — [투입 현황]에서 시스템별로 봅니다")
-      + gridTable({ order: true, list: "settings.systems", rows: st.systems || [], newLabel: "시스템 입력", cols: [text("", "시스템")] }));
     else if (sub === "fx") body = narrow(`<section class="sub-card">${subHead("외환 · 다중 통화 설정", "해외 프로젝트·해외출장비 등 외화가 포함될 때 사용 (기본 OFF)")}
       <p class="muted">외환 사용을 켜면 인력·경비·재료비의 성명/항목 옆에 작은 통화 버튼(예: <b>$</b>)이 표시됩니다. 버튼을 눌러 항목별 통화와 환율을 지정할 수 있으며, 2개 이상 통화가 사용되면 <b>원가 구성</b>과 상단 요약에 통화별 분리 금액과 환율 환산 총액이 함께 표시됩니다.</p>
       <div class="form-grid mt">
@@ -115,16 +113,18 @@
       <div>${subHead("기술등급", "위에서부터 높은 등급 순서로 · 내부 · 외주 인력이 같이 씀 — 업체별 단가는 [프로젝트 설정 > 외주업체 단가]")}${gridTable({ order: true, list: "settings.external_grades", rows: st.external_grades || [], newLabel: "기술등급 입력", cols: [text("", "기술등급", "w-md")] })}</div></div>`;
     else if (sub === "proposal") body = `<div class="split-2 even"><div>${subHead("고객 제안 직무", "단가는 [프로젝트 설정 > 제안 단가]")}${gridTable({ order: true, list: "settings.proposal_roles", rows: st.proposal_roles || [], newLabel: "직무 입력", cols: [text("role", "제안 직무", "w-md")] })}</div>
       <div>${subHead("제안 등급", "모든 직무가 같은 등급 체계 · 위에서부터 높은 등급 순서로 (Lvl1 · 1등급 처럼 번호로만 다르면 순서 상관없음)")}${gridTable({ order: true, list: "settings.proposal_levels", rows: st.proposal_levels || [], newLabel: "등급 입력", cols: [text("", "제안 등급", "w-md")] })}</div></div>`;
-    else if (sub === "areas") body = narrow(subHead("영역", "인력마다 고르는 영역 (컨설팅 · 개발 …) — [투입 현황]에서 영역별로 MM · 금액을 봅니다")
-      + gridTable({ order: true, list: "settings.areas", rows: st.areas || [], newLabel: "영역 입력", cols: [text("", "영역")] }));
-    else if (sub === "sites") body = narrow(subHead("근무지", "인력마다 고르는 근무지 (본사 · 고객사 · 원격 …)")
-      + gridTable({ order: true, list: "settings.work_sites", rows: st.work_sites || [], newLabel: "근무지 입력", cols: [text("", "근무지")] }));
+    else if (sub === "areas") body = `<div class="split-2 even"><div>${subHead("영역", "인력마다 고르는 영역 (컨설팅 · 개발 …) — [투입 현황]에서 영역별로 MM · 금액을 봅니다")
+      + gridTable({ order: true, list: "settings.areas", rows: st.areas || [], newLabel: "영역 입력", cols: [text("", "영역")] })}</div>
+      <div>${subHead("시스템", "인력마다 시스템 하나 — [투입 현황]에서 시스템별로 봅니다")
+      + gridTable({ order: true, list: "settings.systems", rows: st.systems || [], newLabel: "시스템 입력", cols: [text("", "시스템")] })}</div></div>`;
+    else if (sub === "sites") body = `<div class="split-2 even"><div>${subHead("근무지", "인력마다 고르는 근무지 (본사 · 고객사 · 원격 …)")
+      + gridTable({ order: true, list: "settings.work_sites", rows: st.work_sites || [], newLabel: "근무지 입력", cols: [text("", "근무지")] })}</div>
+      <div>${subHead("부서", "[프로젝트 설정 > 사용 기능 > 복수 부서]를 켜면 인력 · 경비에 부서 칸과 [부서별] 탭이 나타납니다")
+      + gridTable({ order: true, list: "settings.departments", rows: st.departments || [], newLabel: "부서 입력", cols: [text("", "부서")] })}</div></div>`;
     else if (sub === "accounts") body = subHead("경비 계정", "인비례 계정은 인력 MM × 기준금액(원/MM)으로 자동 계산 — 기준금액은 프로젝트마다 [경비] 탭에서 넣습니다")
       + gridTable({ order: true, list: "settings.expense_accounts", rows: st.expense_accounts || [], newLabel: "계정 입력", cols: [text("account", "계정"),
         { b: "category", t: "cat", l: "구분", th: `<th>구분</th>`, cell: (r, base) => `<td>${sel(`${base}.category`, r.category || "general", M.CATEGORIES, { label: "구분", cls: "s-md" })}</td>` },
         text("desc", "설명", "w-xl")] });
-    else if (sub === "depts") body = narrow(subHead("부서", "[프로젝트 설정 > 사용 기능 > 복수 부서]를 켜면 인력 · 경비에 부서 칸과 [부서별] 탭이 나타납니다")
-      + gridTable({ order: true, list: "settings.departments", rows: st.departments || [], newLabel: "부서 입력", cols: [text("", "부서")] }));
     else if (sub === "transfer") {
       const srcs = (ctx.settingsSources || []);
       body = narrow(`<section class="sub-card">${subHead("다른 프로젝트에서 설정 가져오기", "폴더의 프로젝트 파일 · 설정 파일에서 고른 묶음(단가 · 경비 계정 · 조직 등)을 이 프로젝트에 넣습니다 — 바뀌는 것을 먼저 보여 줌")}

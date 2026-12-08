@@ -71,7 +71,7 @@
       ${ctx.file
         ? field("프로젝트 ID", `<div class="cell-flex"><input type="text" value="${esc(p.project_id)}" readonly aria-label="프로젝트 ID" class="readonly-inp">${btn("ID 변경", "changeProjectId", [], "sm", "새 파일로 복사하거나 파일 이름도 바꿔 바로 저장")}</div>`, { help: "저장한 프로젝트는 [ID 변경]으로 — 파일 이름과 함께 바뀝니다" })
         : field("프로젝트 ID", inp("project_id", p.project_id))}
-      ${field("프로젝트명", inp("project_name", p.project_name))}
+      ${field("프로젝트명", inp("project_name", p.project_name), { span2: true })}
       ${field("고객사", inp("client_name", p.client_name))}
       ${field("프로젝트 PM", inp("pm_name", p.pm_name, { ph: "예: 김철수 PM" }))}
       ${field("영업대표", inp("sales_rep", p.sales_rep, { ph: "예: 박영희 매니저" }))}

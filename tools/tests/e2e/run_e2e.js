@@ -795,8 +795,8 @@ const FIX = JSON.parse(fs.readFileSync(path.join(load.TESTS, "fixtures/sample_v1
         return { panel: Math.round(panel.getBoundingClientRect().width), table: wrap ? Math.round(wrap.getBoundingClientRect().width) : 0, over: wrap ? wrap.scrollWidth - wrap.clientWidth : -1,
           gap: btns.length && wrap ? Math.round(Math.abs(Math.max(...btns.map(b => b.getBoundingClientRect().right)) - wrap.getBoundingClientRect().right)) : -1 }; }); };
     const wEst = await fitOf("estimate"), wRate = await fitOf("settings", "rates"), wAcc = await fitOf("settings", "accounts"), wInt = await fitOf("internal");
-    check("Screen cap 1920px: estimate and rate tables stop at a readable width with section buttons at the table's right edge; no stray 3px scroll from the last column's resize handle",
-      wEst.table <= 1600 && wEst.gap >= 0 && wEst.gap <= 2 && wEst.over === 0 && wRate.table <= 1600 && wRate.gap >= 0 && wRate.gap <= 2 && wAcc.table <= 860 && wInt.panel <= 1880, JSON.stringify({ wEst, wRate, wAcc, wInt }));
+    check("Screen cap 1920px (넓게): estimate and settings tables stop at 기본 1520px with section buttons at the table's right edge; no stray 3px scroll from the last column's resize handle",
+      wEst.table <= 1520 && wEst.gap >= 0 && wEst.gap <= 2 && wEst.over === 0 && wRate.table <= 1520 && wRate.gap >= 0 && wRate.gap <= 2 && wAcc.table <= 1520 && wInt.panel <= 1880 && wInt.panel > 1800, JSON.stringify({ wEst, wRate, wAcc, wInt }));
     await page.click('#panel [data-act="toggleFull"]');
     const fOn = await page.evaluate(() => ({ full: document.documentElement.dataset.full === "1", top: !!document.querySelector(".sticky-shell").offsetParent, panel: Math.round(document.getElementById("panel").getBoundingClientRect().width), btn: (document.querySelector('#panel [data-act="toggleFull"]') || {}).textContent }));
     await page.keyboard.press("Escape");
