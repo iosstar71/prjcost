@@ -125,6 +125,7 @@
       const r = this.rowIdx(tbl, td.parentElement);
       return r < 0 ? null : { tbl, r, c: td.cellIndex - 1 };
     },
+    // 그린 뒤 붙이는 class(cell-sel · fz* · rz*)를 새로 만들면 common/morph.js 의 KEEP_CLS 에도 (바뀐 부분만 다시 그릴 때 지우지 않게)
     paint() {
       document.querySelectorAll("table.grid td.cell-sel").forEach(td => td.classList.remove("cell-sel"));
       const s = this.sel;

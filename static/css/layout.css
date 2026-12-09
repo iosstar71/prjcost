@@ -211,7 +211,7 @@ table.comp tfoot tr + tr td { border-top: 1px solid var(--line); }
 .dialog h3 { margin: 0 0 8px; font-size: var(--fs-md); }
 .dialog p { margin: 0 0 18px; color: var(--text-sub); white-space: pre-line; max-height: 60vh; overflow: auto; }
 .dialog .actions { display: flex; justify-content: flex-end; gap: 8px; }
-/* SimpleL 표준 Notice 알림 — 화면 가로 중앙, 헤더·탭 바로 아래 (한 번에 1개) */
+/* SimpleL 표준 Notice 알림 — 화면 가로 중앙, 메뉴줄(.topbar) 바로 아래 (한 번에 1개). top 은 UI.toast 가 메뉴줄 위치로 정함, 여기 값은 기본 */
 .toasts { position: fixed; top: 64px; left: 50%; transform: translateX(-50%); z-index: var(--z-toast); width: max-content; max-width: min(64vw, 720px); pointer-events: none; }
 .notice-box {
   display: inline-flex; align-items: flex-start; gap: 8px; padding: 8px 10px 8px 14px; pointer-events: auto;

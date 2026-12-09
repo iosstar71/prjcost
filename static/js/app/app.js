@@ -123,7 +123,7 @@
     if (!FULL_TABS.includes(S.tab)) S.full = false;
     if (S.full) document.documentElement.dataset.full = "1"; else delete document.documentElement.dataset.full;
     if (PC.VGrid) PC.VGrid.save($("panel"));   // 큰 표: 다시 그린 뒤 같은 스크롤 위치로
-    const html = tab.view(S.proj, S.calc, { file: S.file, sub: S.settingsTab, stats: S.stats, olap: S.olap, olapSaved: S.olapSaved, cmp: S.cmp, deptPhase: S.deptPhase, master: S.master, settingsSources: (S.list || []).map(x => x.file).filter(f => f !== S.file).concat(S.settingsFiles || []), empView: S.empView, compactCols: S.compactCols, colGroups: S.colGroups, compOpen: S.compOpen, phaseHidden: S.phaseHidden, selRow: S.selRow, syncDismissed: S.syncDismissed, sim: S.sim, simCmp: S.simCmp, sandbox: S.sandbox, sbDiffOnly: S.sbDiffOnly, expFold: S.tab === "expense" ? expFoldOf() : null });
+    const html = tab.view(S.proj, S.calc, { file: S.file, sub: S.settingsTab, stats: S.stats, olap: S.olap, olapSaved: S.olapSaved, cmp: S.cmp, deptPhase: S.deptPhase, master: S.master, settingsSources: (S.list || []).map(x => x.file).filter(f => f !== S.file).concat(S.settingsFiles || []), empView: S.empView, compactCols: S.compactCols, colGroups: S.colGroups, compOpen: S.compOpen, phaseHidden: S.phaseHidden, selRow: S.selRow, syncDismissed: S.syncDismissed, sim: S.sim, simCmp: S.simCmp, sandbox: S.sandbox, sbDiffOnly: S.sbDiffOnly, expFold: S.tab === "expense" ? expView() : null });
     // 인력 · 경비 탭에서 같은 화면을 다시 그릴 때: 바뀐 부분만 (탭 · 프로젝트 · 넓게 보기가 바뀌면 처음부터)
     const vkey = `${$("panel").dataset.view}|${S.full ? 1 : 0}|${S.proj.project_id || ""}|${S.file || ""}`;
     if (PC.Morph && FULL_TABS.includes(S.tab) && render.vkey === vkey && $("panel").firstChild) PC.Morph.html($("panel"), html);
@@ -149,13 +149,16 @@
     restoreFocus(focus);
   }
   // 경비 표 접힘 상태 — 프로그램을 켜 둔 동안 프로젝트마다 기억 (파일을 다시 열면 기본값).
-  //  기본값: 처음 [경비] 탭을 열 때 경비 화면 합계가 60줄을 넘으면 모두 접힘
+  //  기본값: 처음 [경비] 탭을 열 때 경비 화면이 큰 화면(합계 줄 수 > VGrid.LIMIT)이면 모두 접힘
+  //  화면에는 { fold: 표마다 접힘, big: 큰 화면 } 으로 넘김 (큰 화면이면 경비 표도 보이는 줄만 — 판단은 여기 한 곳)
+  const expRows = () => (S.proj.general_expenses || []).length + (S.proj.materials || []).length + (S.calc.details.mm_overheads || []).length + (S.proj.custom_costs || []).length;
+  const expView = () => ({ fold: expFoldOf(), big: expRows() > PC.VGrid.LIMIT });
   function unfoldExp(list) { const f = S.expFold && S.proj && S.expFold[S.proj.project_id || "_"]; if (f && list in f) f[list] = false; }
   function expFoldOf() {
     const k = S.proj.project_id || "_", m = S.expFold || (S.expFold = {});
     if (!m[k]) {
-      const p = S.proj, n = (p.general_expenses || []).length + (p.materials || []).length + ((S.calc.details.mm_overheads) || []).length + (p.custom_costs || []).length;
-      m[k] = { general_expenses: n > 60, materials: n > 60, mm_overheads: n > 60, custom_costs: n > 60 };
+      const big = expRows() > PC.VGrid.LIMIT;
+      m[k] = { general_expenses: big, materials: big, mm_overheads: big, custom_costs: big };
     }
     return m[k];
   }

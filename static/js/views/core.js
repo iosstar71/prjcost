@@ -231,7 +231,7 @@
     const months = c.months, d = c.details, b = c.summary.breakdown, baseCur = p.base_currency || "KRW";
     const isSb = !!(ctx && ctx.sandbox && ctx.sandbox.active);
     const sbOnly = !!(ctx && ctx.sbDiffOnly);
-    const fx = ctx && ctx.expFold ? { fold: ctx.expFold, big: (p.general_expenses || []).length + (d.materials || []).length + (d.mm_overheads || []).length + (p.custom_costs || []).length > 60 } : null;
+    const fx = (ctx && ctx.expFold) || null;   // { fold: 표마다 접힘, big: 큰 경비 화면 } — app.js expView
     const genDiff = isSb ? sandboxDiffSet("general_expenses", p, ctx.sandbox) : new Set();
     const matDiff = isSb ? sandboxDiffSet("materials", p, ctx.sandbox) : new Set();
     const cusDiff = isSb ? sandboxDiffSet("custom_costs", p, ctx.sandbox) : new Set();
