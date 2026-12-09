@@ -212,7 +212,7 @@ table.comp tfoot tr + tr td { border-top: 1px solid var(--line); }
 .dialog p { margin: 0 0 18px; color: var(--text-sub); white-space: pre-line; max-height: 60vh; overflow: auto; }
 .dialog .actions { display: flex; justify-content: flex-end; gap: 8px; }
 /* SimpleL 표준 Notice 알림 — 화면 가로 중앙, 헤더·탭 바로 아래 (한 번에 1개) */
-.toasts { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); z-index: var(--z-toast); width: max-content; max-width: min(64vw, 720px); pointer-events: none; }
+.toasts { position: fixed; top: 64px; left: 50%; transform: translateX(-50%); z-index: var(--z-toast); width: max-content; max-width: min(64vw, 720px); pointer-events: none; }
 .notice-box {
   display: inline-flex; align-items: flex-start; gap: 8px; padding: 8px 10px 8px 14px; pointer-events: auto;
   background: var(--card); color: var(--nt-c, var(--primary)); border: 1px solid var(--line); border-radius: var(--radius);
@@ -1716,3 +1716,11 @@ table.grid tr.v-hit > td { box-shadow: inset 0 2px 0 var(--primary), inset 0 -2p
 .vfind input { width: 240px; height: 28px; }
 .vfind-n { min-width: 48px; color: var(--text-sub); font-weight: 700; }
 .vfind-hint { margin-left: auto; }
+
+/* 경비 표 접기: 접힌 표는 머리글 + 합계 줄 (합계 칸 글자가 단추) */
+.fold-row-btn { display: inline-flex; align-items: center; gap: 6px; border: 0; background: transparent; color: inherit; font: inherit; font-weight: 800; cursor: pointer; padding: 2px 4px; border-radius: var(--radius-sm); }
+.fold-row-btn:hover { background: var(--primary-tint); color: var(--primary); }
+.fold-row-btn .fold-n { color: var(--primary); font-size: var(--fs-xs); font-weight: 700; }
+/* 경비 탭: 화면 밖 표(일반 · 재료 · 인비례 · 기타)는 그리기 · 겹 나누기를 건너뜀 — 펼친 큰 표에서 칸을 고칠 때 틀 고정 칸 수백 개를 다시 합성하지 않게 */
+#panel[data-view="expense"] .stack > section { content-visibility: auto; contain-intrinsic-size: auto 600px; }
+@media print { #panel[data-view="expense"] .stack > section { content-visibility: visible; } }

@@ -184,7 +184,13 @@
   // 사용 기능 '분배 방식 고도화'를 끄면 기본 3가지만 (지금 고른 방식은 그대로 보여 줌)
   const modesOf = (p, r) => (M.feat(p, "advDist") ? MODES : MODES.filter(m => M.BASIC_DIST.includes(m.v) || m.v === ((r && r.dist_mode) || "equal_total")));
   const MAT_MODES = [{ v: "equal_total", t: "총액 균등 분배" }, { v: "equal_active", t: "투입월 균등 분배" }, { v: "mm_prop", t: "투입공수 비례" }, { v: "manual", t: "월별 직접 입력" }];
-  function expenseGrid(list, p, c, label, diffSet, filterOn) {
+  // 경비 표 접기 (경비 화면 합계가 60줄을 넘으면 처음에 모두 접힘 — 접힌 표는 머리글 + 합계 줄만)
+  const expFolded = (fx, list, n, filterOn) => !!(fx && fx.fold && fx.fold[list] && n > 0 && !filterOn);
+  const foldLabel = (list, label, n, folded) => folded
+    ? `<button type="button" class="fold-row-btn" data-act="toggleExpFold" data-args="${args(list)}" title="눌러서 상세 ${n}건 펼치기">${icon("chevRight", "ic-xs")}<span>${esc(label)} 합계</span><span class="fold-n">상세 ${n.toLocaleString("ko-KR")}건 · 펼치기</span></button>`
+    : `${esc(label)} 합계`;
+  const expFoldChip = (fx, list, n, filterOn) => (fx && n > 0 && !filterOn ? foldChip(expFolded(fx, list, n, filterOn) ? `펼치기 · ${n.toLocaleString("ko-KR")}건` : "접기", "toggleExpFold", [list], !expFolded(fx, list, n, filterOn), "이 표의 상세 줄 펼치기 / 접기 (합계 줄은 늘 보임)") : "");
+  function expenseGrid(list, p, c, label, diffSet, filterOn, fx) {
     const months = c.months, rows = c.details[list], baseCur = p.base_currency || "KRW";
     const cat = list === "general_expenses" ? "general" : "custom";
     const modesFor = r => modesOf(p, r);
@@ -216,14 +222,16 @@
         return `<td>${fxInpWrap(isFx, r.currency, inp(`${base}.monthly.${m}`, origV || "", { money: true, cls: isAuto ? "w-sm exp-auto-m" : "w-sm", ph: "0", label: `${m} 금액` }))}</td>`;
       } }));
     const cols = leftCols.concat(mCols);
-    const foot = rows.length ? `<tr class="total"><td></td><td colspan="${leftCols.length - 1}" class="l">${label} 합계</td><td class="num">${won(sumBy(rows, r => r.total_cost))}${fxFootLine(rows, baseCur, !!p.fx_enabled)}</td>${months.map(m => `<td class="num">${won(sumBy(rows, r => r.calc_monthly[m]))}${fxFootLine(rows, baseCur, !!p.fx_enabled, m)}</td>`).join("")}</tr>` : "";
+    const folded = expFolded(fx, list, rows.length, filterOn);
+    const foot = rows.length ? `<tr class="total${folded ? " fold-total" : ""}"><td></td><td colspan="${leftCols.length - 1}" class="l">${foldLabel(list, label, rows.length, folded)}</td><td class="num">${won(sumBy(rows, r => r.total_cost))}${fxFootLine(rows, baseCur, !!p.fx_enabled)}</td>${months.map(m => `<td class="num">${won(sumBy(rows, r => r.calc_monthly[m]))}${fxFootLine(rows, baseCur, !!p.fx_enabled, m)}</td>`).join("")}</tr>` : "";
     const rowCls = diffSet ? (_r, i) => [diffSet.has(i) ? "sim-diff-row" : "", filterOn && !diffSet.has(i) ? "sim-diff-hidden" : ""].filter(Boolean).join(" ") : null;
-    return `<datalist id="acc_${list}">${accounts}</datalist>` + gridTable({ list, rows, cols, newLabel: "계정 입력", foot, freezeTo: "name", rowCls });
+    return `<datalist id="acc_${list}">${accounts}</datalist>` + gridTable({ list, rows, cols, newLabel: "계정 입력", foot, freezeTo: "name", rowCls, folded, vForce: !!(fx && fx.big) });
   }
   function expense(p, c, ctx) {
     const months = c.months, d = c.details, b = c.summary.breakdown, baseCur = p.base_currency || "KRW";
     const isSb = !!(ctx && ctx.sandbox && ctx.sandbox.active);
     const sbOnly = !!(ctx && ctx.sbDiffOnly);
+    const fx = ctx && ctx.expFold ? { fold: ctx.expFold, big: (p.general_expenses || []).length + (d.materials || []).length + (d.mm_overheads || []).length + (p.custom_costs || []).length > 60 } : null;
     const genDiff = isSb ? sandboxDiffSet("general_expenses", p, ctx.sandbox) : new Set();
     const matDiff = isSb ? sandboxDiffSet("materials", p, ctx.sandbox) : new Set();
     const cusDiff = isSb ? sandboxDiffSet("custom_costs", p, ctx.sandbox) : new Set();
@@ -260,13 +268,15 @@
           return `<td class="num">${isFx ? fxFmt(v, cur) : won(v)}<span class="cell-cost">${mmFmt(o.mm_monthly[m])} MM</span></td>`;
         }).join("")}</tr>`;
     }).join("");
+    const matFold = expFolded(fx, "materials", (d.materials || []).length, matFilter);
+    const mmFold = expFolded(fx, "mm_overheads", (d.mm_overheads || []).length, mmFilter);
     const mmHead = `<tr><th class="w-del"></th><th class="l exp-grow">계정</th><th class="exp-mode">대상 인력</th><th class="exp-amt">기준금액 (/MM)</th><th class="exp-tot">합계</th>${months.map(m => `<th class="m">${esc(m.slice(2).replace("-", "."))}</th>`).join("")}</tr>`;
     const totalAll = b.general_expense + b.internal_overhead + b.external_overhead + b.custom_cost;
-    return head("wallet", "경비 · 재료비", `${b.material ? `재료 ${won(b.material)} · ` : ""}일반 ${won(b.general_expense)} · 인비례 ${won(b.internal_overhead + b.external_overhead)} · 기타 ${won(b.custom_cost)} = ${won(totalAll + b.material)}`, "")
+    return head("wallet", "경비 · 재료비", `${b.material ? `재료 ${won(b.material)} · ` : ""}일반 ${won(b.general_expense)} · 인비례 ${won(b.internal_overhead + b.external_overhead)} · 기타 ${won(b.custom_cost)} = ${won(totalAll + b.material)}`, fx ? (Object.values(fx.fold).some(v => v) ? foldChip("모두 펼치기", "toggleExpFoldAll", [false], false, "경비 표 네 개의 상세 줄을 모두 펼침") : foldChip("모두 접기", "toggleExpFoldAll", [true], true, "경비 표 네 개를 합계 줄만 남기고 접음")) : "")
       + `<div class="stack">
-      <section>${subHead("일반경비", "금액을 넣고 달에 나누는 방식을 고릅니다 · " + GRID_HINT, (isSb ? sandboxDiffChip(genDiff.size, sbOnly) : "") + btn("일반경비", "addRow", ["general_expenses"], "sm", "", "plus"))}${expenseGrid("general_expenses", p, c, "일반경비", isSb ? genDiff : null, genFilter)}</section>
-      <section>${subHead("재료비", "구분 · 내용 · 분배 방식 · 금액 — 총액 균등/투입월/공수 비례 또는 월별 직접 입력 · " + GRID_HINT, (isSb ? sandboxDiffChip(matDiff.size, sbOnly) : "") + btn("재료비", "addRow", ["materials"], "sm", "", "plus"))}
-        ${gridTable({ list: "materials", rows: d.materials || [], newLabel: "구분 입력", freezeTo: "content", rowCls: isSb ? (_r, i) => [matDiff.has(i) ? "sim-diff-row" : "", matFilter && !matDiff.has(i) ? "sim-diff-hidden" : ""].filter(Boolean).join(" ") : null, cols: [
+      <section>${subHead("일반경비", "금액을 넣고 달에 나누는 방식을 고릅니다 · " + GRID_HINT, (isSb ? sandboxDiffChip(genDiff.size, sbOnly) : "") + expFoldChip(fx, "general_expenses", (p.general_expenses || []).length, genFilter) + btn("일반경비", "addRow", ["general_expenses"], "sm", "", "plus"))}${expenseGrid("general_expenses", p, c, "일반경비", isSb ? genDiff : null, genFilter, fx)}</section>
+      <section>${subHead("재료비", "구분 · 내용 · 분배 방식 · 금액 — 총액 균등/투입월/공수 비례 또는 월별 직접 입력 · " + GRID_HINT, (isSb ? sandboxDiffChip(matDiff.size, sbOnly) : "") + expFoldChip(fx, "materials", (d.materials || []).length, matFilter) + btn("재료비", "addRow", ["materials"], "sm", "", "plus"))}
+        ${gridTable({ list: "materials", rows: d.materials || [], newLabel: "구분 입력", freezeTo: "content", folded: matFold, vForce: !!(fx && fx.big), rowCls: isSb ? (_r, i) => [matDiff.has(i) ? "sim-diff-row" : "", matFilter && !matDiff.has(i) ? "sim-diff-hidden" : ""].filter(Boolean).join(" ") : null, cols: [
           { b: "category", t: "text", l: "구분", th: `<th class="l exp-cat">구분</th>`, cell: (r, base, i) => `<td class="l"><div class="name-fx-wrap">${inp(`${base}.category`, r.category, { cls: "w-md", label: "구분" })}${fxBadge(p, "materials", i, r)}</div></td>` },
           { b: "content", t: "text", l: "내용", th: `<th class="l exp-grow">내용</th>`, cell: (r, base) => `<td class="l">${inp(`${base}.content`, r.content, { cls: "w-lg", label: "내용" })}</td>` },
           { b: "dist_mode", t: "mode", l: "분배", th: `<th class="exp-mode">분배 방식</th>`, cell: (r, base) => `<td>${sel(`${base}.dist_mode`, r.dist_mode || "equal_total", MAT_MODES, { label: "분배 방식", cls: "s-mode" })}</td>` },
@@ -288,11 +298,11 @@
               return `<td>${fxInpWrap(isFx, r.currency, inp(`${base}.monthly.${m}`, origV || "", { money: true, cls: isAuto ? "w-sm exp-auto-m" : "w-sm", ph: "0", label: `${m} 금액` }))}</td>`;
             } }))
         ],
-          foot: (d.materials || []).length ? `<tr class="total"><td></td><td colspan="4" class="l">재료비 합계</td><td class="num">${won(b.material)}${fxFootLine(d.materials || [], baseCur, !!p.fx_enabled)}</td>${months.map(m => `<td class="num">${won(sumBy(d.materials || [], r => (r.calc_monthly || {})[m]))}${fxFootLine(d.materials || [], baseCur, !!p.fx_enabled, m)}</td>`).join("")}</tr>` : "" })}</section>
-      <section>${subHead("인비례 경비", "달마다 인비례 인력의 MM × 기준금액 (내부 · 외주 인력 표에서 인비례로 체크한 사람, 외주는 기본 체크). 조정하려면 인비례 체크 · MM 또는 기준금액을 고칩니다 — 같은 사람의 일부 달만 빼려면 [이 달부터 나누기]로 줄을 나눠 한 줄만 체크", (isSb ? sandboxDiffChip(mmDiff.size, sbOnly) : "") + btn("인비례 경비", "addMmOverhead", [], "sm", "", "plus"))}
-        <div class="tbl-wrap"><table class="grid mm-oh-grid" data-freeze="2"><thead>${mmHead}</thead><tbody>${mmRows || empty(months.length + 5, "인비례 계정이 없습니다. 우측 [+ 인비례 경비] 버튼으로 추가하세요.")}
-        ${mmRows ? `<tr class="total"><td></td><td colspan="3" class="l">인비례 합계</td><td class="num exp-total-cell">${won(b.internal_overhead + b.external_overhead)}${fxFootLine(d.mm_overheads || [], baseCur, !!p.fx_enabled)}</td>${months.map(m => `<td class="num">${won(num(d.internal_overhead_monthly[m]) + num(d.external_overhead_monthly[m]))}${fxFootLine(d.mm_overheads || [], baseCur, !!p.fx_enabled, m)}</td>`).join("")}</tr>` : ""}</tbody></table></div></section>
-      <section>${subHead("기타경비", "", (isSb ? sandboxDiffChip(cusDiff.size, sbOnly) : "") + btn("기타경비", "addRow", ["custom_costs"], "sm", "", "plus"))}${expenseGrid("custom_costs", p, c, "기타경비", isSb ? cusDiff : null, cusFilter)}</section>
+          foot: (d.materials || []).length ? `<tr class="total${matFold ? " fold-total" : ""}"><td></td><td colspan="4" class="l">${foldLabel("materials", "재료비", (d.materials || []).length, matFold)}</td><td class="num">${won(b.material)}${fxFootLine(d.materials || [], baseCur, !!p.fx_enabled)}</td>${months.map(m => `<td class="num">${won(sumBy(d.materials || [], r => (r.calc_monthly || {})[m]))}${fxFootLine(d.materials || [], baseCur, !!p.fx_enabled, m)}</td>`).join("")}</tr>` : "" })}</section>
+      <section>${subHead("인비례 경비", "달마다 인비례 인력의 MM × 기준금액 (내부 · 외주 인력 표에서 인비례로 체크한 사람, 외주는 기본 체크). 조정하려면 인비례 체크 · MM 또는 기준금액을 고칩니다 — 같은 사람의 일부 달만 빼려면 [이 달부터 나누기]로 줄을 나눠 한 줄만 체크", (isSb ? sandboxDiffChip(mmDiff.size, sbOnly) : "") + expFoldChip(fx, "mm_overheads", (d.mm_overheads || []).length, mmFilter) + btn("인비례 경비", "addMmOverhead", [], "sm", "", "plus"))}
+        <div class="tbl-wrap"><table class="grid mm-oh-grid" data-freeze="2"><thead>${mmHead}</thead><tbody>${mmFold ? "" : mmRows || empty(months.length + 5, "인비례 계정이 없습니다. 우측 [+ 인비례 경비] 버튼으로 추가하세요.")}
+        ${mmRows ? `<tr class="total${mmFold ? " fold-total" : ""}"><td></td><td colspan="3" class="l">${foldLabel("mm_overheads", "인비례", (d.mm_overheads || []).length, mmFold)}</td><td class="num exp-total-cell">${won(b.internal_overhead + b.external_overhead)}${fxFootLine(d.mm_overheads || [], baseCur, !!p.fx_enabled)}</td>${months.map(m => `<td class="num">${won(num(d.internal_overhead_monthly[m]) + num(d.external_overhead_monthly[m]))}${fxFootLine(d.mm_overheads || [], baseCur, !!p.fx_enabled, m)}</td>`).join("")}</tr>` : ""}</tbody></table></div></section>
+      <section>${subHead("기타경비", "", (isSb ? sandboxDiffChip(cusDiff.size, sbOnly) : "") + expFoldChip(fx, "custom_costs", (p.custom_costs || []).length, cusFilter) + btn("기타경비", "addRow", ["custom_costs"], "sm", "", "plus"))}${expenseGrid("custom_costs", p, c, "기타경비", isSb ? cusDiff : null, cusFilter, fx)}</section>
     </div>`;
   }
 

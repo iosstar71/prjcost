@@ -880,6 +880,13 @@ const FIX = JSON.parse(fs.readFileSync(path.join(load.TESTS, "fixtures/sample_v1
     check("Month-table screens: [넓게] hides the summary · tabs (top menu with [저장] stays) and fills the screen from the title row; [좁게] / Esc returns; other tabs have no such button",
       fOn.full && !fOn.top && fOn.save && fOn.panel > 2400 && fOn.btn === "좁게" && !fOff.full && fOff.top && !fEst, JSON.stringify({ fOn, fOff, fEst }));
     await page.setViewportSize({ width: 1440, height: 900 });
+    // ---------- v1.8.4: 알림 위치 · 작은 경비 화면은 펼친 채 ----------
+    {
+      const tp = await page.evaluate(() => { PC.UI.toast("시험 알림", "ok"); const b = document.querySelector(".notice-box").getBoundingClientRect(), bar = document.querySelector(".topbar").getBoundingClientRect(); return { top: Math.round(b.top), bar: Math.round(bar.bottom), h: innerHeight }; });
+      check("Alerts show at the top, just under the menu bar (not at the bottom)", tp.top >= tp.bar && tp.top < tp.bar + 40, JSON.stringify(tp));
+      const sm = await page.evaluate(() => { PC.App.A.showTab("expense"); const p = document.getElementById("panel"); return { folded: p.querySelectorAll("tr.fold-total").length, rows: p.querySelectorAll('table.grid[data-list="general_expenses"] tr[data-row]').length, v: p.querySelectorAll("table.grid[data-v]").length }; });
+      check("Small expense screen (≤ 60 rows): tables open, drawn in full as before", sm.folded === 0 && sm.rows > 0 && sm.v === 0, JSON.stringify(sm));
+    }
     // ---------- 큰 프로젝트 (v1.8.3): 차세대 규모 시험 자료 — 압축 저장 · 보이는 줄만 그리기 · 편집할 때만 입력칸 · 속도 기준 ----------
     {
       const bigDir = fs.mkdtempSync(path.join(require("os").tmpdir(), "prjcost-big-"));
@@ -956,23 +963,56 @@ const FIX = JSON.parse(fs.readFileSync(path.join(load.TESTS, "fixtures/sample_v1
         w.scrollLeft = 2000; w.scrollTop = 6000; await new Promise(r => setTimeout(r, 250)); w.scrollTop = 9000; await new Promise(r => setTimeout(r, 250));
         const td = t.querySelector("tbody tr[data-row] td.fz-last"); return { same: before === ws(), fz: !!td, left: td ? Math.round(td.getBoundingClientRect().left - w.getBoundingClientRect().left) : -1 }; }, XT);
       check("Find box jumps to an off-screen person; a select cell opens as a select; frozen name column and column widths hold while scrolling", fd.hit === "333" && /\/ /.test(fd.n) && selTag === "SELECT" && fz.same && fz.fz && fz.left >= 0 && fz.left < 700, JSON.stringify({ fd, selTag, fz }));
+      // v1.8.4 경비 접기: 경비 화면 합계가 60줄을 넘으면 처음에 모두 접힘(합계 줄만), 펼친 상태는 켜 둔 동안 기억, 새 줄을 넣으면 그 표가 펼쳐짐, 다시 열면 기본값
+      const ef = () => page.evaluate(() => { const p = document.getElementById("panel"), g = p.querySelector('table.grid[data-list="general_expenses"]');
+        return { folded: p.querySelectorAll("tr.fold-total").length, gRows: g.querySelectorAll("tr[data-row]").length, gV: g.dataset.v || "", lz: g.querySelectorAll(".lz").length, label: (p.querySelector("tr.fold-total .fold-row-btn") || {}).textContent || "" }; });
+      await page.evaluate(() => PC.App.A.showTab("expense"));
+      const ef1 = await ef();
+      await page.click('tr.fold-total [data-act="toggleExpFold"][data-args*="general_expenses"]');
+      const ef2 = await ef();
+      await page.evaluate(() => { PC.App.A.showTab("overview"); PC.App.A.showTab("expense"); });
+      const ef3 = await ef();
+      await page.evaluate(() => PC.App.A.addRow("custom_costs"));
+      const cusOpen = await page.evaluate(() => !document.querySelector('tr.fold-total [data-args*="custom_costs"]') && document.querySelectorAll('table.grid[data-list="custom_costs"] tr[data-row]').length > 0);
+      await page.evaluate(() => PC.App.A.undo());
+      await page.evaluate(async () => { await PC.App.openFile("PRJ-2026-NG01.xlsx"); PC.App.A.showTab("expense"); });
+      const ef4 = await ef();
+      check("Big expense screen: all four tables start folded (header + total row), open one by click (virtual, text cells), kept across tabs, adding a row opens that table, reopening the file folds again",
+        ef1.folded === 4 && ef1.gRows === 0 && /상세 60건/.test(ef1.label) && ef2.folded === 3 && ef2.gV === "1" && ef2.lz > 100 && ef3.folded === 3 && cusOpen && ef4.folded === 4, JSON.stringify({ ef1, ef2, ef3, cusOpen, ef4 }));
+      // 바뀐 부분만 다시 그리기: 칸을 고쳐도 표 요소 · 스크롤 위치는 그대로, 바뀐 값(합계 · 요약)만 새로
+      await page.evaluate(() => PC.App.A.showTab("external"));
+      const pr = await page.evaluate(async () => {
+        const t = document.querySelector('table.grid[data-list="external_labor"]'), w = t.closest(".tbl-wrap");
+        t.__keep = 1; w.scrollTop = 900; await new Promise(r => setTimeout(r, 200));
+        const cost0 = document.getElementById("kCost").textContent, top0 = w.scrollTop;
+        PC.VGrid.focus("bind", "external_labor.30.mm.2026-05"); const el = document.activeElement; el.value = "0.9"; el.dispatchEvent(new Event("change", { bubbles: true }));
+        await new Promise(r => setTimeout(r, 150));
+        const t2 = document.querySelector('table.grid[data-list="external_labor"]');
+        return { same: t2 === t && t2.__keep === 1, top: Math.abs(t2.closest(".tbl-wrap").scrollTop - top0) < 2, v: PC.App.S.proj.external_labor[30].mm["2026-05"], cost: document.getElementById("kCost").textContent !== cost0,
+          tot: (t2.querySelector('tr[data-row="30"] td.num b') || {}).textContent || "" };
+      });
+      check("Editing a cell redraws only what changed: the same table element and scroll position stay, the value and totals update", pr.same && pr.top && pr.v === 0.9 && pr.cost, JSON.stringify(pr));
       // 속도 기준: CPU 4배 느리게(느린 사무용 PC) — 큰 화면(내부 · 외주) 처음 열기 1초, 가벼운 화면 전환 0.6초 (각 3회 가운데 값)
       const cdp = await page.context().newCDPSession(page);
       await cdp.send("Emulation.setCPUThrottlingRate", { rate: 4 });
       const timeIt = (fn, a) => page.evaluate(async ([src, x]) => { const f = eval(src); const t = performance.now(); await f(x); await __frame(); return Math.round(performance.now() - t); }, [fn.toString(), a]);
       const med = a => a.slice().sort((x, y) => x - y)[1];
-      const sp = { external: [], internal: [], overview: [], editExt: [], expense: [] };
+      const sp = { external: [], internal: [], overview: [], editExt: [], expense: [], expenseOpen: [], editExp: [] };
       for (let k = 0; k < 3; k++) {
         sp.overview.push(await timeIt(id => PC.App.A.showTab(id), "overview"));
         sp.external.push(await timeIt(id => PC.App.A.showTab(id), "external"));
         sp.editExt.push(await timeIt(([p, v]) => { PC.VGrid.focus("bind", p); const el = document.activeElement; el.value = v; el.dispatchEvent(new Event("change", { bubbles: true })); }, ["external_labor.5.mm.2026-12", k % 2 ? "0.25" : "0.5"]));
         sp.internal.push(await timeIt(id => PC.App.A.showTab(id), "internal"));
         sp.expense.push(await timeIt(id => PC.App.A.showTab(id), "expense"));
+        sp.expenseOpen.push(await timeIt(() => PC.App.A.toggleExpFoldAll(false)));
+        sp.editExp.push(await timeIt(([p, v]) => { PC.VGrid.focus("bind", p); const el = document.activeElement; el.value = v; el.dispatchEvent(new Event("change", { bubbles: true })); }, ["general_expenses.3.total_input", k % 2 ? "13000000" : "12500000"]));
+        await page.evaluate(() => PC.App.A.toggleExpFoldAll(true));
       }
       await cdp.send("Emulation.setCPUThrottlingRate", { rate: 1 });
       const m = Object.fromEntries(Object.entries(sp).map(([k, a]) => [k, med(a)]));
       console.log(`    speed (CPU 4x, median ms): ${JSON.stringify(m)}`);
-      check("Speed (CPU 4x, big project): internal · external tabs ≤ 1 s, overview ≤ 0.6 s, editing a big-table cell ≤ 1.5 s, expense tab ≤ 5 s (expense rule pending)", m.external <= 1000 && m.internal <= 1000 && m.overview <= 600 && m.editExt <= 1500 && m.expense <= 5000, JSON.stringify(sp));
+      check("Speed (CPU 4x, big project): big screens (internal · external tabs, all expense tables open) ≤ 1 s; overview, expense tab (folded), editing a cell (external · expense) ≤ 0.6 s",
+        m.external <= 1000 && m.internal <= 1000 && m.expenseOpen <= 1000 && m.overview <= 600 && m.expense <= 600 && m.editExt <= 600 && m.editExp <= 600, JSON.stringify(sp));
     }
     check("No page errors", errors.length === 0, errors.join(" | "));
   } finally {

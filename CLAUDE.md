@@ -30,6 +30,7 @@ v1.3.6 은 다른 곳에서 만든 소스를 가져와 기준으로 삼았다 (v
 | 탭 목록 · 화면 | `static/js/views/settings.js` (`TABS`), 공통 표 `views/common.js` (`gridTable`), 탭 화면 `views/core.js` · `analytics.js` · `sim.js` · `settings.js` |
 | 엑셀처럼 쓰는 표 (키보드 이동 · 붙여넣기 · 열 고정) | `static/js/common/grid.js` — 열 정의는 각 화면의 열 배열 한 곳 (머리글 · 칸 · 붙여넣기 함께) |
 | 큰 표 (60줄 넘음): 보이는 줄만 · 편집할 때만 입력칸 · 찾기 칸 | `static/js/common/vgrid.js` (`VGrid`) — `gridTable` 이 자동으로 씀. 줄 번호는 자료 순서(`data-row`), 칸 HTML 은 열 정의 그대로 |
+| 바뀐 부분만 다시 그리기 (내부 · 외주 · 경비 탭) | `static/js/common/morph.js` (`Morph.html`) — `app.js` 의 `render` 가 씀 |
 | 큰 프로젝트 속도 재기 | `node tools/measure_speed.js [--runs 5]` (CPU 4배, 시험 자료 `tools/make_big_sample.js`), 기준은 E2E 끝 「Speed」 |
 | 흐름 (상태 `S` · 처리기 `A` · 저장 · 열기 · 단축키) | `static/js/app/app.js`, 전용 창 `app-modals.js`, 내보내기 `app-export.js` |
 | 알림 · 확인 창 · 포커스 가두기 | `static/js/common/ui.js` (`toast` · `confirm` · `choose` · `form` · `trapFocus`) |

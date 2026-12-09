@@ -116,7 +116,8 @@
   const VGrid = {
     LIMIT, reg, lazify, body,
     afterWindow: null,
-    on: o => o.rows.length > LIMIT && !o.noVirtual,
+    // 60줄 넘는 표, 또는 화면 전체가 큰 경비 탭(vForce)의 10줄 넘는 표
+    on: o => !o.noVirtual && (o.rows.length > LIMIT || (!!o.vForce && o.rows.length > 10)),
     // 다시 그리기 전: 큰 표의 스크롤 위치를 기억 (render 가 부름)
     //  위치는 스크롤할 때마다 적어 두므로 여기서는 읽지 않음 (읽으면 그 자리에서 화면 배치를 다시 계산)
     save() {},
@@ -146,8 +147,18 @@
         if (h > 10 && Math.abs(h - (est[keyOf(spec)] || 0)) > 0.25) { est[keyOf(spec)] = h; setPads(t, spec); }
         // 그린 줄이 바뀌어도 열 너비가 줄었다 늘었다 하지 않게: 지금 너비를 최소 너비로 (열 너비를 직접 정한 열 · 이미 같은 값은 그대로)
         ths.forEach(([th, wd, raw]) => { if (wd && (!th.style.minWidth || (!th.classList.contains("rz-set") && parseFloat(th.style.minWidth) < raw - 0.01))) th.style.minWidth = `${raw}px`; });
-        let raf = 0;
-        w.addEventListener("scroll", () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; Object.assign(sv, { top: w.scrollTop, left: w.scrollLeft }); sync(t); }); }, { passive: true });
+        // 스크롤 따라 다시 그리기 — 표 상자에 한 번만 (바뀐 부분만 다시 그리면 상자 · 표가 그대로 남음)
+        if (!w._vg) {
+          w._vg = true;
+          let raf = 0;
+          w.addEventListener("scroll", () => { if (!raf) raf = requestAnimationFrame(() => {
+            raf = 0;
+            const t2 = w.querySelector("table.grid[data-v]"), s2 = specOf(t2);
+            if (!s2) return;
+            Object.assign(saved[s2.list] || (saved[s2.list] = {}), { top: w.scrollTop, left: w.scrollLeft });
+            sync(t2);
+          }); }, { passive: true });
+        }
         // 지난 스크롤 위치에서 보이는 줄이 그려 둔 범위 밖이면 (줄 높이 추정이 달랐을 때) 다시 그림
         const eh = est[keyOf(spec)] || 35, y = sv.top - hh, f = Math.max(0, Math.floor(y / eh)), l = Math.min(spec.order.length, Math.ceil((y + ch) / eh));
         if (f < spec.a || l > spec.b) sync(t);

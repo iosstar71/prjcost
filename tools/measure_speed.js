@@ -58,8 +58,10 @@ const freePort = () => new Promise(r => { const s = net.createServer(); s.listen
       await time("edit external MM", edit, ["external_labor.5.mm.2026-12", v]);
       await time("tab internal", tab, "internal");
       await time("edit internal MM", edit, ["internal_labor.5.mm.2026-12", v]);
-      await time("tab expense", tab, "expense");
-      await time("edit expense month", edit, ["general_expenses.3.total_input", k % 2 ? "13000000" : "12500000"]);
+      await time("tab expense (folded)", tab, "expense");
+      await time("expense open all", async () => PC.App.A.toggleExpFoldAll(false));
+      await time("edit expense amount", edit, ["general_expenses.3.total_input", k % 2 ? "13000000" : "12500000"]);
+      await page.evaluate(() => PC.App.A.toggleExpFoldAll(true));
       await time("calc only", async () => { PC.Calc.calculateProjectCost(PC.App.S.proj, PC.App.S.master); });
       await time("save (build xlsx)", async () => { const b = await PC.Xlsx.build(PC.Workbook.projectSheets(PC.App.S.proj, PC.App.S.calc, [])); window.__size = b.size; });
     }

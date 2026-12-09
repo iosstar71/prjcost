@@ -51,6 +51,10 @@
       el.append(act);
     }
     el.append(btnX);
+    // 위치: 머리줄(저장 · 되돌리기 메뉴) 바로 아래 가운데 — 머리줄이 스크롤로 올라가 있으면 화면 맨 위
+    const bar = document.querySelector(".topbar");
+    const top = bar ? Math.max(0, bar.getBoundingClientRect().bottom) : 0;
+    box.style.top = `${Math.round(top + 8)}px`;
     box.appendChild(el);
     const cur = { el, kind: k, timer: 0 };
     if (k !== "error") cur.timer = setTimeout(close, action ? 6000 : 3500);

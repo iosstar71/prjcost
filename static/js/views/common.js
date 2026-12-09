@@ -99,7 +99,7 @@
     const mv = i => (o.order ? `<span class="mv">${btn("", "moveRow", [o.list, i, -1], "icon-only ghost", "위로", "up")}${btn("", "moveRow", [o.list, i, 1], "icon-only ghost", "아래로", "down")}</span>` : "");
     const ins = i => btn("", "insertRow", [o.list, i], "icon-only ghost ins", "이 줄 아래에 새 줄 넣기", "plus");
     const addRs = (tdHtml, rs) => rs ? tdHtml.replace(/^<td(\b[^>]*)>/, `<td$1 rowspan="${rs}">`) : tdHtml;
-    const V = PC.VGrid && PC.VGrid.on(o) ? PC.VGrid : null;
+    const V = !o.folded && PC.VGrid && PC.VGrid.on(o) ? PC.VGrid : null;
     const lz = V ? V.lazify : (h => h);
     const rs = o.twoRow ? 2 : 0;
     const cellHtml = (i, k) => { const x = o.cols[k]; return addRs(x.cell(o.rows[i], `${o.list}.${i}`, i), rs && !x.noRowspan ? rs : 0); };
@@ -121,8 +121,9 @@
       const txtCols = o.cols.filter(x => x.b && x.b[0] !== "@" && /^(text|dept)$/.test(x.t) && !/\./.test(x.b));
       tbody = V.body({ list: o.list, order, data: o.rows.length, hasNew: !o.fixed, twoRow: !!o.twoRow, span: o.cols.length + 1 + (o.tail ? 1 : 0), rowHtml, cellHtml, tailHtml,
         findText: i => txtCols.map(x => o.rows[i][x.b] === undefined || o.rows[i][x.b] === null ? "" : String(o.rows[i][x.b])).concat(o.rows[i].emp_id || "", o.rows[i].staff_id || "").join(" ") });
-      find = `<div class="vfind">${icon("search", "ic-xs")}<input type="search" data-vfind="${esc(o.list)}" placeholder="찾기 — ${esc(txtCols.map(x => x.l).slice(0, 4).join(" · "))}" aria-label="표에서 찾기 (Enter 다음 · Shift+Enter 이전)" title="화면 밖 줄도 찾음 — Enter 다음 · Shift+Enter 이전 · Esc 지우기" autocomplete="off"><span class="vfind-n" aria-live="polite"></span><span class="vfind-hint">${o.rows.length.toLocaleString("ko-KR")}줄 — 보이는 줄만 그림 · 칸을 누르면 입력칸</span></div>`;
-    } else tbody = o.rows.map((r, i) => rowHtml(i)).join("") + tailHtml;
+      if (o.rows.length > 30) find = `<div class="vfind">${icon("search", "ic-xs")}<input type="search" data-vfind="${esc(o.list)}" placeholder="찾기 — ${esc(txtCols.map(x => x.l).slice(0, 4).join(" · "))}" aria-label="표에서 찾기 (Enter 다음 · Shift+Enter 이전)" title="화면 밖 줄도 찾음 — Enter 다음 · Shift+Enter 이전 · Esc 지우기" autocomplete="off"><span class="vfind-n" aria-live="polite"></span><span class="vfind-hint">${o.rows.length.toLocaleString("ko-KR")}줄 — 보이는 줄만 그림 · 칸을 누르면 입력칸</span></div>`;
+    } else if (o.folded) tbody = o.foot || "";   // 접힌 표: 머리글 + 합계 줄만 (월 칸 위치 맞춤은 그대로)
+    else tbody = o.rows.map((r, i) => rowHtml(i)).join("") + tailHtml;
     return `${find}<div class="tbl-wrap${V ? " v-wrap" : ""}"><table class="grid"${fz > 1 ? ` data-freeze="${fz}"` : ""}${V ? ' data-v="1"' : ""} data-list="${o.list}" data-cols="${esc(JSON.stringify(meta))}"><thead><tr><th class="w-del"></th>${o.cols.map(x => x.th).join("")}${o.tailHead || ""}</tr></thead>
       <tbody>${tbody}</tbody></table></div>`;
   }
