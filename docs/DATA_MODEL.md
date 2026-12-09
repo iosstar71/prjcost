@@ -84,6 +84,11 @@ expense_accounts[{account, category, unit_amount, desc}] — category: `general`
 - 가져오기 `SettingsIO.importSettings(project, 설정, { groups, mode })` — mode: `add`(없는 것만 더함) · `overwrite`(같은 이름은 바꾸고 더함) · `replace`(묶음 통째로, 단 인력 · 견적에서 쓰는 이름은 남김). 프로젝트 파일도 출처가 될 수 있음(State_Master 의 settings)
 - 저장할 때 같은 이름의 설정 파일이 있으면 `backups/` 로 먼저 복사
 
+## 파일 압축 (v1.8.3)
+- 저장하는 엑셀은 zip 압축(DEFLATE — 브라우저 내장 `CompressionStream`, 외부 라이브러리 없음). 1KB 미만 · 줄지 않는 부분은 압축 없이(STORE). 시트 이름 · 열 · 내용은 그대로
+- 읽기는 압축 · 비압축 모두 — 예전(v1.8.2 까지) 파일 · v4 파일 · Excel 이 다시 저장한 파일 그대로 열림
+- 차세대 규모(500명 · 36개월) 파일 28MB → 1.4MB
+
 ## 폴더의 보관 위치
 - `backups/renamed/<예전 파일>_<시각>.xlsx` — 프로젝트 ID 를 바꾸며 [파일 이름도 바꾸기]를 고르고 저장했을 때의 예전 파일 (`Store.retireFile`)
 

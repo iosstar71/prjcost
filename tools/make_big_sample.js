@@ -54,10 +54,10 @@ const n = PC.Model.normalize(p);
 // 견적: 인력 계획에서 가져오기와 같게 (제안 직무 · 등급 · 근무지별 MM 합)
 { const r = PC.Calc.estimateFromPlan(PC.Calc.calculateProjectCost(n, n.settings)); n.estimate.labor = (Array.isArray(r) ? r : r.lines || r.labor || []).map(l => ({ role: l.role, level: l.level, site: l.site || "", mm: l.mm, unit_price: "", memo: "" })); }
 const t0 = Date.now(); const c = PC.Calc.calculateProjectCost(n, n.settings); const tCalc = Date.now() - t0;
-const t1 = Date.now(); const book = PC.Xlsx.build(PC.Workbook.projectSheets(n, c, [])); const tBuild = Date.now() - t1;
 const path = require("path"), dir = path.resolve(process.argv[2] || "."); fs.mkdirSync(dir, { recursive: true });
 const out = path.join(dir, "PRJ-2026-NG01.xlsx");
-(async () => { fs.writeFileSync(out, Buffer.from(await book.arrayBuffer()));
+(async () => { const t1 = Date.now(); const book = await PC.Xlsx.build(PC.Workbook.projectSheets(n, c, [])); const tBuild = Date.now() - t1;
+fs.writeFileSync(out, Buffer.from(await book.arrayBuffer()));
 fs.writeFileSync(out.replace(".xlsx", ".json"), JSON.stringify(n));
 const mm = Math.round(n.internal_labor.concat(n.external_labor).reduce((a, r) => a + Object.values(r.mm).reduce((x, y) => x + y, 0), 0));
 console.log(JSON.stringify({ internal: n.internal_labor.length, external: n.external_labor.length, gen: n.general_expenses.length, custom: n.custom_costs.length, mat: n.materials.length, est: n.estimate.labor.length, months: c.months.length,

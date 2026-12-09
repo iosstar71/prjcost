@@ -21,6 +21,13 @@
     d = d === undefined ? 2 : d;
     if (!Number.isFinite(x)) return x;
     if (x === 0) return 0;
+    if (Number.isInteger(x) && d >= 0) return x;   // 정수(원 단위 금액)는 그대로
+    // 빠른 길: x×10^d 의 소수부가 한가운데(0.5)에서 확실히 멀면 toFixed 와 같음 (곱셈 오차보다 넉넉히 떨어진 경우만)
+    const ax = Math.abs(x), y = ax * Math.pow(10, d);
+    if (y < 4e15) {
+      const fr = y - Math.floor(y);
+      if (Math.abs(fr - 0.5) > y * 1e-15 + 1e-9) { const r0 = Number(ax.toFixed(d)); return x < 0 ? -r0 : r0; }
+    }
     const exact = Math.abs(x).toFixed(Math.min(100, d + 60));   // 2진 값의 정확한 10진 전개 (금액 규모에서는 60자리면 끝남)
     const tail = exact.slice(exact.indexOf(".") + 1 + d);
     if (/^50*$/.test(tail)) {   // 정확히 한가운데 → 짝수 쪽
@@ -59,8 +66,10 @@
 
   // 화면 표시
   const esc = s => String(s === null || s === undefined ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-  const won = v => Math.round(num(v)).toLocaleString("ko-KR");
-  const man = v => (Math.round(num(v) / 10000)).toLocaleString("ko-KR");   // 만 원 단위 (좁은 보조 설명 전용)
+  // 숫자 표시: 형식 도구를 한 번 만들어 씀 (toLocaleString 은 부를 때마다 새로 만들어 큰 표에서 느림 — 결과는 같음)
+  const NF0 = new Intl.NumberFormat("ko-KR"), NF2 = new Intl.NumberFormat("ko-KR", { maximumFractionDigits: 2 });
+  const won = v => NF0.format(Math.round(num(v)));
+  const man = v => NF0.format(Math.round(num(v) / 10000));   // 만 원 단위 (좁은 보조 설명 전용)   // 만 원 단위 (좁은 보조 설명 전용)
   const pct = v => `${num(v).toFixed(1)}%`;
   const mmFmt = v => num(v).toFixed(2);
   const CURRENCIES = [
@@ -107,6 +116,6 @@
   };
   const safeId = id => String(id || "PRJ-NEW").split("").filter(c => /[\p{L}\p{N}_-]/u.test(c)).join("") || "PRJ-NEW";
 
-  const PC = root.PC = Object.assign(root.PC || {}, { num, isBlank, pyRound, normalizeYm, monthRange, esc, won, man, pct, mmFmt, CURRENCIES, DEFAULT_FX_RATES, fxMeta, fxSym, fxFmt, fxAmt, clone, stamp, nowText, safeId, dotYm, lastDayYm, DIST_MODE_LABEL, textHeight });
+  const PC = root.PC = Object.assign(root.PC || {}, { NF2, num, isBlank, pyRound, normalizeYm, monthRange, esc, won, man, pct, mmFmt, CURRENCIES, DEFAULT_FX_RATES, fxMeta, fxSym, fxFmt, fxAmt, clone, stamp, nowText, safeId, dotYm, lastDayYm, DIST_MODE_LABEL, textHeight });
   if (typeof module !== "undefined" && module.exports) module.exports = PC;
 })(typeof window !== "undefined" ? window : globalThis);

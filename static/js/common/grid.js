@@ -67,7 +67,7 @@
       // 칸에 들어가면 값 전체를 골라 바로 덮어쓸 수 있게
       document.addEventListener("focusin", e => {
         const el = e.target;
-        if (el.closest && el.closest("table.grid") && el.tagName === "INPUT" && /^(text|number)$/.test(el.type)) setTimeout(() => { try { el.select(); } catch (er) { /* 이미 다시 그려짐 */ } }, 0);
+        if (el.closest && el.closest("table.grid") && el.tagName === "INPUT" && /^(text|number)$/.test(el.type)) setTimeout(() => { try { if (document.activeElement === el) el.select(); } catch (er) { /* 이미 다시 그려짐 */ } }, 0);   // 그새 다른 칸으로 옮겼으면 그대로 (select 가 포커스를 되돌림)
       });
       document.addEventListener("change", e => this.onNewRow(e), true);
       // 칸 글자를 끌어 다른 칸에 놓는 브라우저 기본 동작은 막음 (잘못 끌면 값이 바뀜)
@@ -77,21 +77,38 @@
       document.addEventListener("pointerover", e => this.onOver(e));
       document.addEventListener("pointerup", () => { this.dragging = false; });
       document.addEventListener("copy", e => this.onCopy(e));
+      if (PC.VGrid) PC.VGrid.init();   // 큰 표: 글자 칸 → 입력칸 · 찾기 칸
     },
     table: el => (el && el.closest ? el.closest("table.grid") : null),
     rows: tbl => [...tbl.tBodies[0].rows].filter(r => (r.dataset.row !== undefined && !r.classList.contains("labor-amt-row")) || r.classList.contains("new-row")),
-    ctrl: td => (td ? td.querySelector("input[data-bind], select[data-bind], input[data-ext-final], input[data-new]") : null),
+    ctrl: td => (td ? td.querySelector("input[data-bind], select[data-bind], input[data-ext-final], input[data-new], .lz") : null),
+    // 줄 번호 = 자료 순서 (새 줄 = 자료 수). 큰 표(data-v)는 보이는 줄만 그려져 있으므로 화면 순서가 아니라 data-row 로
+    virt: tbl => !!(tbl && tbl.dataset.v),
+    rowIdx(tbl, tr) {
+      if (!this.virt(tbl)) return this.rows(tbl).indexOf(tr);
+      if (!tr) return -1;
+      if (tr.classList.contains("new-row")) return PC.VGrid.reg[tbl.dataset.list].data;
+      return tr.dataset.row !== undefined && !tr.classList.contains("labor-amt-row") ? +tr.dataset.row : -1;
+    },
+    rowAt(tbl, r) {
+      if (!this.virt(tbl)) return this.rows(tbl)[r];
+      const n = PC.VGrid.reg[tbl.dataset.list].data;
+      return r === n ? tbl.tBodies[0].querySelector("tr.new-row") : tbl.tBodies[0].querySelector(`tr[data-row="${r}"]:not(.labor-amt-row)`);
+    },
+    count(tbl) { if (!this.virt(tbl)) return this.rows(tbl).length; const v = PC.VGrid.reg[tbl.dataset.list]; return v.data + (v.hasNew ? 1 : 0); },
     cols: tbl => (tbl && tbl.dataset && tbl.dataset.cols ? JSON.parse(tbl.dataset.cols) : []),
     // 열 = 칸 위치 (첫 칸은 지우기 버튼). 입력칸이 없는 칸(자동 계산된 달 금액 등)이 있어도 열이 어긋나지 않음
     pos(el) {
       const tbl = this.table(el), tr = el.closest("tr"), td = el.closest("td");
-      return { tbl, r: this.rows(tbl).indexOf(tr), c: td ? td.cellIndex - 1 : -1 };
+      return { tbl, r: this.rowIdx(tbl, tr), c: td ? td.cellIndex - 1 : -1 };
     },
     // r 줄의 c 열로. 그 칸에 입력칸이 없으면 dir 방향(없으면 왼쪽)으로 가장 가까운 칸
     focusAt(tbl, r, c, dir) {
-      const rows = this.rows(tbl);
-      if (r < 0 || r >= rows.length) return false;
-      const cells = rows[r].cells;
+      if (r < 0 || r >= this.count(tbl)) return false;
+      if (this.virt(tbl) && !this.rowAt(tbl, r)) tbl = PC.VGrid.reveal(tbl, r);   // 화면 밖 줄: 그 줄로 스크롤해 그림
+      const row = tbl && this.rowAt(tbl, r);
+      if (!row) return false;
+      const cells = row.cells;
       const at = k => this.ctrl(cells[k + 1]);
       const step = dir || -1;
       for (let k = c; k >= 0 && k < cells.length - 1; k += step) { const el = at(k); if (el) { el.focus(); return true; } }
@@ -105,15 +122,15 @@
     cellAt(e) {
       const td = e.target && e.target.closest ? e.target.closest("td") : null, tbl = this.table(td);
       if (!td || !tbl || td.cellIndex < 1) return null;
-      const r = this.rows(tbl).indexOf(td.parentElement);
+      const r = this.rowIdx(tbl, td.parentElement);
       return r < 0 ? null : { tbl, r, c: td.cellIndex - 1 };
     },
     paint() {
       document.querySelectorAll("table.grid td.cell-sel").forEach(td => td.classList.remove("cell-sel"));
       const s = this.sel;
       if (!s || !s.tbl.isConnected || this.single()) return;
-      const rows = this.rows(s.tbl), [r0, r1, c0, c1] = this.box();
-      for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) { const td = rows[r] && rows[r].cells[c + 1]; if (td) td.classList.add("cell-sel"); }
+      const [r0, r1, c0, c1] = this.box();
+      for (let r = r0; r <= r1; r++) { const row = this.rowAt(s.tbl, r); if (row) for (let c = c0; c <= c1; c++) { const td = row.cells[c + 1]; if (td) td.classList.add("cell-sel"); } }
     },
     box() { const { a, b } = this.sel; return [Math.min(a.r, b.r), Math.max(a.r, b.r), Math.min(a.c, b.c), Math.max(a.c, b.c)]; },
     single() { const s = this.sel; return !s || (s.a.r === s.b.r && s.a.c === s.b.c); },
@@ -136,15 +153,17 @@
     cellText(td) {
       const el = this.ctrl(td);
       if (!el) return (td ? td.textContent : "").replace(/\s+/g, " ").trim();
+      if (el.classList.contains("lz")) return el.dataset.v !== undefined ? el.dataset.v : el.textContent;   // 큰 표의 글자 칸
       if (el.type === "checkbox") return el.checked ? "Y" : "";
       return String(el.value === undefined ? "" : el.value);
     },
     rangeTsv() {
-      const rows = this.rows(this.sel.tbl), [r0, r1, c0, c1] = this.box(), out = [];
+      const t = this.sel.tbl, [r0, r1, c0, c1] = this.box(), out = [];
       for (let r = r0; r <= r1; r++) {
-        if (!rows[r] || rows[r].classList.contains("new-row")) continue;
+        const row = this.rowAt(t, r) || (this.virt(t) ? PC.VGrid.ghostRow(t, r) : null);   // 화면 밖 줄은 따로 만들어 읽음
+        if (!row || row.classList.contains("new-row")) continue;
         const line = [];
-        for (let c = c0; c <= c1; c++) line.push(this.cellText(rows[r].cells[c + 1]).replace(/[\t\r\n]+/g, " "));
+        for (let c = c0; c <= c1; c++) line.push(this.cellText(row.cells[c + 1]).replace(/[\t\r\n]+/g, " "));
         out.push(line.join("\t"));
       }
       return out.join("\r\n");
@@ -183,7 +202,7 @@
       if ((e.key === "Delete" || e.key === "Backspace") && !this.single() && this.sel.tbl === tbl) { e.preventDefault(); e.stopPropagation(); return this.clearRange(); }
       if (e.shiftKey && /^Arrow/.test(e.key) && (!textLike || /Up|Down/.test(e.key) || allSel() || el.type === "number")) {   // 영역 넓히기
         if (!this.sel || this.sel.tbl !== tbl) this.sel = { tbl, a: { tbl, r, c }, b: { tbl, r, c } };
-        const b = this.sel.b, max = this.rows(tbl).length - 1;
+        const b = this.sel.b, max = this.count(tbl) - 1;
         const d = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] }[e.key];
         this.sel.b = { tbl, r: Math.max(0, Math.min(max, b.r + d[0])), c: Math.max(0, Math.min(this.cols(tbl).length - 1, b.c + d[1])) };
         e.preventDefault(); e.stopPropagation();
@@ -193,6 +212,7 @@
       if (!e.shiftKey && !e.ctrlKey && !e.metaKey && this.sel && !/^(Shift|Control|Meta|Alt)$/.test(e.key)) { this.sel = null; this.paint(); }
       let to = null;
       const nextVisRow = (from, step) => {
+        if (this.virt(tbl)) return PC.VGrid.step(tbl, from, step);
         const allRows = this.rows(tbl);
         for (let nr = from + step; nr >= 0 && nr < allRows.length; nr += step) {
           if (!allRows[nr].classList.contains("sim-diff-hidden")) return nr;
@@ -283,22 +303,27 @@
 
   // 왼쪽 열 고정: table[data-freeze=N] 의 앞 N 칸을 가로 스크롤해도 제자리에 (칸마다 왼쪽 위치는 머리 줄 너비로)
   //  합친 칸(colspan)이 고정 범위를 넘으면 그 칸은 함께 움직임 (합계 줄 제목 등)
-  Grid.freeze = root => (root || document).querySelectorAll("table[data-freeze]").forEach(t => {
+  //  너비는 모든 표를 먼저 다 재고 나서 씀 (재기 · 쓰기를 섞으면 표마다 화면 배치를 다시 계산함), 값이 같으면 쓰지 않음
+  Grid.freeze = root => [...(root || document).querySelectorAll("table[data-freeze]")].map(t => {
     const n = +t.dataset.freeze, head = t.tHead && t.tHead.rows[0];
-    if (!head || !n) return;
-    const left = [0];
-    for (let k = 0; k < n && k < head.cells.length; k++) left.push(left[k] + head.cells[k].getBoundingClientRect().width);
-    left.forEach((v, k) => t.style.setProperty(`--fz${k}`, `${v}px`));
+    if (!head || !n) return null;
+    const left = [0], pre = t._fz;   // 큰 표: 방금 잰 너비 (vgrid.mount) — 한 번만 씀
+    t._fz = null;
+    for (let k = 0; k < n && k < head.cells.length; k++) left.push(left[k] + (pre ? pre.ws[k] : head.cells[k].getBoundingClientRect().width));
     const wrap = t.closest(".tbl-wrap");
-    const tooWide = !wrap || left[left.length - 1] > wrap.clientWidth * 0.75;
+    return { t, n, left, wrap, ww: pre ? pre.ww : wrap ? wrap.clientWidth : 0 };
+  }).filter(Boolean).forEach(({ t, n, left, wrap, ww }) => {
+    const setVar = (k, v) => { if (t.style.getPropertyValue(k) !== v) t.style.setProperty(k, v); };
+    const tooWide = !wrap || left[left.length - 1] > ww * 0.75;
     // 좁은 화면(태블릿 등)에서 앞 열 전체가 75%를 넘으면 고정을 끄지 않고 마지막 고정 열(성명) 1칸만 단독 고정
-    const singleCol = tooWide && n >= 2 && wrap && (left[n] - left[n - 1]) < wrap.clientWidth * 0.5 ? n - 1 : -1;
+    const singleCol = tooWide && n >= 2 && wrap && (left[n] - left[n - 1]) < ww * 0.5 ? n - 1 : -1;
     const off = tooWide && singleCol < 0;
-    if (singleCol >= 0) t.style.setProperty("--fz0", "0px");
+    left.forEach((v, k) => setVar(`--fz${k}`, k === 0 && singleCol >= 0 ? "0px" : `${v}px`));
     [...t.rows].forEach(row => {
       if (row.classList.contains("labor-amt-row")) return;   // rowspan="2" 하단 월별 금액 행은 좌측 고정 열이 없음
       let col = 0;
-      [...row.cells].forEach(cell => {
+      for (const cell of row.cells) {
+        if (col >= n) break;   // 고정 범위 뒤 칸은 고정 표시가 붙지 않음 (큰 표에서 칸마다 훑지 않게)
         const span = cell.colSpan || 1;
         const isSingle = singleCol >= 0 && col === singleCol && span === 1;
         const inside = singleCol >= 0 ? isSingle : (!off && col + span <= n);
@@ -316,7 +341,7 @@
           cell.appendChild(t2);
         }
         col += span;
-      });
+      }
     });
   });
   // 열 너비: 머리글 칸 오른쪽 경계를 끌어 넓히거나 좁힘, 두 번 누르면 기본(내용에 맞춤)으로
@@ -372,7 +397,7 @@
     return out;
   };
   Grid.resizable = (root, scope, onDone) => {
-    const all = rzLoad();
+    const all = rzLoad(), adds = [];
     let applied = false;
     (root || document).querySelectorAll("table").forEach((t, i) => {
       if (!t.tHead) return;
@@ -423,10 +448,11 @@
           };
           h.addEventListener("pointermove", move); h.addEventListener("pointerup", up); h.addEventListener("pointercancel", up);
         });
-        if (getComputedStyle(th).position === "static") th.classList.add("rz-rel");
-        th.appendChild(h);
+        adds.push([th, h]);
       });
     });
+    // 위치를 모두 읽은 뒤 손잡이를 붙임 (칸마다 읽고 붙이면 그때마다 스타일을 다시 계산)
+    adds.map(([th, h]) => [th, h, getComputedStyle(th).position === "static"]).forEach(([th, h, st]) => { if (st) th.classList.add("rz-rel"); th.appendChild(h); });
     if (applied && onDone) onDone();   // 기억한 너비를 넣었으면 고정 열 위치를 다시 잼
   };
   // 여러 표의 월 칸 시작 위치 맞추기 (경비 화면): 월 칸(th.m) 앞 너비가 가장 넓은 표에 맞춰, 좁은 표는 항목 칸(둘째 칸)을 그만큼 넓힘
@@ -437,15 +463,15 @@
     const growTh = t => t.tHead.querySelector("th.exp-grow") || t.tHead.rows[0].cells[1];   // 남는 너비를 가질 칸 (항목 · 내용 · 계정)
     tbls.forEach(t => { const th = growTh(t); if (th && !th.classList.contains("rz-set")) { th.style.width = ""; th.style.minWidth = ""; } });
     // 월 칸이 다 들어가면 남는 너비까지 항목 칸이 가져 표가 화면 너비를 채움 (월 칸은 표 맨 오른쪽)
+    //  모두 잰 뒤에 씀 (표마다 재고 쓰면 그때마다 화면 배치를 다시 계산)
     const t0 = tbls[0], monthsW = t0.getBoundingClientRect().right - t0.tHead.querySelector("th.m").getBoundingClientRect().left;
     const avail = Math.floor((t0.parentElement ? t0.parentElement.clientWidth : 0) - monthsW - 2);
-    const target = Math.max(avail, ...tbls.map(front));
-    tbls.forEach(t => {
-      const th = growTh(t), d = Math.round(target - front(t));
-      if (!th || d < 1 || th.classList.contains("rz-set")) return;
-      const w = Math.round(th.getBoundingClientRect().width + d);
-      th.style.width = `${w}px`; th.style.minWidth = `${w}px`;
-    });
+    const fronts = tbls.map(front), target = Math.max(avail, ...fronts);
+    tbls.map((t, i) => {
+      const th = growTh(t), d = Math.round(target - fronts[i]);
+      if (!th || d < 1 || th.classList.contains("rz-set")) return null;
+      return [th, Math.round(th.getBoundingClientRect().width + d)];
+    }).forEach(x => { if (x) { x[0].style.width = `${x[1]}px`; x[0].style.minWidth = `${x[1]}px`; } });
   };
   Grid.resetWidths = () => { try { localStorage.removeItem(RZ_KEY); } catch (e) {} };
 

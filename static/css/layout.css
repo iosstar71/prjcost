@@ -376,7 +376,7 @@ table.grid td.cell-sel { background: var(--primary-tint); box-shadow: inset 0 0 
 
 /* ---------- 왼쪽 열 고정 (인력: 성명까지 · 경비: 항목까지 — Grid.freeze 가 칸마다 fzN 과 위치 변수) ---------- */
 table[data-freeze] .fz { position: sticky; z-index: var(--z-cell); background: var(--card); }
-table[data-freeze] th.fz { z-index: var(--z-cell); background: var(--sub); }
+table[data-freeze] th.fz { z-index: var(--z-head-fz); background: var(--sub); }   /* 머리글의 고정 칸은 다른 머리글 위 (가로로 넘겨도 보임) */
 table[data-freeze] tr.total td.fz { background: var(--primary-tint); }
 table[data-freeze] tbody tr[data-row]:hover td.fz { background: var(--sub); }
 table[data-freeze] .fz-last { box-shadow: inset -2px 0 0 var(--line); }
@@ -1681,3 +1681,38 @@ table.grid.est-mx tr.est-mx-sum td { padding: 6px 10px; }
 
 table.est-3col .est-rate-td { width: 110px; white-space: nowrap; }
 table.est-3col tr.est-grp td { padding-top: 4px; padding-bottom: 4px; }
+
+/* ---------- 큰 표 (60줄 넘는 table.grid): 보이는 줄만 그리기 + 편집할 때만 입력칸 (common/vgrid.js) ----------
+   평소 칸 = 글자(span.lz) — 입력칸 · 고르기와 같은 자리 · 크기 · 정렬. 누르거나 Tab 으로 들어오면 원래 입력칸 */
+table.grid .lz { display: block; box-sizing: border-box; width: 100%; height: 34px; line-height: 34px; padding: 0 8px; overflow: hidden; white-space: nowrap; text-align: left; contain: inline-size; cursor: text; font-size: var(--fs-sm); color: var(--text); }
+table.grid .lz:hover { background: var(--sub); }
+table.grid .lz:focus { outline: 2px solid var(--primary); outline-offset: -2px; }
+table.grid .lz.lz-i:empty::before { content: attr(data-ph); color: var(--muted); opacity: 0.7; }
+table.grid .lz.money, table.grid .lz.mm, table.grid .lz.final-cost-inp { text-align: right; font-variant-numeric: tabular-nums; }
+table.grid .lz.mm { min-width: 58px; }
+table.grid .cell-flex > .lz.mm { flex: 1; width: auto; height: 30px; line-height: 28px; border: 1px solid var(--inp-border); border-radius: var(--radius-sm); background: var(--card); }
+table.grid .lz.lz-s { min-width: 78px; cursor: pointer; position: relative; padding-left: 12px; padding-right: 22px; }
+table.grid .lz.lz-s::after { content: ""; position: absolute; right: 10px; top: 50%; width: 5px; height: 5px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: translateY(-75%) rotate(45deg); opacity: 0.6; }
+table.grid .lz.s-ko5 { min-width: 84px; padding-left: 10px; }
+table.grid .lz.s-sm { min-width: 92px; }
+table.grid .lz.s-mode { min-width: 118px; padding-left: 10px; }
+table.grid .lz.s-md { min-width: 124px; }
+table.grid .lz.s-lg { min-width: 140px; }
+table.grid .lz.invalid { background: var(--bad-bg); color: var(--bad); }
+table.grid .lz.temp-id { color: var(--muted); font-style: italic; font-size: var(--fs-xs); }
+table.grid .lz.exp-auto-m { color: var(--muted); }
+table.grid .lz.final-cost-inp { min-width: 0; background: var(--card); font-weight: 700; }
+table.grid .lz.final-cost-inp.cost-adj { color: var(--primary); font-weight: 800; }
+table.grid .name-fx-wrap > .lz { flex: 1 1 auto; width: auto; min-width: 0; }
+table.grid .name-fx-wrap > .lz.w-ko5 { width: 76px; min-width: 76px; padding: 0 6px; }
+#panel[data-view="expense"] table.grid td .lz { min-width: 100%; }
+#panel[data-view="expense"] table.grid td .name-fx-wrap > .lz { width: 0; min-width: 0; flex: 1 1 0; }
+/* 위 · 아래 빈 줄 (그리지 않은 줄의 높이) — 높이는 vgrid.js 가 줄 수 × 줄 높이로 */
+table.grid tr.v-pad td { padding: 0; height: 0; border: 0; background: transparent; }
+.tbl-wrap.v-wrap { overflow-anchor: none; }   /* 글자 칸 ↔ 입력칸으로 바뀌며 높이가 조금 달라져도 스크롤이 움직이지 않게 */
+table.grid tr.v-hit > td { box-shadow: inset 0 2px 0 var(--primary), inset 0 -2px 0 var(--primary); }
+/* 화면 밖 줄 찾기 */
+.vfind { display: flex; align-items: center; gap: 6px; margin: 0 0 6px; color: var(--muted); font-size: var(--fs-xs); }
+.vfind input { width: 240px; height: 28px; }
+.vfind-n { min-width: 48px; color: var(--text-sub); font-weight: 700; }
+.vfind-hint { margin-left: auto; }

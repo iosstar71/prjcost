@@ -65,6 +65,7 @@
 
     async _sub(name) { return this.dir.getDirectoryHandle(name, { create: true }); },
     async _write(dirHandle, name, blob) {
+      blob = await blob;   // Xlsx.build() 의 Promise 도 받음
       const fh = await dirHandle.getFileHandle(name, { create: true });
       const w = await fh.createWritable();
       await w.write(blob);

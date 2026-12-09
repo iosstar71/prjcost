@@ -58,7 +58,7 @@ eq("monthRange reversed → start month only", PC.monthRange("2026-05", "2026-02
 (async () => {
   const X = PC.Xlsx;
   const big = { text: "가".repeat(80000), n: 1.5 };
-  const blob = X.build([
+  const blob = await X.build([
     { name: "01_정보", cols: [20, 30], rows: [{ cells: ["항목", "값"], style: "head" }, { cells: ["금액", 1234567.5] }, { cells: ["설명", "줄1\n줄2 <&>\"'"] }] },
     { name: "State_JSON", hidden: true, rows: X.jsonRows(big) }
   ]);
@@ -67,6 +67,14 @@ eq("monthRange reversed → start month only", PC.monthRange("2026-05", "2026-02
   eq("xlsx: cells come back (number · text with line break and XML characters)", wb.sheet("01_정보").rows, [["항목", "값"], ["금액", 1234567.5], ["설명", "줄1\n줄2 <&>\"'"]]);
   eq("xlsx: JSON longer than one Excel cell (32,767) is split and joined back", X.readJson(wb.sheet("State_JSON")), big);
   eq("xlsx: hidden sheet flag", wb.sheet("State_JSON").hidden, true);
+  {   // v1.8.3 압축 저장: 1KB 넘는 부분은 DEFLATE (작은 부분 · 줄지 않는 부분은 그대로) — 읽기는 둘 다
+    const zb = new Uint8Array(await blob.arrayBuffer()), dv = new DataView(zb.buffer), meth = [];
+    for (let i = 0; i + 46 < zb.length; i++) if (dv.getUint32(i, true) === 0x02014b50) meth.push(dv.getUint16(i + 10, true));
+    const stored = await X.zip([{ name: "a.txt", data: "x".repeat(5000) }]);
+    eq("xlsx: saved file is compressed (DEFLATE for large parts, stored for tiny ones) and smaller than the text", [meth.includes(8), meth.includes(0), zb.length < 80000 * 3 / 4, new TextDecoder().decode((await X.unzip(await stored.arrayBuffer()))["a.txt"]).length], [true, true, true, 5000]);
+  }
+  // 반올림 빠른 길(v1.8.3): 정확히 한가운데만 짝수 쪽 — 2진 값이 한가운데보다 조금 크거나 작은 경우도 파이썬과 같게
+  eq("pyRound: ties to even, near-ties by the exact binary value (same as Python round)", [0.125, 0.375, 2.675, 1.005, 2.5, 3.5, -2.5, 1234567.5, 0.045, 12345.675, 1e15 + 0.5].map((v, i) => PC.pyRound(v, [2, 2, 2, 2, 0, 0, 0, 0, 2, 2, 0][i])), [0.12, 0.38, 2.67, 1, 2, 4, -2, 1234568, 0.04, 12345.67, 1000000000000000]);
 
   // 기본 프로젝트 · 데모: 계산이 돌고 이익률이 나옴
   const M = PC.Model;
@@ -251,8 +259,8 @@ eq("monthRange reversed → start month only", PC.monthRange("2026-05", "2026-02
   const badRs = PC.Report.sheets(dp, PC.Calc.calculateProjectCost(dp, dp.settings));
   badRs[1].rows.find(r => r.cells.some(x => x && x.f && /^SUM\(K/.test(x.f))).cells.find(x => x && x.f).v += 1;   // 화면 값을 일부러 틀리게
   eq("report check: a formula that differs from the screen value is reported", PC.Report.check(badRs).failed.length, 1);
-  const rx = new TextDecoder().decode((await PC.Xlsx.unzip(await PC.Xlsx.build(rs).arrayBuffer()))["xl/worksheets/sheet2.xml"]);
-  eq("report xlsx: formula cells carry the formula and the screen value; workbook recalculates on open", [/<c r="[A-Z]+\d+" s="\d+"><f>SUM\([A-Z]+\d+:[A-Z]+\d+\)<\/f><v>[\d.]+<\/v><\/c>/.test(rx), /fullCalcOnLoad="1"/.test(new TextDecoder().decode((await PC.Xlsx.unzip(await PC.Xlsx.build(rs).arrayBuffer()))["xl/workbook.xml"]))], [true, true]);
+  const rx = new TextDecoder().decode((await PC.Xlsx.unzip(await (await PC.Xlsx.build(rs)).arrayBuffer()))["xl/worksheets/sheet2.xml"]);
+  eq("report xlsx: formula cells carry the formula and the screen value; workbook recalculates on open", [/<c r="[A-Z]+\d+" s="\d+"><f>SUM\([A-Z]+\d+:[A-Z]+\d+\)<\/f><v>[\d.]+<\/v><\/c>/.test(rx), /fullCalcOnLoad="1"/.test(new TextDecoder().decode((await PC.Xlsx.unzip(await (await PC.Xlsx.build(rs)).arrayBuffer()))["xl/workbook.xml"]))], [true, true]);
   // 사번별 보기: 승진으로 나눈 줄을 한 사람으로, 한 달 MM 합이 1 넘으면 표시
   const sp = SAMPLE();
   M.ensureStaffIds(sp);
@@ -327,7 +335,7 @@ eq("monthRange reversed → start month only", PC.monthRange("2026-05", "2026-02
   // 양식 수식이 틀리면 검증에서 잡힘 (내부 소계가 OT 줄을 빠뜨림)
   const tfiles = await X.unzip(tf), tname = Object.keys(tfiles).find(k => k.endsWith("/sheet2.xml"));
   tfiles[tname] = new TextEncoder().encode(new TextDecoder().decode(tfiles[tname]).replace("<f>SUM(P5:P6)</f>", "<f>SUM(P5:P5)</f>"));
-  const wr = await T.fill(await X.zip(Object.keys(tfiles).map(n => ({ name: n, data: tfiles[n] }))).arrayBuffer(), T.values(fbig, PC.Calc.calculateProjectCost(fbig, fbig.settings), {}));
+  const wr = await T.fill(await (await X.zip(Object.keys(tfiles).map(n => ({ name: n, data: tfiles[n] })))).arrayBuffer(), T.values(fbig, PC.Calc.calculateProjectCost(fbig, fbig.settings), {}));
   eq("template check: a subtotal that misses the OT row is reported", wr.check.failed.map(x => x.name).slice(0, 2), ["사업개요 노무비", "사업개요 원가 합계"]);
   // 사용자 매뉴얼: 머리줄 링크 · 그림 파일이 모두 있는지
   const man = fs.readFileSync(path.join(load.ROOT, "manual", "index.html"), "utf8"), imgs = [...man.matchAll(/<img src="([^"]+)"/g)].map(m => m[1]);
@@ -357,7 +365,7 @@ eq("monthRange reversed → start month only", PC.monthRange("2026-05", "2026-02
     ip.ot_cost = 1200000; ip.materials = [{ category: "HW", content: "서버", amount: 5000000 }];
     ip.settings.departments = ["DX본부", "SI본부"];
     const ic = PC.Calc.calculateProjectCost(ip, ip.settings);
-    const wb = await X.read(Buffer.from(await X.build(PC.Workbook.projectSheets(ip, ic, [])).arrayBuffer()));
+    const wb = await X.read(Buffer.from(await (await X.build(PC.Workbook.projectSheets(ip, ic, []))).arrayBuffer()));
     const body = n => wb.sheet(n).rows.slice(1);
     const meta = Object.fromEntries(body("00_Export_Meta").map(r => [r[0], r[1]]));
     const costSum = PC.pyRound(body("14_Cost_Monthly").reduce((a, r) => a + PC.num(r[6]), 0), 2);
@@ -382,7 +390,7 @@ eq("monthRange reversed → start month only", PC.monthRange("2026-05", "2026-02
     ip.internal_labor.push(JSON.parse(JSON.stringify(ip.internal_labor[1])));   // 같은 사람 두 줄 (복제)
     const np = M.normalize(JSON.parse(JSON.stringify(ip)));
     const ic = PC.Calc.calculateProjectCost(np, np.settings);
-    const wb = await X.read(Buffer.from(await X.build(PC.Workbook.projectSheets(np, ic, [])).arrayBuffer()));
+    const wb = await X.read(Buffer.from(await (await X.build(PC.Workbook.projectSheets(np, ic, []))).arrayBuffer()));
     const staff = wb.sheet("13_Staff_Monthly").rows.slice(1), cost = wb.sheet("14_Cost_Monthly").rows.slice(1);
     eq("staff IDs on open and in the integration sheets (same name, two rows → two IDs; labor cost rows carry the ID)",
       [np.internal_labor.map(r => r.staff_id).join(), [...new Set(staff.filter(r => r[5] === np.internal_labor[1].name).map(r => r[1]))].join(),
@@ -414,7 +422,7 @@ eq("monthRange reversed → start month only", PC.monthRange("2026-05", "2026-02
       [sp.internal_labor.length, Object.keys(before.mm).join(), Object.keys(cp.mm).join(), before.target_mm, cp.target_mm, cp.staff_id !== before.staff_id, cp.emp_id === before.emp_id, cp.grade, cp.base_rate, sp.internal_labor[1] === cp],
       [3, "2026-01,2026-02,2026-03", "2026-04,2026-05,2026-06", 3, 3, true, true, "책임", 7200000, true]);
     const ic = PC.Calc.calculateProjectCost(sp, sp.settings);
-    const wb = await X.read(Buffer.from(await X.build(PC.Workbook.projectSheets(sp, ic, [])).arrayBuffer()));
+    const wb = await X.read(Buffer.from(await (await X.build(PC.Workbook.projectSheets(sp, ic, []))).arrayBuffer()));
     const h13 = wb.sheet("13_Staff_Monthly").rows[0], h03 = wb.sheet("03_Internal_Labor").rows[0], h04 = wb.sheet("04_External_Labor").rows[0];
     const r13 = wb.sheet("13_Staff_Monthly").rows.slice(1).filter(r => r[1] === cp.staff_id);
     eq("sheets: 13 has 사번/ID as the 3rd of 21 columns (text), 03 · 04 add it after 합계금액, meta explains temp IDs",
@@ -428,7 +436,7 @@ eq("monthRange reversed → start month only", PC.monthRange("2026-05", "2026-02
     op.internal_labor.forEach((r, i) => { r.overhead_eligible = i === 0; });
     op.external_labor.forEach((r, i) => { r.overhead_eligible = i === 1 ? false : undefined; });
     const oc = PC.Calc.calculateProjectCost(op, op.settings);
-    const owb = await X.read(Buffer.from(await X.build(PC.Workbook.projectSheets(op, oc, [])).arrayBuffer()));
+    const owb = await X.read(Buffer.from(await (await X.build(PC.Workbook.projectSheets(op, oc, []))).arrayBuffer()));
     const sh = owb.sheet("13_Staff_Monthly").rows, h = sh[0], col = h.indexOf("인비례대상"), byId = {};
     sh.slice(1).forEach(r => { byId[r[1]] = r[col]; });
     eq("integration 1.6: last column 인비례대상 = Y/N per staff row (internal: checked, external: not turned off)",
@@ -629,7 +637,7 @@ eq("monthRange reversed → start month only", PC.monthRange("2026-05", "2026-02
     src.areas = (src.areas || []).concat(["새영역"]); src.work_sites = ["본사"];
     const add = S.importSettings(p, src, { groups: S.GROUPS.map(g => g.id), mode: "add" }).settings;
     const rep = S.importSettings(p, src, { groups: S.GROUPS.map(g => g.id), mode: "replace" }).settings;
-    const book = PC.Xlsx.read(PC.Xlsx.build(S.sheets(src, { project_id: "T", project_name: "t", version: "x", saved_at: "" })));
+    const book = await PC.Xlsx.read(PC.Xlsx.build(S.sheets(src, { project_id: "T", project_name: "t", version: "x", saved_at: "" })));
     const back = S.fromWorkbook(await book);
     eq("settings import modes and settings workbook round trip",
       [add.areas.includes("새영역"), add.work_sites.length >= 1, JSON.stringify(rep.areas) === JSON.stringify(src.areas), JSON.stringify(rep.work_sites), S.isSettingsBook(await book), JSON.stringify(back.settings.areas) === JSON.stringify(src.areas)],
@@ -663,7 +671,7 @@ eq("monthRange reversed → start month only", PC.monthRange("2026-05", "2026-02
       [Math.round(at(5, 9)), Math.round(at(6, 9)), Math.round(at(7, 5) * 100), at(7, 7) <= at(7, 4) && at(7, 8) <= at(7, 5) + 1e-9, at(7, 4) > 0],
       [Math.round(byLabel("내부 인건비")), Math.round(byLabel("외주 인건비")), Math.round((at(5, 5) + at(6, 5)) * 100), true, true]);
     // 칸 꾸밈: 노랑 입력 칸은 채움 + 잠금 해제(보호한 시트에서 고칠 수 있게), 수식 칸은 회색 · 쉼표, 글꼴 맑은 고딕(한글 문자셋), 머리글 줄 높이
-    const zf = await PC.Xlsx.unzip(await PC.Xlsx.build(t.sh).arrayBuffer()), td8 = x => new TextDecoder().decode(x);
+    const zf = await PC.Xlsx.unzip(await (await PC.Xlsx.build(t.sh)).arrayBuffer()), td8 = x => new TextDecoder().decode(x);
     const sty = td8(zf["xl/styles.xml"]), staffX = td8(zf["xl/worksheets/sheet3.xml"]);
     const xfs = [...sty.match(/<cellXfs[\s\S]*?<\/cellXfs>/)[0].matchAll(/<xf\b[^>]*?(\/>|>[\s\S]*?<\/xf>)/g)].map(m => m[0]);
     const fills = [...sty.match(/<fills[\s\S]*?<\/fills>/)[0].matchAll(/<fill>[\s\S]*?<\/fill>/g)].map(m => m[0]);

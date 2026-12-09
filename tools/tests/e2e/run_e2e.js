@@ -445,7 +445,7 @@ const FIX = JSON.parse(fs.readFileSync(path.join(load.TESTS, "fixtures/sample_v1
     // 본사 마스터 = 지금 폴더 마스터 + 직급 하나 (영역은 프로젝트마다라 마스터에 없음)
     const hq = PCm.Model.masterOf(await page.evaluate(() => JSON.parse(JSON.stringify(PC.App.S.master))));
     hq.internal_grades.push({ grade: "전문위원" }); hq.master_version = { name: "본사 2027 목록", date: "2026-12-01" };
-    const hqBuf = Buffer.from(await PCm.Xlsx.build(PCm.Workbook.masterSheets(hq)).arrayBuffer());
+    const hqBuf = Buffer.from(await (await PCm.Xlsx.build(PCm.Workbook.masterSheets(hq))).arrayBuffer());
     await page.setInputFiles("#masterInput", { name: "master_rates.xlsx", mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", buffer: hqBuf });
     await page.waitForSelector(".dialog");
     const upMsg = await page.textContent(".dialog");
@@ -840,7 +840,7 @@ const FIX = JSON.parse(fs.readFileSync(path.join(load.TESTS, "fixtures/sample_v1
     wrow.mm = Object.assign({}, wrow.mm, { [wm[0]]: 3.5 });
     const wsheets = PCw.Working.build(wedit, PCw.Calc.calculateProjectCost(wedit, wedit.settings), { stamp: PCw.Working.read(wwb).meta.stamp });
     const wup = path.join(require("os").tmpdir(), `pmhubcost_working_edit_${Date.now()}.xlsx`);
-    fs.writeFileSync(wup, Buffer.from(await PCw.Xlsx.build(wsheets).arrayBuffer()));
+    fs.writeFileSync(wup, Buffer.from(await (await PCw.Xlsx.build(wsheets)).arrayBuffer()));
     await page.setInputFiles("#uploadInput", wup);   // 파일 경로는 영문으로 (Playwright 가 한글 경로 파일을 조용히 못 올림)
     await page.waitForSelector(".dialog", { timeout: 8000 }).catch(() => {});
     const wprev = await page.textContent(".dialog");
@@ -880,6 +880,100 @@ const FIX = JSON.parse(fs.readFileSync(path.join(load.TESTS, "fixtures/sample_v1
     check("Month-table screens: [넓게] hides the summary · tabs (top menu with [저장] stays) and fills the screen from the title row; [좁게] / Esc returns; other tabs have no such button",
       fOn.full && !fOn.top && fOn.save && fOn.panel > 2400 && fOn.btn === "좁게" && !fOff.full && fOff.top && !fEst, JSON.stringify({ fOn, fOff, fEst }));
     await page.setViewportSize({ width: 1440, height: 900 });
+    // ---------- 큰 프로젝트 (v1.8.3): 차세대 규모 시험 자료 — 압축 저장 · 보이는 줄만 그리기 · 편집할 때만 입력칸 · 속도 기준 ----------
+    {
+      const bigDir = fs.mkdtempSync(path.join(require("os").tmpdir(), "prjcost-big-"));
+      execFileSync("node", [path.join(ROOT, "tools/make_big_sample.js"), bigDir], { stdio: "ignore" });
+      const bigB64 = b64(path.join(bigDir, "PRJ-2026-NG01.xlsx"));
+      fs.rmSync(bigDir, { recursive: true, force: true });
+      await page.evaluate(async b => {
+        const fh = await (await PC.Store.dir.getDirectoryHandle("projects")).getFileHandle("PRJ-2026-NG01.xlsx", { create: true });
+        const w = await fh.createWritable(); await w.write(Uint8Array.from(atob(b), c => c.charCodeAt(0))); await w.close();
+        await PC.App.openFile("PRJ-2026-NG01.xlsx");
+        window.__frame = () => new Promise(r => requestAnimationFrame(() => setTimeout(r, 0)));
+      }, bigB64);
+      // 압축 저장: 다시 저장한 파일이 압축(DEFLATE)이고 작으며, 다시 열면 원가가 같음 (예전 압축 안 한 파일은 위 v4 · 기본 파일로 열림)
+      const zipInfo = await page.evaluate(async () => {
+        const before = PC.App.S.calc.summary.total_cost;
+        PC.App.S.rev++; await PC.App.save();
+        const f = await (await (await PC.Store.dir.getDirectoryHandle("projects")).getFileHandle("PRJ-2026-NG01.xlsx")).getFile();
+        const b = new Uint8Array(await f.arrayBuffer()), v = new DataView(b.buffer);
+        let deflated = 0, stored = 0;
+        for (let i = 0; i + 46 < b.length; i++) if (v.getUint32(i, true) === 0x02014b50) { v.getUint16(i + 10, true) === 8 ? deflated++ : stored++; }
+        await PC.App.openFile("PRJ-2026-NG01.xlsx");
+        return { kb: Math.round(f.size / 1024), deflated, stored, same: PC.App.S.calc.summary.total_cost === before };
+      });
+      check("Big project saves compressed (DEFLATE, ~1.5MB instead of 28MB) and reopens with the same cost", zipInfo.kb < 3000 && zipInfo.deflated > 10 && zipInfo.same, JSON.stringify(zipInfo));
+      await page.click('[data-act="showTab"][data-args*="external"]');
+      const XT = 'table.grid[data-list="external_labor"]';
+      const vs = () => page.evaluate(T => { const t = document.querySelector(T); return { v: t.dataset.v, rows: t.querySelectorAll("tbody tr[data-row]").length, inputs: t.querySelectorAll("input[data-bind], select[data-bind]").length, lz: t.querySelectorAll(".lz").length }; }, XT);
+      const v1 = await vs();
+      await page.evaluate(T => { const w = document.querySelector(T).closest(".tbl-wrap"); w.scrollTop = w.scrollHeight; }, XT);
+      await page.waitForTimeout(300);
+      const v2 = await page.evaluate(T => { const t = document.querySelector(T); return { rows: t.querySelectorAll("tbody tr[data-row]").length, last: !!t.querySelector('tr[data-row="379"]'), newRow: !!t.querySelector("tr.new-row") }; }, XT);
+      check("Big table (380 people): only visible rows drawn (also at the bottom), cells are text until edited", v1.v === "1" && v1.rows < 100 && v1.inputs < 40 && v1.lz > 500 && v2.rows < 100 && v2.last && v2.newRow, JSON.stringify({ v1, v2 }));
+      await page.click(`${XT} [data-lz="external_labor.370.role"]`);
+      const act = await page.evaluate(() => ({ tag: document.activeElement.tagName, b: document.activeElement.dataset.bind }));
+      await page.keyboard.type("시험역할");
+      await page.evaluate(T => { document.querySelector(T).closest(".tbl-wrap").scrollTop = 0; }, XT);
+      await page.waitForTimeout(400);
+      const kept = await page.evaluate(() => PC.App.S.proj.external_labor[370].role);
+      check("Clicking a text cell opens its input; a value being typed is saved when the cell scrolls out of view", act.tag === "INPUT" && act.b === "external_labor.370.role" && kept === "시험역할", JSON.stringify({ act, kept }));
+      await page.click(`${XT} [data-lz="external_labor.0.mm.2026-06"]`);
+      for (let i = 0; i < 70; i++) await page.keyboard.press("ArrowDown");
+      const down = await page.evaluate(() => document.activeElement.dataset.bind);
+      await page.keyboard.press("Tab");
+      const tab = await page.evaluate(() => document.activeElement.dataset.bind);
+      await page.keyboard.type("0.75"); await page.keyboard.press("Enter");
+      await page.waitForTimeout(300);
+      const ent = await page.evaluate(() => ({ v: PC.App.S.proj.external_labor[70].mm["2026-07"], b: document.activeElement.dataset.bind }));
+      check("Keyboard in a big table: ↓ past the drawn rows, Tab to the next month, type + Enter saves and moves down", down === "external_labor.70.mm.2026-06" && tab === "external_labor.70.mm.2026-07" && ent.v === 0.75 && ent.b === "external_labor.71.mm.2026-07", JSON.stringify({ down, tab, ent }));
+      await page.keyboard.press("Escape");
+      await page.evaluate(T => { document.querySelector(T).closest(".tbl-wrap").scrollTop = 0; }, XT);
+      await page.waitForTimeout(200);
+      await page.click(`${XT} [data-lz="external_labor.0.name"]`);
+      for (let i = 0; i < 99; i++) await page.keyboard.press("Shift+ArrowDown");
+      const rng = await page.evaluate(() => ({ tsv: PC.Grid.rangeTsv(), want: PC.App.S.proj.external_labor.slice(0, 100).map(r => r.name).join("\r\n") }));
+      check("Range select over 100 rows (most not drawn) copies the data", rng.tsv === rng.want, rng.tsv.slice(0, 60));
+      await page.keyboard.press("Escape");
+      await page.evaluate(() => PC.VGrid.reveal(document.querySelector('table.grid[data-list="external_labor"]'), 200));
+      await page.click(`${XT} [data-lz="external_labor.200.role"]`);
+      await page.evaluate(() => { const dt = new DataTransfer(); dt.setData("text/plain", "가1\t나1\n가2\t나2\n가3\t나3"); document.activeElement.dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true })); });
+      await page.waitForTimeout(300);
+      await page.click(`${XT} [data-lz="external_labor.205.mm.2026-03"]`);
+      await page.keyboard.type("0.3"); await page.keyboard.press("Control+r");
+      await page.waitForTimeout(300);
+      const pf = await page.evaluate(() => { const L = PC.App.S.proj.external_labor; return { roles: [200, 201, 202].map(i => L[i].role).join(), fill: [L[205].mm["2026-03"], L[205].mm["2028-12"]] }; });
+      check("Paste (3 rows) and Ctrl+R fill right work in a big table", pf.roles === "가1,가2,가3" && pf.fill[0] === 0.3 && pf.fill[1] === 0.3, JSON.stringify(pf));
+      const who = await page.evaluate(() => PC.App.S.proj.external_labor[333].name);
+      await page.fill('[data-vfind="external_labor"]', who);
+      await page.press('[data-vfind="external_labor"]', "Enter");
+      const fd = await page.evaluate(() => ({ hit: (document.querySelector("tr.v-hit") || { dataset: {} }).dataset.row, n: document.querySelector(".vfind-n").textContent }));
+      await page.click(`${XT} [data-lz="external_labor.333.vendor"]`);
+      const selTag = await page.evaluate(() => document.activeElement.tagName);
+      await page.keyboard.press("Escape");
+      const fz = await page.evaluate(async T => { const t = document.querySelector(T), w = t.closest(".tbl-wrap"); const ws = () => [...t.tHead.rows[0].cells].map(c => Math.round(c.getBoundingClientRect().width)).join(); const before = ws();
+        w.scrollLeft = 2000; w.scrollTop = 6000; await new Promise(r => setTimeout(r, 250)); w.scrollTop = 9000; await new Promise(r => setTimeout(r, 250));
+        const td = t.querySelector("tbody tr[data-row] td.fz-last"); return { same: before === ws(), fz: !!td, left: td ? Math.round(td.getBoundingClientRect().left - w.getBoundingClientRect().left) : -1 }; }, XT);
+      check("Find box jumps to an off-screen person; a select cell opens as a select; frozen name column and column widths hold while scrolling", fd.hit === "333" && /\/ /.test(fd.n) && selTag === "SELECT" && fz.same && fz.fz && fz.left >= 0 && fz.left < 700, JSON.stringify({ fd, selTag, fz }));
+      // 속도 기준: CPU 4배 느리게(느린 사무용 PC) — 큰 화면(내부 · 외주) 처음 열기 1초, 가벼운 화면 전환 0.6초 (각 3회 가운데 값)
+      const cdp = await page.context().newCDPSession(page);
+      await cdp.send("Emulation.setCPUThrottlingRate", { rate: 4 });
+      const timeIt = (fn, a) => page.evaluate(async ([src, x]) => { const f = eval(src); const t = performance.now(); await f(x); await __frame(); return Math.round(performance.now() - t); }, [fn.toString(), a]);
+      const med = a => a.slice().sort((x, y) => x - y)[1];
+      const sp = { external: [], internal: [], overview: [], editExt: [], expense: [] };
+      for (let k = 0; k < 3; k++) {
+        sp.overview.push(await timeIt(id => PC.App.A.showTab(id), "overview"));
+        sp.external.push(await timeIt(id => PC.App.A.showTab(id), "external"));
+        sp.editExt.push(await timeIt(([p, v]) => { PC.VGrid.focus("bind", p); const el = document.activeElement; el.value = v; el.dispatchEvent(new Event("change", { bubbles: true })); }, ["external_labor.5.mm.2026-12", k % 2 ? "0.25" : "0.5"]));
+        sp.internal.push(await timeIt(id => PC.App.A.showTab(id), "internal"));
+        sp.expense.push(await timeIt(id => PC.App.A.showTab(id), "expense"));
+      }
+      await cdp.send("Emulation.setCPUThrottlingRate", { rate: 1 });
+      const m = Object.fromEntries(Object.entries(sp).map(([k, a]) => [k, med(a)]));
+      console.log(`    speed (CPU 4x, median ms): ${JSON.stringify(m)}`);
+      check("Speed (CPU 4x, big project): internal · external tabs ≤ 1 s, overview ≤ 0.6 s, editing a big-table cell ≤ 1.5 s, expense tab ≤ 5 s (expense rule pending)", m.external <= 1000 && m.internal <= 1000 && m.overview <= 600 && m.editExt <= 1500 && m.expense <= 5000, JSON.stringify(sp));
+    }
     check("No page errors", errors.length === 0, errors.join(" | "));
   } finally {
     await browser.close();

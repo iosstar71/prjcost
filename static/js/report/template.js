@@ -398,6 +398,7 @@
 
   // 양식(xlsx)을 채워 새 파일(Blob)로. → { blob, used, unknown(모르는 이름), empty(값이 없는 이름), check }
   async function fill(src, vals) {
+    src = await src;
     const buf = src instanceof ArrayBuffer ? src : ArrayBuffer.isView(src) ? src.buffer.slice(src.byteOffset, src.byteOffset + src.byteLength) : await src.arrayBuffer();
     const files = await X.unzip(buf);
     const names = Object.keys(files);
@@ -604,7 +605,7 @@
       if (ct) files[ct] = new TextEncoder().encode(text(ct).replace(/<Override\b[^>]*calcChain[^>]*\/>/, ""));
       if (rl) files[rl] = new TextEncoder().encode(text(rl).replace(/<Relationship\b[^>]*calcChain[^>]*\/>/, ""));
     }
-    return { blob: X.zip(keep.map(n => ({ name: n, data: files[n] }))), used: [...used], unknown: [...unknown], empty: [...empty], check };
+    return { blob: await X.zip(keep.map(n => ({ name: n, data: files[n] }))), used: [...used], unknown: [...unknown], empty: [...empty], check };
   }
 
   // 출력 파일 이름: <양식 이름>_<프로젝트ID>_<프로젝트명>_<최종작성일 YYYYMMDD>.xlsx

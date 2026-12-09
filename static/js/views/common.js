@@ -15,7 +15,7 @@
   const money = v => {
     if (v === "" || v === null || v === undefined) return "";
     const n = Number(String(v).replace(/,/g, ""));
-    return Number.isFinite(n) ? n.toLocaleString("ko-KR", { maximumFractionDigits: 2 }) : v;
+    return Number.isFinite(n) ? PC.NF2.format(n) : v;
   };
   function inp(path, value, o = {}) {
     if (!o.money && (o.type === "date" || o.type === "month")) {
@@ -93,23 +93,38 @@
   // ---------- 엑셀처럼 쓰는 표 ----------
   //  cols: [{ b: 행 안의 자료 경로, t: 붙여넣을 때 값 읽는 법, l: 머리글 이름, th, cell(row, base, i), fill: 오른쪽 채우기 대상 }]
   //  칸 하나 = 열 하나 (첫 칸은 지우기) → grid.js 는 칸 위치로 열을 찾음
+  //  60줄이 넘으면 보이는 줄만 그리고 칸은 편집할 때만 입력칸 (common/vgrid.js) — 열 정의 · 칸 HTML 은 같음
   function gridTable(o) {
     const meta = o.cols.map(x => ({ b: x.b, t: x.t, l: x.l, fill: !!x.fill, ps: !!x.ps }));
     const mv = i => (o.order ? `<span class="mv">${btn("", "moveRow", [o.list, i, -1], "icon-only ghost", "위로", "up")}${btn("", "moveRow", [o.list, i, 1], "icon-only ghost", "아래로", "down")}</span>` : "");
     const ins = i => btn("", "insertRow", [o.list, i], "icon-only ghost ins", "이 줄 아래에 새 줄 넣기", "plus");
     const addRs = (tdHtml, rs) => rs ? tdHtml.replace(/^<td(\b[^>]*)>/, `<td$1 rowspan="${rs}">`) : tdHtml;
-    const body = o.rows.map((r, i) => {
-      const rs = o.twoRow ? 2 : 0;
+    const V = PC.VGrid && PC.VGrid.on(o) ? PC.VGrid : null;
+    const lz = V ? V.lazify : (h => h);
+    const rs = o.twoRow ? 2 : 0;
+    const cellHtml = (i, k) => { const x = o.cols[k]; return addRs(x.cell(o.rows[i], `${o.list}.${i}`, i), rs && !x.noRowspan ? rs : 0); };
+    const rowHtml = i => {
+      const r = o.rows[i];
       const actTd = `<td class="c nowrap-cell"${rs ? ' rowspan="2"' : ""}><div class="cell-flex">${o.fixed ? "" : mv(i) + ins(i) + (o.rowBtn ? o.rowBtn(r, i) : "") + del(o.list, i)}</div></td>`;
-      const cells = o.cols.map(x => addRs(x.cell(r, `${o.list}.${i}`, i), rs && !x.noRowspan ? rs : 0)).join("");
+      const cells = lz(o.cols.map((x, k) => cellHtml(i, k)).join(""));
       const trCls = o.rowCls ? o.rowCls(r, i) : "";
       return `<tr data-row="${i}"${trCls ? ` class="${trCls}"` : ""}>${actTd}${cells}${o.tail ? o.tail(r) : ""}</tr>${o.after ? o.after(r, i, o.cols.length + 1 + (o.tail ? 1 : 0)) : ""}`;
-    }).join("");
+    };
     const newRow = `<tr class="new-row"><td></td><td class="l"><input type="text" data-new="${o.list}"${o.newKey ? ` data-new-key="${o.newKey}"` : ""} placeholder="＋ ${esc(o.newLabel)}" aria-label="${esc(o.newLabel)}"></td>${o.cols.length - 1 + (o.tail ? 1 : 0) > 0 ? `<td class="l hint-cell" colspan="${o.cols.length - 1 + (o.tail ? 1 : 0)}">값을 넣으면 한 줄이 추가됩니다 · 엑셀에서 복사한 영역을 붙여 넣어도 됩니다</td>` : ""}</tr>`;
+    const tailHtml = (o.fixed ? "" : newRow) + (o.foot || "");
     // 왼쪽 고정: o.freezeTo 열(성명 · 항목)까지 — 맨 앞 버튼 칸 포함 칸 수 (가로로 달을 넘겨도 보임, Grid.freeze)
     const fz = o.freezeTo ? o.cols.findIndex(x => x.b === o.freezeTo) + 2 : 0;
-    return `<div class="tbl-wrap"><table class="grid"${fz > 1 ? ` data-freeze="${fz}"` : ""} data-list="${o.list}" data-cols="${esc(JSON.stringify(meta))}"><thead><tr><th class="w-del"></th>${o.cols.map(x => x.th).join("")}${o.tailHead || ""}</tr></thead>
-      <tbody>${body}${o.fixed ? "" : newRow}${o.foot || ""}</tbody></table></div>`;
+    let tbody, find = "";
+    if (V) {
+      // 변경만 보기로 숨긴 줄(sim-diff-hidden)은 줄 목록에서 뺌
+      const order = o.rows.map((r, i) => i).filter(i => !(o.rowCls && / sim-diff-hidden|^sim-diff-hidden/.test(o.rowCls(o.rows[i], i))));
+      const txtCols = o.cols.filter(x => x.b && x.b[0] !== "@" && /^(text|dept)$/.test(x.t) && !/\./.test(x.b));
+      tbody = V.body({ list: o.list, order, data: o.rows.length, hasNew: !o.fixed, twoRow: !!o.twoRow, span: o.cols.length + 1 + (o.tail ? 1 : 0), rowHtml, cellHtml, tailHtml,
+        findText: i => txtCols.map(x => o.rows[i][x.b] === undefined || o.rows[i][x.b] === null ? "" : String(o.rows[i][x.b])).concat(o.rows[i].emp_id || "", o.rows[i].staff_id || "").join(" ") });
+      find = `<div class="vfind">${icon("search", "ic-xs")}<input type="search" data-vfind="${esc(o.list)}" placeholder="찾기 — ${esc(txtCols.map(x => x.l).slice(0, 4).join(" · "))}" aria-label="표에서 찾기 (Enter 다음 · Shift+Enter 이전)" title="화면 밖 줄도 찾음 — Enter 다음 · Shift+Enter 이전 · Esc 지우기" autocomplete="off"><span class="vfind-n" aria-live="polite"></span><span class="vfind-hint">${o.rows.length.toLocaleString("ko-KR")}줄 — 보이는 줄만 그림 · 칸을 누르면 입력칸</span></div>`;
+    } else tbody = o.rows.map((r, i) => rowHtml(i)).join("") + tailHtml;
+    return `${find}<div class="tbl-wrap${V ? " v-wrap" : ""}"><table class="grid"${fz > 1 ? ` data-freeze="${fz}"` : ""}${V ? ' data-v="1"' : ""} data-list="${o.list}" data-cols="${esc(JSON.stringify(meta))}"><thead><tr><th class="w-del"></th>${o.cols.map(x => x.th).join("")}${o.tailHead || ""}</tr></thead>
+      <tbody>${tbody}</tbody></table></div>`;
   }
   const monthCols = (months, path, cellFn) => months.map((m, k) => ({ b: `${path}.${m}`, t: "mm", l: m, fill: true, th: `<th class="m">${esc(m.slice(2).replace("-", "."))}</th>`, cell: cellFn(m, k) }));
 

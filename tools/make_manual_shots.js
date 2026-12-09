@@ -174,7 +174,7 @@ const has = c => { try { execFileSync("which", [c], { stdio: "ignore" }); return
     const wbytes = await page.evaluate(async () => {
       const q = JSON.parse(JSON.stringify(PC.App.S.proj)), m = Object.keys(q.internal_labor[0].mm)[1];
       PC.Model.ensureStaffIds(q); q.internal_labor[0].mm[m] = 2.25; q.phases[0].revenue = PC.num(q.phases[0].revenue) + 10000000;
-      const b = PC.Xlsx.build(PC.Working.build(q, PC.Calc.calculateProjectCost(q, PC.App.S.master), {}));
+      const b = await PC.Xlsx.build(PC.Working.build(q, PC.Calc.calculateProjectCost(q, PC.App.S.master), {}));
       return Array.from(new Uint8Array(await b.arrayBuffer()));
     });
     await page.setInputFiles("#uploadInput", { name: "working.xlsx", mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", buffer: Buffer.from(wbytes) });

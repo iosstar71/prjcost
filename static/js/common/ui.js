@@ -147,7 +147,8 @@
     });
   }
 
-  function download(blob, name) {
+  async function download(blob, name) {
+    blob = await blob;   // Xlsx.build() 의 Promise 도 받음
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
     a.download = name;

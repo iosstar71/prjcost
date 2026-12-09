@@ -107,10 +107,14 @@
     renderTimes.push(now);
     const storm = renderTimes.length > 40;
     if (storm && !render.warned) { render.warned = true; console.error("[App] render storm — focus restore paused"); UI.toast("화면이 너무 자주 다시 그려져 커서 되돌리기를 잠시 멈췄습니다. 칸을 다시 눌러 주세요.", "error"); setTimeout(() => { render.warned = false; }, 3000); }
-    M.ensureStaffIds(S.proj);   // 새 줄 · 복제 · 붙여넣기 줄에 인력ID, 빈 사번/ID 에 임시 ID
-    if (M.ensureRateSnapshots) M.ensureRateSnapshots(S.proj);
-    S.calc = Calc.calculateProjectCost(S.proj, S.master);
-    S.calcRev = S.rev;
+    const keep = render.keepCalc && S.calc && S.calcRev === S.rev && S.calcProj === S.proj;
+    render.keepCalc = false;
+    if (!keep) {
+      M.ensureStaffIds(S.proj);   // 새 줄 · 복제 · 붙여넣기 줄에 인력ID, 빈 사번/ID 에 임시 ID
+      if (M.ensureRateSnapshots) M.ensureRateSnapshots(S.proj);
+      S.calc = Calc.calculateProjectCost(S.proj, S.master);
+      S.calcRev = S.rev; S.calcProj = S.proj;
+    }
     const focus = storm ? null : focusBind ? { attr: "bind", val: focusBind } : captureFocus();
     renderKpis();
     renderTabs();
@@ -118,6 +122,7 @@
     $("panel").dataset.view = S.tab === "settings" ? `set-${S.settingsTab}` : S.tab;
     if (!FULL_TABS.includes(S.tab)) S.full = false;
     if (S.full) document.documentElement.dataset.full = "1"; else delete document.documentElement.dataset.full;
+    if (PC.VGrid) PC.VGrid.save($("panel"));   // 큰 표: 다시 그린 뒤 같은 스크롤 위치로
     $("panel").innerHTML = tab.view(S.proj, S.calc, { file: S.file, sub: S.settingsTab, stats: S.stats, olap: S.olap, olapSaved: S.olapSaved, cmp: S.cmp, deptPhase: S.deptPhase, master: S.master, settingsSources: (S.list || []).map(x => x.file).filter(f => f !== S.file).concat(S.settingsFiles || []), empView: S.empView, compactCols: S.compactCols, colGroups: S.colGroups, compOpen: S.compOpen, phaseHidden: S.phaseHidden, selRow: S.selRow, syncDismissed: S.syncDismissed, sim: S.sim, simCmp: S.simCmp, sandbox: S.sandbox, sbDiffOnly: S.sbDiffOnly });
     $("panel").querySelectorAll("input.mm-unit-inp, input.mm-ov-inp, input.sim-money-inp").forEach(el => { if (el.value.length > 15) el.style.minWidth = `${el.value.length + 2}ch`; });
     syncSandboxUI();
@@ -126,9 +131,13 @@
     if (fullBar) fullBar.insertAdjacentHTML("beforeend", S.full
       ? `<button class="btn sm full-btn is-active" data-act="toggleFull" title="원래 화면으로 (Esc)" aria-label="좁게">${PC.icon("wide")}<span>좁게</span></button>`
       : `<button class="btn sm full-btn" data-act="toggleFull" title="상단 요약 · 탭을 가리고 이 화면을 전체 화면으로" aria-label="넓게">${PC.icon("wide")}<span>넓게</span></button>`);
+    // 열 너비(기억한 너비 · 경비 월 칸 맞춤)를 모두 넣은 뒤 고정 열 위치를 한 번만 잼 (잴 때마다 화면 배치를 다시 계산)
+    let inRender = true;
+    PC.Grid.resizable($("panel"), S.tab === "settings" ? `settings.${S.settingsTab}` : S.tab, () => { if (!inRender) PC.Grid.freeze($("panel")); });
+    inRender = false;
+    if (S.tab === "expense") PC.Grid.alignMonths($("panel"));   // 경비: 표마다 월 칸이 같은 위치에서 시작
+    if (PC.VGrid) PC.VGrid.mount($("panel"));   // 큰 표: 너비 · 스크롤 (고정 열을 재기 전에 — 고정 열 표시는 너비를 바꾸지 않음)
     PC.Grid.freeze($("panel"));
-    PC.Grid.resizable($("panel"), S.tab === "settings" ? `settings.${S.settingsTab}` : S.tab, () => PC.Grid.freeze($("panel")));
-    if (S.tab === "expense") { PC.Grid.alignMonths($("panel")); PC.Grid.freeze($("panel")); }   // 경비: 표마다 월 칸이 같은 위치에서 시작
     if (PC.DatePicker) PC.DatePicker.close();
     renderSaveState();
     renderUndo();
@@ -343,9 +352,10 @@
   function restoreFocus(f) {
     if (!f) return;
     const selMap = { bind: "[data-bind]", extFinal: "[data-ext-final]", simBind: "[data-sim-bind]", simStaff: "[data-sim-staff]", simExp: "[data-sim-exp]", simStudio: "[data-sim-studio]" };
-    const el = [...document.querySelectorAll(selMap[f.attr] || "[data-bind]")].find(e => e.dataset[f.attr] === f.val);
+    let el = [...document.querySelectorAll(selMap[f.attr] || "[data-bind]")].find(e => e.dataset[f.attr] === f.val);
+    if (!el && PC.VGrid && (f.attr === "bind" || f.attr === "extFinal")) el = PC.VGrid.focus(f.attr, f.val);   // 큰 표: 글자 칸이거나 화면 밖 줄
     if (!el) return;
-    el.focus();
+    if (document.activeElement !== el) el.focus();
     try { if (f.start !== null && f.start !== undefined) el.setSelectionRange(f.start, f.end); } catch (e) { /* number · month 칸은 커서 위치가 없음 */ }
   }
 
@@ -658,6 +668,7 @@
   const A = {
     async showTab(id) {
       S.tab = id;
+      render.keepCalc = true;   // 탭만 바꿈: 자료가 그대로면 지난 계산 결과를 씀
       render();
       if (S.masterChanged && (id === "internal" || id === "external") && M.countRateSyncDiffs) {
         const isExt = id === "external";
@@ -1524,7 +1535,7 @@
       try { await applySettingsSource(await Store.readSettingsSource(f)); } catch (e) { UI.toast(e.message, "error"); }
     },
     async exportSettingsXlsx() {
-      const p = S.proj, blob = X.build(PC.SettingsIO.sheets(p.settings, { project_id: p.project_id, project_name: p.project_name, version: PC.CONFIG.VERSION, saved_at: PC.nowText ? PC.nowText() : new Date().toISOString() }));
+      const p = S.proj, blob = await X.build(PC.SettingsIO.sheets(p.settings, { project_id: p.project_id, project_name: p.project_name, version: PC.CONFIG.VERSION, saved_at: PC.nowText ? PC.nowText() : new Date().toISOString() }));
       const name = Store.settingsFileFor(p);
       if (Store.dir) {
         try { await Store.saveSettingsFile(name, blob); await refreshList(); render(); return UI.toast(`설정 엑셀을 저장했습니다 — projects/${name}`, "ok"); }
@@ -1970,6 +1981,16 @@
       }
     };
     $("panel").addEventListener("click", syncLaborFx);
+    // 큰 표: 줄을 새로 그린 뒤 고른 줄 표시를 지금 값으로 (그릴 때 넘긴 값은 그 뒤 클릭으로 바뀌었을 수 있음)
+    if (PC.VGrid) {
+      PC.VGrid.afterWindow = t => {
+        const list = t.dataset.list, idx = S.selRow[list];
+        if (!/^(internal|external)_labor$/.test(list)) return;
+        t.querySelectorAll("tbody tr.row-selected").forEach(el => el.classList.remove("row-selected"));
+        t.querySelectorAll(`tbody tr[data-row="${idx}"]`).forEach(el => el.classList.add("row-selected"));
+      };
+      PC.VGrid.onFind = (t, i) => { const tr = t.querySelector(`tbody tr[data-row="${i}"]`); if (tr) syncLaborFx({ target: tr }); };
+    }
     $("panel").addEventListener("focusin", syncLaborFx);
     // 전체 화면에서 Esc = 원래 화면 (창이 열려 있거나 칸에 치던 중이면 그쪽 몫)
     document.addEventListener("keydown", e => {

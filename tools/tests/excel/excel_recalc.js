@@ -67,11 +67,11 @@ function cases() {
     let blob;
     if (tpl === "작업용") {
       M.ensureStaffIds(p);
-      blob = PC.Xlsx.build(PC.Working.build(p, calc, {}));
+      blob = await PC.Xlsx.build(PC.Working.build(p, calc, {}));
     } else if (tpl === "종합보고서") {
       const sheets = PC.Report.sheets(p, calc), ck = PC.Report.check(sheets);
       if (ck.failed.length || ck.problems.length) { fail++; console.log(`  [FAIL] ${name}: Report.check`, JSON.stringify(ck.failed.slice(0, 5)), JSON.stringify(ck.problems.slice(0, 3))); }
-      blob = PC.Xlsx.build(sheets);
+      blob = await PC.Xlsx.build(sheets);
     } else {
       const src = fs.readFileSync(path.join(load.ROOT, "data", "templates", `Offline사업검토서_${tpl}.xlsx`));
       const r = await T.fill(src, T.values(p, calc, {}));
@@ -85,7 +85,7 @@ function cases() {
     const dec = new TextDecoder();
     const strip = Object.keys(files).map(n => ({ name: n, data: /^xl\/worksheets\//.test(n) ? new TextEncoder().encode(dec.decode(files[n]).replace(/(<c\b[^>]*?)\s+t="(?:str|e|b)"([^>]*>)(?=<f)/g, "$1$2").replace(/(<\/f>)<v>[^<]*<\/v>/g, "$1")) : files[n] }));
     fs.mkdirSync(path.join(dir, "in"), { recursive: true });
-    fs.writeFileSync(path.join(dir, "in", `${name}.xlsx`), Buffer.from(await PC.Xlsx.zip(strip).arrayBuffer()));
+    fs.writeFileSync(path.join(dir, "in", `${name}.xlsx`), Buffer.from(await (await PC.Xlsx.zip(strip)).arrayBuffer()));
   }
   execFileSync("soffice", ["--headless", "--calc", "--convert-to", "xlsx", "--outdir", path.join(dir, "lo"), ...list.map(([n]) => path.join(dir, "in", `${n}.xlsx`))], { stdio: "ignore", env: Object.assign({}, process.env, { HOME: dir }) });
   // 비교 (openpyxl 로 두 파일의 값 읽기)

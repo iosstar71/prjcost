@@ -107,7 +107,7 @@
         [{ id: "cancel", label: "취소" }, { id: "ok", label: "그래도 내보내기", cls: "primary" }]);
       if (c !== "ok") return;
     }
-    const blob = X.build(sheets);
+    const blob = await X.build(sheets);
     const name = simSuffixName(`${safeId(S.proj.project_id)}_원가보고서_${PC.stamp()}.xlsx`, S);
     UI.download(blob, name);
     if (Store.dir) { try { await Store.saveReport(blob, name); } catch (e) { console.warn("[App] report copy", e); } }
