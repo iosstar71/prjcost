@@ -891,7 +891,8 @@
     "effective_discount_rate": 0,
     "round_unit": 1,
     "truncation": 0,
-    "supply_total": 249999999.5
+    "supply_total": 249999999.5,
+    "revenue_differs": false
    }
   }
  },
@@ -1755,7 +1756,8 @@
     "effective_discount_rate": 0,
     "round_unit": 1,
     "truncation": 0,
-    "supply_total": 143833333.33
+    "supply_total": 143833333.33,
+    "revenue_differs": true
    }
   }
  },
@@ -3328,7 +3330,8 @@
     "effective_discount_rate": 0,
     "round_unit": 1,
     "truncation": 0,
-    "supply_total": 190166666.67
+    "supply_total": 190166666.67,
+    "revenue_differs": true
    }
   }
  },
@@ -4508,7 +4511,8 @@
     "effective_discount_rate": 0,
     "round_unit": 1,
     "truncation": 0,
-    "supply_total": 204541666.66
+    "supply_total": 204541666.66,
+    "revenue_differs": false
    }
   }
  },
@@ -6176,7 +6180,8 @@
     "effective_discount_rate": 0,
     "round_unit": 1,
     "truncation": 0,
-    "supply_total": 665000000
+    "supply_total": 665000000,
+    "revenue_differs": false
    }
   }
  },
@@ -8317,7 +8322,8 @@
     "effective_discount_rate": 0,
     "round_unit": 1,
     "truncation": 0,
-    "supply_total": 0
+    "supply_total": 0,
+    "revenue_differs": true
    }
   }
  },
@@ -10454,7 +10460,8 @@
     "effective_discount_rate": 0,
     "round_unit": 1,
     "truncation": 0,
-    "supply_total": 125000
+    "supply_total": 125000,
+    "revenue_differs": true
    }
   }
  },
@@ -12147,7 +12154,8 @@
     "effective_discount_rate": 0,
     "round_unit": 1,
     "truncation": 0,
-    "supply_total": 97499999.99
+    "supply_total": 97499999.99,
+    "revenue_differs": false
    }
   }
  },
@@ -13570,7 +13578,8 @@
     "effective_discount_rate": 0,
     "round_unit": 1,
     "truncation": 0,
-    "supply_total": 237541666.67
+    "supply_total": 237541666.67,
+    "revenue_differs": true
    }
   }
  },
@@ -15811,7 +15820,8 @@
     "effective_discount_rate": 0,
     "round_unit": 1,
     "truncation": 0,
-    "supply_total": 0
+    "supply_total": 0,
+    "revenue_differs": false
    }
   }
  },
@@ -17126,7 +17136,8 @@
     "effective_discount_rate": 0,
     "round_unit": 1,
     "truncation": 0,
-    "supply_total": 238333333.33
+    "supply_total": 238333333.33,
+    "revenue_differs": false
    }
   }
  },
@@ -18155,7 +18166,8 @@
     "effective_discount_rate": 0,
     "round_unit": 1,
     "truncation": 0,
-    "supply_total": 166666.67
+    "supply_total": 166666.67,
+    "revenue_differs": false
    }
   }
  },
@@ -21236,7 +21248,8 @@
     "effective_discount_rate": 0,
     "round_unit": 1,
     "truncation": 0,
-    "supply_total": 125000
+    "supply_total": 125000,
+    "revenue_differs": true
    }
   }
  },
@@ -22007,7 +22020,8 @@
     "effective_discount_rate": 0,
     "round_unit": 1,
     "truncation": 0,
-    "supply_total": 237500000
+    "supply_total": 237500000,
+    "revenue_differs": false
    }
   }
  },
@@ -23276,7 +23290,8 @@
     "effective_discount_rate": 0,
     "round_unit": 1,
     "truncation": 0,
-    "supply_total": 59916666.67
+    "supply_total": 59916666.67,
+    "revenue_differs": true
    }
   }
  },
@@ -24337,7 +24352,8 @@
     "effective_discount_rate": 0,
     "round_unit": 1,
     "truncation": 0,
-    "supply_total": 50500000
+    "supply_total": 50500000,
+    "revenue_differs": true
    }
   }
  },
@@ -25407,7 +25423,8 @@
     "effective_discount_rate": 0,
     "round_unit": 1,
     "truncation": 0,
-    "supply_total": 0
+    "supply_total": 0,
+    "revenue_differs": false
    }
   }
  },
@@ -26144,7 +26161,8 @@
     "effective_discount_rate": 0,
     "round_unit": 1,
     "truncation": 0,
-    "supply_total": 2000000
+    "supply_total": 2000000,
+    "revenue_differs": false
    }
   }
  },
@@ -27467,7 +27485,8 @@
     "effective_discount_rate": 0,
     "round_unit": 1,
     "truncation": 0,
-    "supply_total": 12541666.66
+    "supply_total": 12541666.66,
+    "revenue_differs": false
    }
   }
  },
@@ -28435,7 +28454,8 @@
     "effective_discount_rate": 0,
     "round_unit": 1,
     "truncation": 0,
-    "supply_total": 1833333.32
+    "supply_total": 1833333.32,
+    "revenue_differs": false
    }
   }
  },
@@ -29635,7 +29655,8 @@
     "effective_discount_rate": 0,
     "round_unit": 1,
     "truncation": 0,
-    "supply_total": 499999.99
+    "supply_total": 499999.99,
+    "revenue_differs": true
    }
   }
  },
@@ -31358,7 +31379,8 @@
     "effective_discount_rate": 0,
     "round_unit": 1,
     "truncation": 0,
-    "supply_total": 47541666.67
+    "supply_total": 47541666.67,
+    "revenue_differs": true
    }
   }
  },
@@ -32249,7 +32271,8 @@
     "effective_discount_rate": 0,
     "round_unit": 1,
     "truncation": 0,
-    "supply_total": 142625000
+    "supply_total": 142625000,
+    "revenue_differs": true
    }
   }
  },
@@ -33337,7 +33360,8 @@
     "effective_discount_rate": 0,
     "round_unit": 1,
     "truncation": 0,
-    "supply_total": 0
+    "supply_total": 0,
+    "revenue_differs": false
    }
   }
  },
@@ -35521,7 +35545,8 @@
     "effective_discount_rate": 0,
     "round_unit": 1,
     "truncation": 0,
-    "supply_total": 1166666.66
+    "supply_total": 1166666.66,
+    "revenue_differs": true
    }
   }
  },
@@ -36882,7 +36907,8 @@
     "effective_discount_rate": 0,
     "round_unit": 1,
     "truncation": 0,
-    "supply_total": 97666666.67
+    "supply_total": 97666666.67,
+    "revenue_differs": false
    }
   }
  },
@@ -38405,7 +38431,8 @@
     "effective_discount_rate": 0,
     "round_unit": 1,
     "truncation": 0,
-    "supply_total": 2958333.33
+    "supply_total": 2958333.33,
+    "revenue_differs": false
    }
   }
  },
@@ -40508,7 +40535,8 @@
     "effective_discount_rate": 0,
     "round_unit": 1,
     "truncation": 0,
-    "supply_total": 166666.67
+    "supply_total": 166666.67,
+    "revenue_differs": false
    }
   }
  },
@@ -42879,7 +42907,8 @@
     "effective_discount_rate": 0,
     "round_unit": 1,
     "truncation": 0,
-    "supply_total": 95166666.67
+    "supply_total": 95166666.67,
+    "revenue_differs": false
    }
   }
  },
@@ -44568,7 +44597,8 @@
     "effective_discount_rate": 0,
     "round_unit": 1,
     "truncation": 0,
-    "supply_total": 125000.01
+    "supply_total": 125000.01,
+    "revenue_differs": true
    }
   }
  },
@@ -45446,7 +45476,8 @@
     "effective_discount_rate": 0,
     "round_unit": 1,
     "truncation": 0,
-    "supply_total": 190666666.67
+    "supply_total": 190666666.67,
+    "revenue_differs": false
    }
   }
  },
@@ -46991,7 +47022,8 @@
     "effective_discount_rate": 0,
     "round_unit": 1,
     "truncation": 0,
-    "supply_total": 2958333.33
+    "supply_total": 2958333.33,
+    "revenue_differs": true
    }
   }
  },
@@ -50408,7 +50440,8 @@
     "effective_discount_rate": 0,
     "round_unit": 1,
     "truncation": 0,
-    "supply_total": 0
+    "supply_total": 0,
+    "revenue_differs": true
    }
   }
  },
@@ -51852,7 +51885,8 @@
     "effective_discount_rate": 0,
     "round_unit": 1,
     "truncation": 0,
-    "supply_total": 2166666.67
+    "supply_total": 2166666.67,
+    "revenue_differs": true
    }
   }
  },
@@ -53648,7 +53682,8 @@
     "effective_discount_rate": 0,
     "round_unit": 1,
     "truncation": 0,
-    "supply_total": 12541666.66
+    "supply_total": 12541666.66,
+    "revenue_differs": true
    }
   }
  },
@@ -55002,7 +55037,8 @@
     "effective_discount_rate": 0,
     "round_unit": 1,
     "truncation": 0,
-    "supply_total": 1000000
+    "supply_total": 1000000,
+    "revenue_differs": false
    }
   }
  },
@@ -56311,7 +56347,8 @@
     "effective_discount_rate": 0,
     "round_unit": 1,
     "truncation": 0,
-    "supply_total": 0
+    "supply_total": 0,
+    "revenue_differs": false
    }
   }
  },
@@ -57681,7 +57718,8 @@
     "effective_discount_rate": 0,
     "round_unit": 1,
     "truncation": 0,
-    "supply_total": 47500000
+    "supply_total": 47500000,
+    "revenue_differs": true
    }
   }
  },
@@ -58878,7 +58916,8 @@
     "effective_discount_rate": 0,
     "round_unit": 1,
     "truncation": 0,
-    "supply_total": 0
+    "supply_total": 0,
+    "revenue_differs": false
    }
   }
  },
@@ -60543,7 +60582,8 @@
     "effective_discount_rate": 0,
     "round_unit": 1,
     "truncation": 0,
-    "supply_total": 0
+    "supply_total": 0,
+    "revenue_differs": false
    }
   }
  },
@@ -61297,7 +61337,8 @@
     "effective_discount_rate": 0,
     "round_unit": 1,
     "truncation": 0,
-    "supply_total": 95000000
+    "supply_total": 95000000,
+    "revenue_differs": false
    }
   }
  },
@@ -62112,7 +62153,8 @@
     "effective_discount_rate": 0,
     "round_unit": 1,
     "truncation": 0,
-    "supply_total": 249999999.5
+    "supply_total": 249999999.5,
+    "revenue_differs": false
    }
   }
  }

@@ -740,6 +740,17 @@ eq("monthRange reversed → start month only", PC.monthRange("2026-05", "2026-02
       [PC.Model.usableLevels(st, "PMO").join(), PC.Model.isLevelOff(st, "PMO", "L1"), PC.Model.isLevelOff(st, "분석가", "L1"), JSON.stringify(back.proposal_roles[0].off), back.proposal_roles[0].rates.L1, JSON.stringify(back.site_discount_rates)],
       ["L5,L4,L3", true, false, '["L2","L1"]', undefined, '{"고객사":5,"원격":10}']);
   }
+  // v1.9.0: 견적을 매출에 적용한 뒤 견적이 바뀌면 표시 · 너무 큰 입력 숫자는 받지 않음
+  {
+    const p = PC.Model.sampleProject(PC.Model.defaultSettings()), st = PC.Model.defaultSettings();
+    const r1 = PC.Calc.calculateProjectCost(p, st).estimate.revenue_differs;
+    p.estimate.labor[0].mm = PC.num(p.estimate.labor[0].mm) + 1;
+    const r2 = PC.Calc.calculateProjectCost(p, st).estimate.revenue_differs;
+    p.estimate.applied_to_revenue = false;
+    const r3 = PC.Calc.calculateProjectCost(p, st).estimate.revenue_differs;
+    eq("estimate applied to revenue: same amount → no flag, estimate changed afterwards → revenue_differs, not applied → no flag", [r1, r2, r3], [false, true, false]);
+    eq("input limits: money up to 1,000조, MM up to 100,000, text passes", [PC.inRange(1e15, "num"), PC.inRange(1e16, "num"), PC.inRange(1e5, "mm"), PC.inRange(100001, "mm"), PC.inRange(Infinity, "num"), PC.inRange("abc", "text")], [true, false, true, false, false, true]);
+  }
   console.log(`\nUnit: ${pass} / ${pass + fail} passed`);
   process.exit(fail ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

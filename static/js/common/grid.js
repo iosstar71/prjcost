@@ -254,6 +254,7 @@
       const tbl = this.table(el), { r, c } = this.pos(el), cols = this.cols(tbl), list = tbl && tbl.dataset ? tbl.dataset.list : "";
       if (!list || !cols[c] || !cols[c].fill || r >= this.h.listAt(list).length) return;
       const v = parse(cols[c].t, el.value);
+      if (!PC.inRange(v, cols[c].t)) return PC.UI.toast("숫자가 너무 커서 채우지 않았습니다.", "error");
       this.h.pushUndo();
       for (let k = c; k < cols.length; k++) if (cols[k].fill) this.h.setCell(list, r, cols[k].b, v);
       this.h.render(el.dataset.bind);
@@ -280,7 +281,7 @@
       this.h.pushUndo();
       // 머리글 없이 붙일 때 열 순서: 고른 칸부터, 붙여넣기에서 건너뛰는 칸(ps — 사번/ID)은 빼고 (고른 칸이면 그대로)
       const seq = cols.map((x, i) => i).filter(i => i >= c && (i === c || !cols[i].ps));
-      let cells = 0, added = 0, unknown = 0;
+      let cells = 0, added = 0, unknown = 0, tooBig = 0;
       lines.forEach((line, i) => {
         const row = r + i;
         if (row >= this.h.listAt(list).length) { this.h.newRow(list); added++; }
@@ -290,6 +291,7 @@
           if (ci === undefined || ci < 0 || !col) return;
           if (col.t === "skip") return;   // 읽기만 하는 칸 (마스터에서 정한 이름 등)
           const v = parse(col.t, raw);
+          if (!PC.inRange(v, col.t)) { tooBig++; return; }   // 너무 큰 수는 그 칸만 건너뜀
           this.h.setCell(list, row, col.b, v);
           cells++;
           if (["grade", "vendor", "area", "dept", "site", "tech_grade"].includes(col.b)) unknown += this.h.known(list, col.b, v) ? 0 : 1;
@@ -297,7 +299,7 @@
       });
       const fb = cols[colIdx ? Math.max(0, colIdx.find(x => x >= 0)) : c].b;
       this.h.render(fb ? `${list}.${r}.${fb}` : `${list}.${r}`);
-      PC.UI.toast(`${lines.length}줄 · ${cells}칸을 붙여 넣었습니다${added ? ` (새 인력 ${added}명)` : ""}${unknown ? ` — 기준정보에 없는 등급 · 업체 · 영역 ${unknown}칸은 빨갛게 표시` : ""}. Ctrl+Z 로 되돌릴 수 있습니다.`, unknown ? "error" : "ok");
+      PC.UI.toast(`${lines.length}줄 · ${cells}칸을 붙여 넣었습니다${added ? ` (새 인력 ${added}명)` : ""}${unknown ? ` — 기준정보에 없는 등급 · 업체 · 영역 ${unknown}칸은 빨갛게 표시` : ""}${tooBig ? ` — 너무 큰 숫자 ${tooBig}칸은 건너뜀` : ""}. Ctrl+Z 로 되돌릴 수 있습니다.`, unknown || tooBig ? "error" : "ok");
     },
     _test: { parseTsv, headerMap, parse }
   };

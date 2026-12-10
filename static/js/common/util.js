@@ -6,6 +6,9 @@
   "use strict";
 
   // 숫자로: 빈 값 · 숫자가 아닌 값은 0 (원본 파이썬의 float(x or 0) 와 같은 결과)
+  // 입력 숫자 상한: 금액 1,000조 · MM 10만 — 잘못 친 큰 수(1e3 뒤에 숫자를 더 쳐서 1e312345 등)가 계산을 넘치게(무한대) 하지 않게
+  const IN_MAX = { mm: 1e5, num: 1e15 };
+  const inRange = (v, t) => typeof v !== "number" || Math.abs(v) <= (t === "mm" ? IN_MAX.mm : IN_MAX.num);
   function num(v) {
     if (v === null || v === undefined || v === "" || v === false) return 0;
     const n = typeof v === "number" ? v : Number(String(v).replace(/,/g, "").trim());
@@ -116,6 +119,6 @@
   };
   const safeId = id => String(id || "PRJ-NEW").split("").filter(c => /[\p{L}\p{N}_-]/u.test(c)).join("") || "PRJ-NEW";
 
-  const PC = root.PC = Object.assign(root.PC || {}, { NF2, num, isBlank, pyRound, normalizeYm, monthRange, esc, won, man, pct, mmFmt, CURRENCIES, DEFAULT_FX_RATES, fxMeta, fxSym, fxFmt, fxAmt, clone, stamp, nowText, safeId, dotYm, lastDayYm, DIST_MODE_LABEL, textHeight });
+  const PC = root.PC = Object.assign(root.PC || {}, { NF2, num, inRange, isBlank, pyRound, normalizeYm, monthRange, esc, won, man, pct, mmFmt, CURRENCIES, DEFAULT_FX_RATES, fxMeta, fxSym, fxFmt, fxAmt, clone, stamp, nowText, safeId, dotYm, lastDayYm, DIST_MODE_LABEL, textHeight });
   if (typeof module !== "undefined" && module.exports) module.exports = PC;
 })(typeof window !== "undefined" ? window : globalThis);

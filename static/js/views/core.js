@@ -575,10 +575,10 @@
         <tr><td class="l">절사 ${sel("estimate.round_unit", String(p.estimate.round_unit || 100000), ROUND_UNITS, { kind: "num", label: "절사 단위", cls: "s-md" })}</td>${SK.map(k => C(k, est.stages[k].truncation ? `− ${won(est.stages[k].truncation)}` : "-")).join("")}</tr>
         ${est.fixed_items_total > 0 ? `<tr class="auto"><td class="l">비할인 고정비 합산 (해외 출장비 등)</td>${SK.map(k => C(k, `+ ${won(est.fixed_items_total)}`)).join("")}</tr>` : ""}
         <tr class="total"><td class="l">단계별 견적 금액 (공급가액)</td>${SK.map(k => C(k, won(est.stages[k].supply_total), "", "est-stage-amt")).join("")}</tr>
-        <tr><td class="l">계약 매출 반영</td>${SK.map(k => `<td class="num ${stCls(k)}"${k === "initial" ? "" : ' colspan="2"'}>${btn(activeStage === k && est.applied_to_revenue ? "적용 중" : `${{ initial: "최초 견적", pr: "PR단계", purchase: "구매 견적" }[k]} 적용`, "applyEstimate", [k], activeStage === k ? "primary sm" : "sm", `${stageNames[k]} 금액을 계약 매출에 반영`)}</td>`).join("")}</tr>
+        <tr><td class="l">계약 매출 반영</td>${SK.map(k => `<td class="num ${stCls(k)}"${k === "initial" ? "" : ' colspan="2"'}>${btn(activeStage === k && est.applied_to_revenue ? (est.revenue_differs ? "다시 적용" : "적용 중") : `${{ initial: "최초 견적", pr: "PR단계", purchase: "구매 견적" }[k]} 적용`, "applyEstimate", [k], activeStage === k ? "primary sm" : "sm", `${stageNames[k]} 금액을 계약 매출에 반영`)}</td>`).join("")}</tr>
       </tbody></table></div>`;
 
-    return head("receipt", "견적서", est.applied_to_revenue ? `${stageNames[activeStage] || "견적"} 금액이 계약 매출에 적용됨` : "근무지별 제안 단가 · 최초 / PR단계 / 구매 견적 3단계 비교 · 비할인 고정비",
+    return head("receipt", "견적서", est.revenue_differs ? `${stageNames[activeStage] || "견적"} 금액을 계약 매출에 적용했지만 지금 매출(${won(p.contract_revenue)})과 다릅니다 (적용 뒤 견적 또는 매출이 바뀜) — [다시 적용]으로 맞춤` : est.applied_to_revenue ? `${stageNames[activeStage] || "견적"} 금액이 계약 매출에 적용됨` : "근무지별 제안 단가 · 최초 / PR단계 / 구매 견적 3단계 비교 · 비할인 고정비",
       btn(`${stageNames[activeStage] || "선택 단계"} → 계약 매출`, "applyEstimate", [activeStage], "primary sm", "선택된 단계의 견적 금액을 계약 매출로 씁니다"))
       + `<div class="form-grid compact">${field("견적번호", inp("estimate.estimate_no", p.estimate.estimate_no, { ph: "EST-2026-001" }))}${field("견적일자", inp("estimate.estimate_date", p.estimate.estimate_date, { type: "date" }))}${field("비고", inp("estimate.note", p.estimate.note, { ph: "조건 · 유효기간" }))}</div>
       <section class="mt">${subHead("인건비 (고객 제안 직무 · 등급 · 근무지)", `견적 MM ${estMm.toFixed(2)} · 인력 계획 MM ${planMm.toFixed(2)}${missing ? ` · 직무 · 등급이 빠진 줄 ${missing}개` : ""} · ${GRID_HINT}`,

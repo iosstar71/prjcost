@@ -164,6 +164,9 @@
         if (f < spec.a || l > spec.b) sync(t);
       });
     },
+    // 인쇄: 화면에 그리지 않은 줄까지 모두 그림 (칸은 글자 그대로) → 인쇄가 끝나면 보이는 줄만으로
+    printAll() { document.querySelectorAll("#panel table.grid[data-v]").forEach(t => { const spec = specOf(t); if (spec) paintWin(t, spec, 0, spec.order.length); }); },
+    printDone() { document.querySelectorAll("#panel table.grid[data-v]").forEach(t => sync(t, true)); },
     // 자료 i 번째 줄이 그려져 있게 (화면 밖이면 그 줄로 스크롤해 그림) → 지금 화면의 표
     reveal(t, i) {
       const spec = specOf(t);

@@ -207,7 +207,8 @@
     const baseCur = fxSum.base_currency || "KRW";
     const amt = v => baseCur === "KRW" ? won(v) : PC.fxAmt(v, baseCur);
     $("kRev").textContent = amt(s.revenue);
-    $("kRevSub").textContent = est.supply_total > 0 ? `견적 공급가 ${amt(est.supply_total)}${est.applied_to_revenue ? " · 매출 적용" : ""}` : "견적 미등록";
+    $("kRevSub").textContent = est.supply_total > 0 ? `견적 공급가 ${amt(est.supply_total)}${est.revenue_differs ? " · 매출과 다름 (다시 적용)" : est.applied_to_revenue ? " · 매출 적용" : ""}` : "견적 미등록";
+    $("kRevSub").classList.toggle("is-warn", !!est.revenue_differs);
     $("kCost").textContent = amt(s.total_cost);
     const labor = b.internal_labor + b.external_labor, exp = b.general_expense + b.internal_overhead + b.external_overhead + b.custom_cost;
     const nonLabor = exp + (b.material || 0);
@@ -527,6 +528,11 @@
     const path = el.dataset.bind;
     const v = valueOf(el);
     const cur = path.split(".").reduce((o, k) => (o === undefined || o === null ? undefined : o[k]), S.proj);
+    if (!PC.inRange(v, el.dataset.type)) {   // 너무 큰 수는 받지 않고 예전 값으로
+      UI.toast(el.dataset.type === "mm" ? "MM 이 너무 큽니다 (100,000 까지)." : "숫자가 너무 큽니다 (1,000조까지).", "error");
+      el.value = cur === undefined || cur === null ? "" : String(cur);
+      return;
+    }
 
     // 1) 일반·기타경비·재료비 분배 방식 변경: 수기(manual) 전환은 직전 자동분배 값 승계, 그 외 변경은 기존 배분 금액 초기화 경고
     let dm = /^(general_expenses|custom_costs|materials)\.(\d+)\.dist_mode$/.exec(path);
@@ -1223,6 +1229,7 @@
     // 총 MM 을 기간에 고르게 (끝자리는 마지막 달에)
     distribute(list, i) {   // 총 MM 을 전체 기간에 고르게
       const row = S.proj[list][i], months = S.calc.months, total = num(row.target_mm);
+      if (!PC.inRange(total, "mm")) return UI.toast("총 MM 이 너무 큽니다 (100,000 까지).", "error");
       if (!months.length) return;
       pushUndo();
       row.mm = spread(total, months);
@@ -1240,7 +1247,7 @@
         { key: "rest", label: "기간 밖의 달", choices: [{ v: "zero", t: "0 으로 비움" }, { v: "keep", t: "지금 값 그대로" }], value: "zero" }], "배분");
       if (!f) return;
       const sel = months.filter(m => m >= (f.from < f.to ? f.from : f.to) && m <= (f.from < f.to ? f.to : f.from)), total = PC.pyRound(num(f.mm), 2);
-      if (!sel.length || !(total > 0)) return UI.toast("기간과 MM 을 확인하세요.", "error");
+      if (!sel.length || !(total > 0) || !PC.inRange(total, "mm")) return UI.toast("기간과 MM 을 확인하세요.", "error");
       pushUndo();
       row.mm = Object.assign(f.rest === "keep" ? Object.assign({}, row.mm) : {}, spread(total, sel));
       syncTotal(row);
@@ -2070,11 +2077,12 @@
     window.addEventListener("beforeunload", e => { if (isDirty()) { e.preventDefault(); e.returnValue = ""; } });
     // 인쇄: 가장 넓은 표가 A4 가로(여백 10mm) 한 쪽에 들어오도록 줄임
     window.addEventListener("beforeprint", () => {
+      if (PC.VGrid) PC.VGrid.printAll();   // 큰 표: 보이는 줄만 그려 두었으므로 모든 줄을 그린 뒤 인쇄
       const PAGE_W = 1040;
       const widest = Math.max(PAGE_W, ...[...document.querySelectorAll(".workspace table")].map(t => t.scrollWidth));
       document.documentElement.style.setProperty("--print-zoom", String(Math.round((PAGE_W / widest) * 1000) / 1000));
     });
-    window.addEventListener("afterprint", () => document.documentElement.style.removeProperty("--print-zoom"));
+    window.addEventListener("afterprint", () => { document.documentElement.style.removeProperty("--print-zoom"); if (PC.VGrid) PC.VGrid.printDone(); });
     if (PC.DatePicker) PC.DatePicker.init();
     render();
     renderFolder();

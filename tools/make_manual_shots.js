@@ -94,6 +94,8 @@ const has = c => { try { execFileSync("which", [c], { stdio: "ignore" }); return
       p.custom_costs.push({ name: "AI예비비", dist_mode: "equal_total", total_input: 3000000, unit_input: 0, monthly: {}, memo: "" });
       p.versions = [{ no: 1, name: "초기 계획", memo: "착수 전 1차 산정", saved_at: "2026-01-05 10:00:00", data: Object.assign(PC.Model.snapshot(p), { contract_revenue: 230000000 }) }];
       PC.App.setProject(p, null, null);
+      // 폴더 마스터(근무지 가중치 등)로 견적이 달라지므로 계약 매출 = 지금 견적 (그림에 '적용 뒤 견적이 바뀜'이 나오지 않게)
+      PC.App.S.proj.contract_revenue = PC.App.S.calc.estimate.supply_total; PC.App.render();
       await PC.App.A.save();
     }, [b64(path.join(ROOT, "data/master/master_rates.xlsx"))]);
     await page.waitForFunction(() => PC.App.S.file);
@@ -141,7 +143,7 @@ const has = c => { try { execFileSync("which", [c], { stdio: "ignore" }); return
     await page.evaluate(j => { PC.App.S.proj = JSON.parse(j); PC.App.render(); }, keepPh);
     // 근무지 견적 할인율(단계 할인 기본값) · 사용 안 함 칸 (견적서 · 제안 단가 그림에 보이게)
     await page.evaluate(() => { const p = PC.App.S.proj, st = p.settings; st.site_discount_rates = { "고객사": 5 }; const r = (st.proposal_roles || [])[0]; if (r) r.off = ["L1"];
-      const ws = st.work_sites || []; (p.estimate.labor || []).forEach((l, i) => { l.site = ws[Math.min(ws.length - 1, Math.floor(i / 2))] || ""; }); PC.App.render(); });
+      const ws = st.work_sites || []; (p.estimate.labor || []).forEach((l, i) => { l.site = ws[Math.min(ws.length - 1, Math.floor(i / 2))] || ""; }); PC.App.render(); PC.App.A.applyEstimate(); });
     await tab("estimate"); await shot("11_estimate", { el: "#panel" });
     await tab("versions"); await shot("12_versions", { el: "#panel" });
     await page.click('#panel [data-act="saveVersion"]');

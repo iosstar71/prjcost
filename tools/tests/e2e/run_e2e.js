@@ -887,6 +887,18 @@ const FIX = JSON.parse(fs.readFileSync(path.join(load.TESTS, "fixtures/sample_v1
       const sm = await page.evaluate(() => { PC.App.A.showTab("expense"); const p = document.getElementById("panel"); return { folded: p.querySelectorAll("tr.fold-total").length, rows: p.querySelectorAll('table.grid[data-list="general_expenses"] tr[data-row]').length, v: p.querySelectorAll("table.grid[data-v]").length }; });
       check("Small expense screen (≤ 60 rows): tables open, drawn in full as before", sm.folded === 0 && sm.rows > 0 && sm.v === 0, JSON.stringify(sm));
     }
+    // ---------- v1.9.0: 너무 큰 숫자는 받지 않음 · 견적을 매출에 적용한 뒤 견적이 바뀌면 [다시 적용] ----------
+    {
+      const big = await page.evaluate(async () => {
+        PC.App.A.showTab("internal");
+        const el = document.querySelector('#panel [data-bind="internal_labor.0.target_mm"]') || document.querySelector('#panel [data-type="mm"][data-bind^="internal_labor.0."]');
+        const path = el.dataset.bind, before = path.split(".").reduce((o, k) => o[k], PC.App.S.proj);
+        el.value = "1e20"; el.dispatchEvent(new Event("change", { bubbles: true }));
+        await new Promise(r => setTimeout(r, 100));
+        return { same: path.split(".").reduce((o, k) => o[k], PC.App.S.proj) === before, finite: Number.isFinite(PC.App.S.calc.summary.total_cost), msg: (document.querySelector(".notice-box") || {}).textContent || "" };
+      });
+      check("A huge number typed by mistake (1e20) is refused with a message; the cost stays a number", big.same && big.finite && /너무 큽니다/.test(big.msg), JSON.stringify(big));
+    }
     // ---------- 큰 프로젝트 (v1.8.3): 차세대 규모 시험 자료 — 압축 저장 · 보이는 줄만 그리기 · 편집할 때만 입력칸 · 속도 기준 ----------
     {
       const bigDir = fs.mkdtempSync(path.join(require("os").tmpdir(), "prjcost-big-"));
@@ -963,6 +975,22 @@ const FIX = JSON.parse(fs.readFileSync(path.join(load.TESTS, "fixtures/sample_v1
         w.scrollLeft = 2000; w.scrollTop = 6000; await new Promise(r => setTimeout(r, 250)); w.scrollTop = 9000; await new Promise(r => setTimeout(r, 250));
         const td = t.querySelector("tbody tr[data-row] td.fz-last"); return { same: before === ws(), fz: !!td, left: td ? Math.round(td.getBoundingClientRect().left - w.getBoundingClientRect().left) : -1 }; }, XT);
       check("Find box jumps to an off-screen person; a select cell opens as a select; frozen name column and column widths hold while scrolling", fd.hit === "333" && /\/ /.test(fd.n) && selTag === "SELECT" && fz.same && fz.fz && fz.left >= 0 && fz.left < 700, JSON.stringify({ fd, selTag, fz }));
+      // v1.9.0 인쇄: 큰 표는 보이는 줄만 그려 두므로 인쇄할 때 모든 줄을 그리고, 끝나면 다시 보이는 줄만
+      const pr0 = await page.evaluate(async () => { const n = () => document.querySelectorAll('table.grid[data-list="external_labor"] tbody tr[data-row]').length; const a = n(); window.dispatchEvent(new Event("beforeprint")); const p = n(); window.dispatchEvent(new Event("afterprint")); await new Promise(r => setTimeout(r, 50)); return { a, p, b: n() }; });
+      check("Printing a big table prints every row (380), then the screen goes back to the drawn rows", pr0.a < 100 && pr0.p === 380 && pr0.b < 100, JSON.stringify(pr0));
+      const ea = await page.evaluate(async () => {
+        PC.App.A.showTab("estimate"); PC.App.A.applyEstimate();
+        const sub0 = document.getElementById("kRevSub").textContent;
+        PC.App.S.proj.estimate.labor[0].mm = PC.num(PC.App.S.proj.estimate.labor[0].mm) + 1; PC.App.S.rev++; PC.App.render();
+        const sub1 = document.getElementById("kRevSub").textContent, warn = document.getElementById("kRevSub").classList.contains("is-warn");
+        const again = [...document.querySelectorAll('#panel [data-act="applyEstimate"]')].some(b => b.textContent.trim() === "다시 적용");
+        PC.App.A.applyEstimate();
+        return { sub0, sub1, warn, again, after: document.getElementById("kRevSub").textContent, eq: PC.App.S.proj.contract_revenue === PC.App.S.calc.estimate.supply_total };
+      });
+      check("Estimate applied to revenue, then changed: summary says so (warning colour) and the button reads [다시 적용]; applying again matches revenue",
+        /매출 적용/.test(ea.sub0) && /매출과 다름/.test(ea.sub1) && ea.warn && ea.again && /매출 적용/.test(ea.after) && ea.eq, JSON.stringify(ea));
+      await page.evaluate(() => PC.App.A.undo());
+      await page.evaluate(() => PC.App.A.undo());
       // v1.8.4 경비 접기: 경비 화면 합계가 60줄을 넘으면 처음에 모두 접힘(합계 줄만), 펼친 상태는 켜 둔 동안 기억, 새 줄을 넣으면 그 표가 펼쳐짐, 다시 열면 기본값
       const ef = () => page.evaluate(() => { const p = document.getElementById("panel"), g = p.querySelector('table.grid[data-list="general_expenses"]');
         return { folded: p.querySelectorAll("tr.fold-total").length, gRows: g.querySelectorAll("tr[data-row]").length, gV: g.dataset.v || "", lz: g.querySelectorAll(".lz").length, label: (p.querySelector("tr.fold-total .fold-row-btn") || {}).textContent || "" }; });

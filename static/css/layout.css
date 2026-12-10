@@ -70,6 +70,7 @@
 .kpi-label .ic { color: var(--muted); width: 13px; height: 13px; }
 .kpi-val { font-size: var(--fs-xl); line-height: 1.25; font-weight: 800; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; color: var(--text); }
 .kpi-sub { font-size: var(--fs-xs); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.kpi-sub.is-warn { color: var(--warn); font-weight: 700; }
 .kpi.ok .kpi-val { color: var(--ok); }
 .kpi.bad .kpi-val { color: var(--bad); }
 .mix { display: flex; height: 4px; border-radius: var(--radius-xs); overflow: hidden; background: var(--chip); margin-top: 2px; }

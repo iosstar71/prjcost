@@ -183,6 +183,11 @@
   //   - 최초 견적(initial): 할인 0% → 절사 + 비할인 고정비
   //   - PR단계 견적(pr): discount_rate(%) 적용 → 절사 + 비할인 고정비
   //   - 구매 견적(purchase): discount2_rate(%) 적용 (1차+2차 복리가 아닌 최초 견적 기준) → 절사 + 비할인 고정비
+  // 견적을 매출에 적용한 뒤 견적(또는 매출)이 바뀌면 적용한 금액과 지금 계약 매출이 달라짐 — 화면에서 '다시 적용'을 보이게
+  function estimateWithRevenue(est, project) {
+    est.revenue_differs = !!est.applied_to_revenue && Math.abs(num(project.contract_revenue) - num(est.supply_total)) >= 1;
+    return est;
+  }
   function calculateEstimate(estimate, settings) {
     let laborTotal = 0;
     const labor = (estimate.labor || []).map(l => {
@@ -663,7 +668,7 @@
         ot_monthly: otMonthly, materials: materialDetails, material_monthly: materialMonthly
       },
       phases,
-      estimate: calculateEstimate(project.estimate || {}, settings),
+      estimate: estimateWithRevenue(calculateEstimate(project.estimate || {}, settings), project),
       computed_at: nowText()
     };
   }
