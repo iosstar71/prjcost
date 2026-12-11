@@ -146,6 +146,23 @@ const has = c => { try { execFileSync("which", [c], { stdio: "ignore" }); return
       const ws = st.work_sites || []; (p.estimate.labor || []).forEach((l, i) => { l.site = ws[Math.min(ws.length - 1, Math.floor(i / 2))] || ""; }); PC.App.render(); PC.App.A.applyEstimate(); });
     await tab("estimate"); await shot("11_estimate", { el: "#panel" });
     await tab("versions"); await shot("12_versions", { el: "#panel" });
+    // 버전 비교 [인력 변경]: 공수 · 착수 변경, 외주 한 명 대체, 신규 한 명, 변경 사유 (그림만 찍고 되돌림)
+    const keepPlan = await page.evaluate(() => {
+      const S = PC.App.S, p = S.proj, keep = JSON.stringify(p), ms = S.calc.months, il = p.internal_labor, ex = p.external_labor;
+      p.versions[0].data = PC.Model.snapshot(p);   // 기준 = 바꾸기 직전 (계약 내 계획 변경으로 보이게)
+      const on = r => Object.keys(r.mm).filter(m => r.mm[m]).sort();
+      il[0].mm[on(il[0])[1]] = 0.5;
+      if (il[1]) il[1].mm[on(il[1])[0]] = 0;
+      if (ex.length) { const gone = ex[0], end = ms.indexOf(on(gone).pop()), nx = Object.assign(PC.clone(gone), { staff_id: "", emp_id: "", name: "외주개발(대체)", mm: {} });
+        ms.slice(end + 1, end + 3).forEach(m => { nx.mm[m] = 1; }); if (Object.keys(nx.mm).length) { ex.splice(0, 1); ex.push(nx); } }
+      il.push(Object.assign(PC.clone(il[0]), { staff_id: "", emp_id: "", name: "QA 신규", role: "QA", area: "테스트", mm: Object.fromEntries(ms.slice(-2).map(m => [m, 1])) }));
+      PC.App.render();
+      p.change_notes = { [il[0].staff_id]: "고객 요청으로 3월 투입 축소" };
+      S.cmp = Object.assign({}, S.cmp, { view: "staff" }); PC.App.render();
+      return keep;
+    });
+    await shot("12b_plan_diff", { el: "#panel .plan-diff", maxH: 1300 });
+    await page.evaluate(j => { PC.App.S.proj = JSON.parse(j); PC.App.S.cmp.view = "amount"; PC.App.render(); }, keepPlan);
     await page.click('#panel [data-act="saveVersion"]');
     await page.waitForSelector(".dialog");
     await shot("13_save_version", { el: ".dialog" });

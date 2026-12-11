@@ -4,6 +4,7 @@
 //  02_항목별상세  내부 · 외주 인력의 달별 MM · 인건비, 경비의 달별 금액, 달별 원가 합계 (A4 가로)
 //  03_투입현황   부서 · 담당 영역 · 등급 · 업체별 달별 MM · 인건비
 //  04_부서별손익  부서가 2개 이상일 때 — 전체 기간과 분할계약 회차별
+//  05_버전변경   버전이 있을 때 — 기준선(없으면 마지막) 버전 → 지금, 투입 계획 변경 요약 · 인력별 변경
 //  값은 모두 calc.js 의 계산 결과를 그대로 씀 (여기서 새로 계산하지 않음 — 비율 표시를 위한 나눗셈만)
 //  합계 · 소계 · 이익 · 비율 칸은 Excel 수식 (F(수식, 화면 값)) — 파일에서 사람 · 항목 금액을 고치면 따라 바뀜.
 //  사람 · 항목 한 줄의 금액과 달별 인건비는 값 (달마다 단가가 달라 MM × 단가로 다시 만들 수 없음)
@@ -358,8 +359,47 @@
     return C.sheet("04_부서별손익", { cols: [{ w: 2 }, 14, 14, 13, 13, 12, 12, 13, 14, 14, 9, 8, 7], freeze: false, page: { landscape: true, fitWidth: true } });
   }
 
+  // 05_버전변경: 기준선 버전(없으면 마지막 버전) → 지금 자료의 투입 계획 변경 — 버전 탭 [인력 변경]과 같은 계산 (Calc.compareStaffPlans)
+  function planSheet(p, c) {
+    const list = p.versions || [], v = list.find(x => x.is_baseline) || list[list.length - 1];
+    if (!v || !v.data) return null;
+    const cA = PC.Calc.calculateProjectCost(PC.Model.normalize(PC.clone(v.data), p.settings), p.settings);
+    const r0 = PC.Calc.compareStaffPlans(cA, c), notes = p.change_notes || {};
+    const C = Canvas();
+    heading(C, 13, "버전 변경 내역", p);
+    let r = 5, k = 0;
+    const h = r0.head;
+    C.box(r, 2, r, 13, `기준 V${v.no}. ${v.name || ""} (${v.saved_at || ""}) → 지금 자료 · ${h.same_revenue ? "계약 내 계획 변경 (계약 매출 같음)" : `계약 매출 ${Math.round(h.revenue_a).toLocaleString("ko-KR")} → ${Math.round(h.revenue_b).toLocaleString("ko-KR")}원`} · 이익률 ${h.margin_a.toFixed(1)}% → ${h.margin_b.toFixed(1)}%`, S.note); r += 2;
+    // Ⅰ 변경 요약: 원인별 인건비 차이 — 합계는 SUM, 비중은 그 줄 ÷ 합계
+    sec(C, r++, k++, "변경 요약 (인건비 차이를 원인별로 나눔 — 한 사람이 여러 유형에 들 수 있음)");
+    const SP1 = [[2, 4], [5, 6], [7, 8], [9, 11], [12, 13]];
+    header(C, r++, SP1, ["변경 유형", "인원", "MM 차이", "인건비 차이", "비중"]);
+    const rows = r0.summary.filter(x => x.cost !== null), r1 = r, rt = r + rows.length;
+    rows.forEach(x => { const ri = r; line(C, r++, SP1, [[x.label, S.text], [x.count, S.int], [x.mm, S.mm], [x.cost, S.won], [F(DIV(A(9, ri), A(9, rt)), ratio(x.cost, r0.total.cost)), S.pct]]); });
+    const role = r0.summary.find(x => x.id === "role");
+    line(C, r++, SP1, [["합계 (B − A)", tot(S.text)], [r0.total.count, tot(S.int)], [F(SUM(7, r1, rt - 1), r0.total.mm), tot(S.mm)], [F(SUM(9, r1, rt - 1), r0.total.cost), tot(S.won)], [F(DIV(A(9, rt), A(9, rt)), r0.total.cost ? 1 : 0), tot(S.pct)]]);
+    if (role && role.count) C.box(r++, 2, r - 1, 13, `역할 · 소속이 바뀐 인력 ${role.count}명 (금액은 위 원인에 포함)`, S.note);
+    r++;
+    // Ⅱ 인력 변경: 바뀐 사람만
+    sec(C, r++, k++, "인력 변경");
+    const SP2 = [[2, 2], [3, 3], [4, 4], [5, 5], [6, 6], [7, 7], [8, 8], [9, 9], [10, 10], [11, 11], [12, 12], [13, 13]];
+    header(C, r++, SP2, ["변경", "구분", "성명", "역할 · 영역", "등급", "기간 (A)", "기간 (B)", "MM (A)", "MM (B)", "MM 차이", "인건비 차이", "변경 사유"]);
+    const per = x => (x && x.start ? `${x.start}~${x.end}` : "-");
+    const ty = e => e.types.map(t => (PC.Calc.PLAN_TYPES.find(y => y.id === t) || {}).label.replace(/ \(.*\)$/, "") + (t === "replace" && e.auto ? "(추정)" : "")).join(", ");
+    r0.entries.filter(e => e.types.length).forEach(e => {
+      const ri = r, a = e.a, b = e.b, s0 = b || a;
+      const name = e.types.includes("replace") ? `${a.name} → ${b.name}` : s0.name;
+      const note = notes[e.key] || "";
+      line(C, r++, SP2, [[ty(e), S.text], [s0.kind, S.center], [name, S.text], [[s0.role, s0.area].filter(Boolean).join(" · "), S.text], [a && b && a.grade !== b.grade ? `${a.grade} → ${b.grade}` : s0.grade, S.center],
+        [per(a), S.center], [per(b), S.center], [a ? a.total_mm : 0, S.mm], [b ? b.total_mm : 0, S.mm], [F(`${A(10, ri)}-${A(9, ri)}`, e.d_mm), S.mm], [e.d_cost, S.won], [note, S.wrapTop]]);
+      if (note) C.ht(ri, textHeight(note, 24));
+    });
+    if (!r0.total.count) C.box(r++, 2, r - 1, 13, "바뀐 인력이 없습니다.", S.note);
+    return C.sheet("05_버전변경", { cols: [{ w: 2 }, 16, 7, 18, 18, 8, 14, 14, 9, 9, 9, 14, 24], freeze: false, page: { landscape: true, fitWidth: true } });
+  }
+
   function sheets(project, calc) {
-    return [summarySheet(project, calc), detailSheet(project, calc), staffSheet(project, calc), ...(PC.Model.multiDept(project) ? [deptSheet(project, calc)] : [])];
+    return [summarySheet(project, calc), detailSheet(project, calc), staffSheet(project, calc), ...(PC.Model.multiDept(project) ? [deptSheet(project, calc)] : []), planSheet(project, calc)].filter(Boolean);
   }
 
   // 수식 검증: 시트의 수식을 직접 계산(Formula.evaluate)해 화면 값(F 의 v)과 비교

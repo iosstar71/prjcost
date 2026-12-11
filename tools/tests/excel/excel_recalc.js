@@ -38,6 +38,15 @@ function cases() {
     Object.assign(p.estimate, { discount_rate: 3, round_unit: 100000 });
     out.push(["many-people", p]);
   }
+  {   // 버전 → 지금 투입 계획 변경 (종합보고서 05_버전변경: 요약 합계 · 비중 · MM 차이 수식)
+    const p = base();
+    p.versions = [{ no: 1, name: "초기 계획", saved_at: "2026-01-05 10:00:00", data: M.snapshot(p) }];
+    const r = p.internal_labor[0], on = Object.keys(r.mm).filter(m => r.mm[m]).sort();
+    r.mm[on[1]] = 0.5;
+    p.internal_labor.push(Object.assign(JSON.parse(JSON.stringify(r)), { staff_id: "", emp_id: "", name: "신규1", role: "QA", mm: { [on[on.length - 1]]: 1 } }));
+    p.change_notes = { [r.staff_id]: "고객 요청" };
+    out.push(["version-plan-change", M.normalize(p, p.settings)]);
+  }
   {   // 외주 · 경비 없음
     const p = base();
     p.external_labor = []; p.general_expenses = []; p.custom_costs = [];

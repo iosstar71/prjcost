@@ -145,6 +145,25 @@ eq("monthRange reversed → start month only", PC.monthRange("2026-05", "2026-02
   const byKey = k => cmpr.summary.find(x => x.key === k);
   eq("compare: revenue +10,000,000, external labor removed, staff row shows -4 MM", [byKey("revenue").diff, byKey("external_labor").b, cmpr.staff.find(x => x.kind === "외주").d_mm], [10000000, 0, -4]);
   eq("next version name follows the list", M.nextVersionName(vp), "실계약");
+  // 투입 계획 변경 (버전 비교 [인력 변경]): 공수 · 기간 · 신규 · 대체(자동 · 직접 · 아님), 원인별 합 = 인건비 차이
+  {
+    const pa = SAMPLE(), st0 = SETTINGS(), pb = M.normalize(PC.clone(pa), st0);
+    pb.internal_labor[0].mm["2026-03"] = 0.5;            // 김철수 공수 1 → 0.5
+    pb.internal_labor[1].mm["2026-01"] = 0;              // 이민지 착수 1개월 늦춤
+    const e0 = pb.external_labor[0];
+    pb.external_labor = [Object.assign(PC.clone(e0), { staff_id: "E-002", emp_id: "", name: "외주개발2", mm: { "2026-06": 1 } })];   // 같은 역할 · 영역, 앞 사람 종료 다음 달
+    pb.internal_labor.push(Object.assign(PC.clone(pb.internal_labor[0]), { staff_id: "I-003", emp_id: "", name: "박신규", role: "QA", area: "테스트", mm: { "2026-04": 1, "2026-05": 1, "2026-06": 1 } }));
+    const cmpPlan = b => PC.Calc.compareStaffPlans(PC.Calc.calculateProjectCost(pa, st0), PC.Calc.calculateProjectCost(M.normalize(PC.clone(b), st0), st0));
+    const r1 = cmpPlan(pb), typesOf = r => r.entries.map(x => `${x.a ? x.a.name : "-"}>${x.b ? x.b.name : "-"}:${x.types.join("+")}${x.auto ? "(auto)" : ""}`).sort();
+    eq("plan compare: kinds found", typesOf(r1), ["->박신규:new", "김철수>김철수:mm", "외주개발1>외주개발2:replace(auto)", "이민지>이민지:period"]);
+    const costSum = r1.summary.filter(x => x.cost !== null).reduce((a, x) => a + x.cost, 0);
+    eq("plan compare: causes add up to the labor cost difference, revenue unchanged", [PC.pyRound(costSum, 2), r1.total.cost, r1.head.same_revenue], [r1.total.cost, -4200000, true]);
+    eq("plan compare: period shift of the late start", r1.entries.find(x => x.b && x.b.name === "이민지").start_shift, 1);
+    pb.external_labor[0].replaces = "none";
+    eq("plan compare: 'none' keeps a new person apart from the one who left", typesOf(cmpPlan(pb)).filter(x => /외주/.test(x)), ["->외주개발2:new", "외주개발1>-:out"]);
+    pb.external_labor[0].replaces = "E-001"; pb.external_labor[0].role = "다른 역할";
+    eq("plan compare: a chosen replacement wins over different role", typesOf(cmpPlan(pb)).filter(x => /외주/.test(x)), ["외주개발1>외주개발2:replace"]);
+  }
   vp.project_id = "KEEP";
   const rv = M.restoreVersion(vp, vp.versions[0], SETTINGS());
   eq("restore brings back the data, keeps ID and versions", [rv.external_labor.length, rv.contract_revenue, rv.project_id, rv.versions.length], [1, 240000000, "KEEP", 1]);
@@ -259,6 +278,15 @@ eq("monthRange reversed → start month only", PC.monthRange("2026-05", "2026-02
   const badRs = PC.Report.sheets(dp, PC.Calc.calculateProjectCost(dp, dp.settings));
   badRs[1].rows.find(r => r.cells.some(x => x && x.f && /^SUM\(K/.test(x.f))).cells.find(x => x && x.f).v += 1;   // 화면 값을 일부러 틀리게
   eq("report check: a formula that differs from the screen value is reported", PC.Report.check(badRs).failed.length, 1);
+  // 버전이 있으면 05_버전변경: 기준선(없으면 마지막) → 지금, 요약 합계 · MM 차이는 수식, 변경 사유가 들어감
+  {
+    const vp2 = PC.clone(dp);
+    vp2.versions = [{ no: 1, name: "초기 계획", saved_at: "x", data: M.snapshot(vp2) }];
+    vp2.internal_labor[0].mm["2026-03"] = 0.5; vp2.change_notes = { [vp2.internal_labor[0].staff_id]: "고객 요청" };
+    const vs = PC.Report.sheets(vp2, PC.Calc.calculateProjectCost(vp2, vp2.settings)), ps = vs.find(x => x.name === "05_버전변경");
+    const pv = ps ? ps.rows.flatMap(r => r.cells.map(x => (x ? x.v : ""))) : [];
+    eq("report: version change sheet with the reason, formulas equal the screen", [!!ps, pv.includes("고객 요청"), pv.includes("공수 변경"), PC.Report.check(vs).failed.length], [true, true, true, 0]);
+  }
   const rx = new TextDecoder().decode((await PC.Xlsx.unzip(await (await PC.Xlsx.build(rs)).arrayBuffer()))["xl/worksheets/sheet2.xml"]);
   eq("report xlsx: formula cells carry the formula and the screen value; workbook recalculates on open", [/<c r="[A-Z]+\d+" s="\d+"><f>SUM\([A-Z]+\d+:[A-Z]+\d+\)<\/f><v>[\d.]+<\/v><\/c>/.test(rx), /fullCalcOnLoad="1"/.test(new TextDecoder().decode((await PC.Xlsx.unzip(await (await PC.Xlsx.build(rs)).arrayBuffer()))["xl/workbook.xml"]))], [true, true]);
   // 사번별 보기: 승진으로 나눈 줄을 한 사람으로, 한 달 MM 합이 1 넘으면 표시

@@ -1021,6 +1021,151 @@
   }
 
 
+  // ---------- 투입 계획 변경 (버전 A → B): 인력 줄을 짝짓고 변경 유형 · 원인별 인건비 차이 ----------
+  // 짝짓기: 인력ID(이름이나 사번이 같을 때 — 지운 번호를 새 사람이 다시 받는 경우를 막음) → 사번/ID → 이름(외주는 + 업체)
+  // 원인 분해: 두 버전에 다 있는 달은 공수 효과(MM 차이 × A 의 그달 단가) + 단가 효과(나머지),
+  //   한쪽에만 있는 달은 상대 투입 기간 안이면 공수, 밖이면 기간(착수 · 종료) 효과 — 합은 늘 인건비 차이와 같음
+  const PLAN_TYPES = [
+    { id: "mm", label: "공수 변경" }, { id: "period", label: "기간 변경 (착수 · 종료)" }, { id: "rate", label: "단가 변경" },
+    { id: "replace", label: "대체" }, { id: "new", label: "신규 투입" }, { id: "out", label: "철수" }, { id: "role", label: "역할 · 소속 변경" }];
+  const PLAN_ROLE_FIELDS = [["role", "역할"], ["area", "영역"], ["system", "시스템"], ["dept", "부서"], ["vendor", "업체"]];
+  const ymIdx = ym => { const m = /^(\d{4})-(\d{2})/.exec(String(ym || "")); return m ? (+m[1]) * 12 + (+m[2]) - 1 : null; };
+  const tx = v => String(v === undefined || v === null ? "" : v).trim();
+  function staffPlanRows(calc) {
+    const d = (calc && calc.details) || {};
+    return [["내부", "internal_labor"], ["외주", "external_labor"]].flatMap(([kind, list]) => (d[list] || []).map((r, idx) => {
+      const mm = {}, cost = {};
+      Object.entries(r.calc || {}).forEach(([m, x]) => { if (num(x.mm)) mm[m] = num(x.mm); if (num(x.cost)) cost[m] = num(x.cost); });
+      const act = Object.keys(mm).sort();
+      return { kind, list, idx, r, sid: tx(r.staff_id), emp: tx(r.emp_id), name: tx(r.name), vendor: list === "external_labor" ? tx(r.vendor) : "",
+        grade: tx(r.grade), mm, cost, start: act[0] || "", end: act[act.length - 1] || "", total_mm: num(r.total_mm), total_cost: num(r.total_cost) };
+    }));
+  }
+  const STAFF_MATCH = [
+    (a, b) => a.sid && a.sid === b.sid && ((a.name && a.name === b.name) || (a.emp && a.emp === b.emp)),
+    (a, b) => a.emp && a.emp === b.emp && (a.name === b.name || !/-[IE]\d{2,}$/.test(a.emp)),   // 임시 ID(<프로젝트>-E01)는 지운 번호를 다시 받으므로 이름도 같아야
+    (a, b) => a.name && a.name === b.name && a.vendor === b.vendor
+  ];
+  // B 줄마다 짝인 A 줄 번호 (같은 구분 — 내부 · 외주 — 안에서만)
+  function matchStaffRows(A, B) {
+    const usedA = new Set(), pair = new Map();
+    STAFF_MATCH.forEach(test => {
+      const pool = new Map();   // 구분별 남은 A
+      A.forEach((a, i) => { if (!usedA.has(i)) { const k = a.list; if (!pool.has(k)) pool.set(k, []); pool.get(k).push(i); } });
+      B.forEach((b, j) => {
+        if (pair.has(j)) return;
+        const list = pool.get(b.list) || [], at = list.findIndex(i => !usedA.has(i) && test(A[i], b));
+        if (at >= 0) { const i = list[at]; usedA.add(i); pair.set(j, i); list.splice(at, 1); }
+      });
+    });
+    return pair;
+  }
+  // 한 사람(줄)을 다른 버전에서 찾기 — 사람별 변경 이력용
+  function findStaffRow(rows, ref) {
+    for (const test of STAFF_MATCH) { const hit = rows.find(r => r.list === ref.list && test(r, ref)); if (hit) return hit; }
+    return null;
+  }
+  const sideOf = x => (x ? { kind: x.kind, list: x.list, idx: x.idx, staff_id: x.sid, name: x.name, emp_id: x.emp, role: tx(x.r.role), area: tx(x.r.area),
+    system: tx(x.r.system), dept: tx(x.r.dept), vendor: x.vendor, grade: x.grade, start: x.start, end: x.end, total_mm: pyRound(x.total_mm, 2),
+    total_cost: pyRound(x.total_cost, 2), mm: x.mm, replaces: tx(x.r.replaces) } : null);
+  function planEffects(a, b) {
+    const eff = { mm: { mm: 0, cost: 0 }, period: { mm: 0, cost: 0 }, rate: { mm: 0, cost: 0 } };
+    const months = [...new Set(Object.keys(a.mm).concat(Object.keys(b.mm), Object.keys(a.cost), Object.keys(b.cost)))];
+    const inA = m => a.start && m >= a.start && m <= a.end, inB = m => b.start && m >= b.start && m <= b.end;
+    months.forEach(m => {
+      const mA = a.mm[m] || 0, mB = b.mm[m] || 0, cA = a.cost[m] || 0, cB = b.cost[m] || 0;
+      if (mA > 0 && mB > 0) {
+        const mmCost = (mB - mA) * cA / mA;
+        eff.mm.mm += mB - mA; eff.mm.cost += mmCost; eff.rate.cost += cB - cA - mmCost;
+      } else if (mB > 0) { const e = inA(m) ? eff.mm : eff.period; e.mm += mB; e.cost += cB - cA; }
+      else if (mA > 0) { const e = inB(m) ? eff.mm : eff.period; e.mm -= mA; e.cost += cB - cA; }
+      else eff.rate.cost += cB - cA;
+    });
+    // 반올림 차이는 단가 효과에 — 세 효과의 합 = 인건비 차이
+    const dCost = pyRound(b.total_cost - a.total_cost, 2);
+    eff.mm = { mm: pyRound(eff.mm.mm, 2), cost: pyRound(eff.mm.cost, 0) };
+    eff.period = { mm: pyRound(eff.period.mm, 2), cost: pyRound(eff.period.cost, 0) };
+    eff.rate = { mm: 0, cost: pyRound(dCost - eff.mm.cost - eff.period.cost, 2) };
+    return eff;
+  }
+  function compareStaffPlans(calcA, calcB) {
+    const A = staffPlanRows(calcA), B = staffPlanRows(calcB), pair = matchStaffRows(A, B);
+    const matchedA = new Set(pair.values());
+    const entries = [];
+    const mk = (a, b) => ({ a, b, types: [], eff: {}, d_mm: pyRound((b ? b.total_mm : 0) - (a ? a.total_mm : 0), 2), d_cost: pyRound((b ? b.total_cost : 0) - (a ? a.total_cost : 0), 2) });
+    B.forEach((b, j) => entries.push(mk(pair.has(j) ? A[pair.get(j)] : null, b)));
+    A.forEach((a, i) => { if (!matchedA.has(i)) entries.push(mk(a, null)); });
+    const live = x => !!x && x.total_mm > 0;
+    const outs = entries.filter(e => live(e.a) && !live(e.b)), news = entries.filter(e => !live(e.a) && live(e.b));
+    // 대체: B 줄의 「대체 대상」(A 의 인력ID)이 먼저, 없으면 역할 · 영역이 같고 착수가 철수자 종료 다음 달 ±1개월
+    const usedOut = new Set(), merged = new Set(), reps = [];
+    const link = (o, n, auto) => { usedOut.add(o); merged.add(o); merged.add(n); reps.push({ o, n, auto }); };
+    news.forEach(n => {
+      const want = tx(n.b.r.replaces);
+      if (!want || want === "none") return;
+      const o = outs.find(x => !usedOut.has(x) && x.a.sid === want);
+      if (o) link(o, n, false);
+    });
+    news.forEach(n => {
+      if (merged.has(n) || tx(n.b.r.replaces) === "none") return;
+      const key = x => `${tx(x.r.role)}|${tx(x.r.area)}`, kb = key(n.b), sb = ymIdx(n.b.start);
+      if (kb === "|" || sb === null) return;
+      let best = null, bestGap = 2;
+      outs.forEach(o => {
+        if (usedOut.has(o) || key(o.a) !== kb) return;
+        const ea = ymIdx(o.a.end), gap = ea === null ? 99 : Math.abs(sb - (ea + 1));
+        if (gap < bestGap) { best = o; bestGap = gap; }
+      });
+      if (best) link(best, n, true);
+    });
+    const out = [];
+    entries.forEach(e => {
+      if (merged.has(e)) return;
+      const { a, b } = e;
+      if (live(a) && live(b)) {
+        e.eff = planEffects(a, b);
+        if (Math.abs(e.eff.mm.mm) >= 0.005 || Math.abs(e.eff.mm.cost) >= 1) e.types.push("mm");
+        const sa = ymIdx(a.start), sb = ymIdx(b.start), ea = ymIdx(a.end), eb = ymIdx(b.end);
+        e.start_shift = sb - sa; e.end_shift = eb - ea;
+        if (e.start_shift || e.end_shift) e.types.push("period");
+        else if (e.eff.period.cost || e.eff.period.mm) { e.eff.mm = { mm: pyRound(e.eff.mm.mm + e.eff.period.mm, 2), cost: pyRound(e.eff.mm.cost + e.eff.period.cost, 2) }; e.eff.period = { mm: 0, cost: 0 }; }
+        if (Math.abs(e.eff.rate.cost) >= 1) e.types.push("rate");
+      } else if (live(b)) { e.types.push("new"); e.eff = { new: { mm: e.d_mm, cost: e.d_cost } }; }
+      else if (live(a)) { e.types.push("out"); e.eff = { out: { mm: e.d_mm, cost: e.d_cost } }; }
+      else if (Math.abs(e.d_cost) >= 1) { e.types.push("rate"); e.eff = { rate: { mm: 0, cost: e.d_cost } }; }
+      if (a && b && PLAN_ROLE_FIELDS.some(([f]) => tx(a.r[f]) !== tx(b.r[f]))) e.types.push("role");
+      out.push(e);
+    });
+    reps.forEach(({ o, n, auto }) => {
+      const d_mm = pyRound(o.d_mm + n.d_mm, 2), d_cost = pyRound(o.d_cost + n.d_cost, 2);
+      out.push({ a: o.a, b: n.b, types: ["replace"], auto, cross: o.a.kind !== n.b.kind, d_mm, d_cost, eff: { replace: { mm: d_mm, cost: d_cost } },
+        start_shift: ymIdx(n.b.start) - ymIdx(o.a.start), end_shift: ymIdx(n.b.end) - ymIdx(o.a.end) });
+    });
+    const entriesOut = out.map(e => ({
+      key: (e.b || e.a).sid || `${(e.b || e.a).list}:${(e.b || e.a).idx}`,
+      a: sideOf(e.a), b: sideOf(e.b), types: e.types, auto: !!e.auto, cross: !!e.cross,
+      start_shift: e.start_shift || 0, end_shift: e.end_shift || 0, d_mm: e.d_mm, d_cost: e.d_cost,
+      eff: e.eff, role_changes: e.a && e.b ? PLAN_ROLE_FIELDS.filter(([f]) => tx(e.a.r[f]) !== tx(e.b.r[f])).map(([f, l]) => ({ field: f, label: l, a: tx(e.a.r[f]), b: tx(e.b.r[f]) })) : []
+    }));
+    const summary = PLAN_TYPES.map(ty => {
+      const list = entriesOut.filter(e => e.types.includes(ty.id));
+      const sum = k => pyRound(entriesOut.reduce((s, e) => s + num(((e.eff || {})[ty.id] || {})[k]), 0), 2);
+      return { id: ty.id, label: ty.label, count: list.length, mm: ty.id === "role" ? null : sum("mm"), cost: ty.id === "role" ? null : sum("cost") };
+    });
+    const changed = entriesOut.filter(e => e.types.length);
+    const sumAll = (rows, k) => pyRound(rows.reduce((s, x) => s + num(x[k]), 0), 2);
+    const total = { count: changed.length, unchanged: entriesOut.length - changed.length,
+      mm: pyRound(sumAll(B, "total_mm") - sumAll(A, "total_mm"), 2), cost: pyRound(sumAll(B, "total_cost") - sumAll(A, "total_cost"), 2) };
+    const monthsAll = [...new Set(((calcA && calcA.months) || []).concat((calcB && calcB.months) || []))].sort();
+    const monthly = side => Object.fromEntries(monthsAll.map(m => [m, pyRound(side.reduce((s, x) => s + (x.mm[m] || 0), 0), 2)]));
+    const sa = (calcA && calcA.summary) || {}, sb = (calcB && calcB.summary) || {};
+    return {
+      entries: entriesOut, summary, total, months: monthsAll, monthly: { a: monthly(A), b: monthly(B) },
+      head: { revenue_a: num(sa.revenue), revenue_b: num(sb.revenue), margin_a: num(sa.margin_rate), margin_b: num(sb.margin_rate),
+        same_revenue: Math.abs(num(sb.revenue) - num(sa.revenue)) < 1 }
+    };
+  }
+
   // ---------- 이익률 저하 요인 자동 진단 (원가 · 할인 · 내부비율 · 단가인상) ----------
   function phaseMatrix(project, calc) {
     const d = calc.details, s = calc.summary;
@@ -1235,6 +1380,7 @@
     OLAP_DIMS, validateOlapAxes, olapPivot, phaseMatrix, fxRateBetween, fxSummary,
     byEmp, rateChange, siteRateFactor, siteDiscountRate, proposalRate, estimateFromPlan, DEPT_BASIS, DEPT_REV_BASIS,
     deptSummary, phaseDeptSummary, phaseSplit, phaseTailOpen, phaseCheck, defaultEndShare, phaseAmountsOf, carryDistInput, orderRows, rankOf, compareVersions,
+    PLAN_TYPES, compareStaffPlans, staffPlanRows, findStaffRow,
     calculateProjectCost, calculateEstimate, resolveInternalRate, rateSteps,
     rateStepIssue, distributeMonthly, staffStats
   });

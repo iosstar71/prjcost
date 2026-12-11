@@ -1102,6 +1102,46 @@ table.olap-tbl thead th.olap-tot-col, table.olap-tbl th.olap-tot-col { backgroun
 .fold-chip.on:hover { background: var(--primary-tint); filter: brightness(0.97); }
 .fold-chip .ic { width: 12px; height: 12px; flex: none; }
 
+/* 버전 비교 [인력 변경] (views/plan-diff.js) */
+.plan-diff { display: grid; gap: 14px; margin-top: 12px; }
+.plan-diff > * { min-width: 0; }
+.plan-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; font-size: var(--fs-sm); color: var(--text-sub); }
+.plan-sum { max-width: 760px; }
+.plan-sum-row { cursor: pointer; }
+.plan-sum-row:hover td { background: var(--sub); }
+.plan-sum-row.on td { background: var(--primary-tint); }
+.plan-sum-row.zero td { color: var(--muted); }
+.plan-type-btn { border: 0; background: transparent; padding: 0; color: inherit; font: inherit; font-weight: 700; cursor: pointer; text-align: left; }
+.plan-sum-row.on .plan-type-btn { color: var(--primary); }
+.plan-tags .tag { margin: 1px 4px 1px 0; }
+.plan-staff td { vertical-align: top; }
+.plan-staff td .muted { font-size: var(--fs-xs); }
+.plan-detail > td { background: var(--sub); }
+.plan-months th, .plan-months td { padding: 2px 6px; font-size: var(--fs-xs); white-space: nowrap; }
+.plan-months td.plan-chg { background: var(--primary-tint); color: var(--primary); font-weight: 700; }
+.plan-gantt { width: auto; border-collapse: separate; border-spacing: 1px; }
+.plan-gantt th { font-size: var(--fs-2xs); font-weight: 600; color: var(--text-sub); padding: 1px 4px; white-space: nowrap; }
+.plan-gantt tbody th { font-size: var(--fs-xs); text-align: left; min-width: 160px; max-width: 240px; overflow: hidden; text-overflow: ellipsis; }
+.pg { width: 18px; min-width: 18px; height: 14px; padding: 0; background: var(--sub); }
+i.pg { display: inline-block; width: 12px; height: 10px; margin: 0 4px 0 10px; vertical-align: middle; }
+.pg.pg-ab { background: var(--c2); opacity: 0.45; }
+.pg.pg-chg { background: var(--c3); }
+.pg.pg-a { background: var(--c5); }
+.pg.pg-b { background: var(--c1); }
+.pg-legend { font-size: var(--fs-xs); color: var(--text-sub); white-space: nowrap; }
+.plan-chart-wrap { overflow-x: auto; }
+.plan-chart { width: 100%; min-width: 900px; height: auto; display: block; }
+.plan-chart .pc-grid { stroke: var(--line); stroke-width: 1; }
+.plan-chart .pc-axis { fill: var(--muted); font-size: 11px; text-anchor: end; }
+.plan-chart .pc-lbl { fill: var(--muted); font-size: 11px; text-anchor: middle; }
+.plan-chart polyline { fill: none; stroke-width: 2; }
+.plan-chart .pc-a { stroke: var(--c5); stroke-dasharray: 5 3; }
+.plan-chart .pc-b { stroke: var(--primary); }
+i.pc-key { display: inline-block; width: 16px; height: 0; margin: 0 4px 0 10px; vertical-align: middle; border-top: 2px solid var(--primary); }
+i.pc-key.pc-a { border-top: 2px dashed var(--c5); }
+.plan-flow td div { font-size: var(--fs-xs); }
+.plan-person { margin-top: 10px; }
+
 
 }
 

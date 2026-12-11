@@ -286,10 +286,17 @@
       const staffRows = r.staff.map(x => `<tr><td class="c">${esc(x.kind)}</td><td class="l">${esc(x.name)}</td><td>${esc(x.area)}</td><td>${esc(x.grade)}</td>
         <td class="num col-base">${mmFmt(x.a_mm)}</td><td class="num col-sim">${mmFmt(x.b_mm)}</td><td class="num ${x.d_mm ? (x.d_mm > 0 ? "up-bad" : "up-good") : "muted"}">${x.d_mm ? `${x.d_mm > 0 ? "+" : ""}${mmFmt(x.d_mm)}` : "-"}</td>
         <td class="num col-base">${won(x.a_cost)}</td><td class="num col-sim">${won(x.b_cost)}</td><td class="num ${x.d_cost ? (x.d_cost > 0 ? "up-bad" : "up-good") : "muted"}">${x.d_cost ? `${x.d_cost > 0 ? "+" : ""}${won(x.d_cost)}` : "-"}</td></tr>`).join("");
+      // [인력 변경]: 사람별 투입 계획 변경 — 흐름은 저장 순서대로 버전들 → 지금 화면
+      const planHtml = () => {
+        const steps = list.map((v, i) => ({ label: `V${v.no}`, calc: vc[i], notes: (v.data && v.data.change_notes) || {} })).concat([{ label: "지금", calc: c, notes: p.change_notes || {} }]);
+        const notesB = bi ? (((list.find(v => v.no === bi) || {}).data || {}).change_notes || {}) : p.change_notes;
+        return V.planDiff(p, calcA, calcB, cmp, bi === 0, steps, notesB);
+      };
       cmpHtml = `${subHead("버전 비교", "기준(A)과 대상(B)의 손익 · 원가 구성 · 인력 구성을 시뮬레이션과 동일한 Top-Down 구조로 비교합니다")}
         <div class="stat-bar"><label class="field"><span>기준 (A)</span><select data-change-act="setCompare" data-key="a" aria-label="비교 기준">${opt(ai, false)}</select></label>
-        <label class="field"><span>비교 대상 (B)</span><select data-change-act="setCompare" data-key="b" aria-label="비교 대상">${opt(bi, true)}</select></label></div>
-        <div class="ver-cmp ver-split">
+        <label class="field"><span>비교 대상 (B)</span><select data-change-act="setCompare" data-key="b" aria-label="비교 대상">${opt(bi, true)}</select></label>
+        <div class="seg" role="tablist">${[["amount", "금액 비교"], ["staff", "인력 변경"]].map(([id, l]) => `<button type="button" class="seg-btn${(cmp.view || "amount") === id ? " active" : ""}" data-act="setPlanView" data-args="${PC.esc(JSON.stringify([id]))}">${l}</button>`).join("")}</div></div>
+        ${cmp.view === "staff" ? planHtml() : `<div class="ver-cmp ver-split">
           <div class="sub-card">
             <div class="cmp-card-hd"><h3>원가 구성 비교 (A vs B)</h3>${verHasDetails ? foldChip(verAnyOpen ? "모두 접기" : "모두 펼치기", "toggleCompAll", ["ver"], verAnyOpen, "원가 분류 세부 항목 전체 펼치기/접기") : ""}</div>
             <div class="tbl-wrap"><table class="sim-sum-tbl"><thead><tr><th class="l">항목</th><th class="col-base sim-val-col"><div class="sim-th-stack"><span class="sim-role-tag base">기준 A</span><span>${esc(nameOf(ai))}</span></div></th><th class="col-sim sim-val-col"><div class="sim-th-stack"><span class="sim-role-tag target">대상 B</span><span>${esc(nameOf(bi))}</span></div></th><th class="sim-diff-col">차이<br><span class="th-sub">B − A</span></th></tr></thead><tbody>${sumRows}</tbody></table></div>
@@ -299,7 +306,7 @@
             <div class="tbl-wrap"><table><thead><tr><th>구분</th><th class="l">성명</th><th>영역</th><th>등급</th><th class="col-base">MM (기준)</th><th class="col-sim">MM (대상)</th><th>차이</th><th class="col-base">인건비 (기준)</th><th class="col-sim">인건비 (대상)</th><th>차이</th></tr></thead>
             <tbody>${staffRows || empty(10, "인력이 없습니다.")}</tbody></table></div>
           </div>
-        </div>`;
+        </div>`}`;
     }
     return head("flag", "버전", "초기 계획 · 실계약 · 수정계약처럼 이름을 붙여 남긴 자료 — 프로젝트 파일 안에 함께 저장됩니다",
       btn("버전 저장", "saveVersion", [], "primary sm", "지금 자료를 이름 · 메모를 붙여 남기고 저장", "flag"))

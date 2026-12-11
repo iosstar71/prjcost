@@ -195,7 +195,7 @@
       date_mode: "month", start_date: `${y}-01`, end_date: `${y}-06`, contract_revenue: 0, target_hurdle_rate: 18.0,
       min_internal_ratio: 0, min_internal_basis: "mm",
       settings: st,
-      internal_labor: [], external_labor: [], general_expenses: [], custom_costs: [], phases: [], estimate: emptyEstimate(), versions: [], scenarios: [], dept_revenue: {}, dept_common: {},
+      internal_labor: [], external_labor: [], general_expenses: [], custom_costs: [], phases: [], estimate: emptyEstimate(), versions: [], scenarios: [], change_notes: {}, dept_revenue: {}, dept_common: {},
       project_type: "", ot_cost: 0, materials: [],
       fx_enabled: false, base_currency: "KRW", fx_rates: Object.assign({}, PC.DEFAULT_FX_RATES || { KRW: 1, USD: 1400, EUR: 1520, JPY: 9.5, CNY: 195 }),
       features: allFeatures(false)   // 새 프로젝트는 모두 끔
@@ -425,7 +425,11 @@
     out.settings.proposal_roles.forEach(r => { if (!r.rates || typeof r.rates !== "object") r.rates = {}; });
     if (!out.settings.master_version) out.settings.master_version = { name: "", date: "" };
     out.internal_labor.concat(out.external_labor).forEach(r => { ["system", "prop_role", "prop_level", "site"].forEach(f => { if (r[f] === undefined) r[f] = ""; }); });
-    out.internal_labor.forEach(r => { if (r.tech_grade === undefined) r.tech_grade = ""; });   // 내부 인력의 기술등급 (외주와 같은 목록)
+    out.internal_labor.forEach(r => { if (r.tech_grade === undefined) r.tech_grade = ""; });
+    // 대체 대상(A 버전 인력ID, "none" = 대체 아님) · 변경 사유(인력ID → 한 줄) — 버전 비교 [인력 변경]
+    out.internal_labor.concat(out.external_labor).forEach(r => { if (r.replaces !== undefined) r.replaces = String(r.replaces === null ? "" : r.replaces).trim(); });
+    const notes = out.change_notes && typeof out.change_notes === "object" && !Array.isArray(out.change_notes) ? out.change_notes : {};
+    out.change_notes = Object.fromEntries(Object.entries(notes).map(([k, v]) => [k, String(v === null || v === undefined ? "" : v)]).filter(([k, v]) => k && v.trim()));   // 내부 인력의 기술등급 (외주와 같은 목록)
     if (!Array.isArray(out.settings.work_sites)) out.settings.work_sites = clone(defaultSettings().work_sites);
     if (!out.settings.site_rate_factors || typeof out.settings.site_rate_factors !== "object") out.settings.site_rate_factors = {};
     if (!out.settings.site_discount_rates || typeof out.settings.site_discount_rates !== "object") out.settings.site_discount_rates = {};

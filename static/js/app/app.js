@@ -902,6 +902,12 @@
     },
     setDeptPhase(key, v) { S.deptPhase = Number(v) || 0; render(); },
     setCompare(key, v) { S.cmp[key] = Number(v) || 0; render(); },
+    // 버전 비교 [인력 변경]: 하위 탭 · 유형 거르기 · 변경 없는 인력 · 달별 펼치기 · 이력 볼 사람
+    setPlanView(v) { S.cmp.view = v === "staff" ? "staff" : "amount"; render(); },
+    setPlanFilter(id) { S.cmp.filter = S.cmp.filter === id ? "" : id; render(); },
+    setPlanAll(on) { S.cmp.all = !!on; render(); },
+    togglePlanRow(key) { S.cmp.open = Object.assign({}, S.cmp.open, { [key]: !(S.cmp.open || {})[key] }); render(); },
+    setPlanPerson(key, v) { S.cmp.person = v || ""; render(); },
     // 버전 저장: 이름 · 메모를 받아 지금 자료를 버전으로 남기고 파일에 저장 (저장을 못 하면 버전도 되돌림)
     async saveVersion() {
       if (!guardSandbox()) return;
@@ -917,7 +923,7 @@
       pushUndo(true);
       const no = (p.versions || []).reduce((m, v) => Math.max(m, v.no || 0), 0) + 1;
       p.versions = (p.versions || []).concat([{ no, name: f.name, memo: f.memo, saved_at: PC.nowText(), data: M.snapshot(p) }]);
-      S.cmp = { a: no, b: 0 };
+      S.cmp = Object.assign({}, S.cmp, { a: no, b: 0 });
       if (await save(false)) UI.toast(`V${no}. ${f.name} 버전을 생성하고 저장했습니다.`, "ok");
       else { p.versions = p.versions.filter(v => v.no !== no); S.past.pop(); render(); }
     },
@@ -929,7 +935,7 @@
       pushUndo(true);
       const before = PC.clone(v);
       Object.assign(v, { saved_at: PC.nowText(), data: M.snapshot(p) }, memo ? { memo } : {});
-      S.cmp = { a: v.no, b: 0 };
+      S.cmp = Object.assign({}, S.cmp, { a: v.no, b: 0 });
       if (await save(false)) UI.toast(`버전 ${v.no}. ${v.name} 을(를) 지금 자료로 덮어썼습니다.`, "ok");
       else { p.versions[i] = before; S.past.pop(); render(); }
     },

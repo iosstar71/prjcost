@@ -781,6 +781,15 @@ const FIX = JSON.parse(fs.readFileSync(path.join(load.TESTS, "fixtures/sample_v1
     await page.waitForFunction(() => PC.App.S.proj.versions[0].data.contract_revenue === 255000000 && !document.getElementById("saveState").classList.contains("dirty"), null, { timeout: 5000 }).catch(() => {});
     const ow = await page.evaluate(() => ({ n: PC.App.S.proj.versions.length, no: PC.App.S.proj.versions[0].no, name: PC.App.S.proj.versions[0].name, rev: PC.App.S.proj.versions[0].data.contract_revenue }));
     check("A saved version can be overwritten with the current data (same number and name)", ow.n === 1 && ow.no === 1 && ow.name === "초기 계획" && ow.rev === 255000000, JSON.stringify(ow));
+    // v1.10.0 버전 비교 [인력 변경]: 공수를 줄이면 요약 표 「공수 변경」, 사람 줄에 변경 사유를 쓰면 프로젝트에 남음
+    const plMm0 = await page.evaluate(() => { const r = PC.App.S.proj.internal_labor[0], v = r.mm["2026-03"]; r.mm["2026-03"] = 0.5; PC.App.render(); return v; });
+    await page.click('[data-act="setPlanView"][data-args*="staff"]');
+    await page.fill('.plan-staff input[data-bind^="change_notes."]', "고객 요청");
+    await page.keyboard.press("Tab");
+    const pl = await page.evaluate(() => ({ sum: document.querySelector(".plan-sum tbody tr").innerText.replace(/\s+/g, " ").trim(), head: document.querySelector(".plan-head").innerText,
+      rows: document.querySelectorAll(".plan-staff tbody tr").length, notes: Object.values(PC.App.S.proj.change_notes || {}), gantt: !!document.querySelector(".plan-gantt"), chart: !!document.querySelector(".plan-chart") }));
+    check("Versions [인력 변경]: less MM shows as 공수 변경 within the same contract, the reason is kept", /^공수 변경 1명 -0\.50 -/.test(pl.sum) && /계약 내 계획 변경/.test(pl.head) && pl.rows === 1 && pl.notes.join() === "고객 요청" && pl.gantt && pl.chart, JSON.stringify(pl));
+    await page.evaluate(v => { PC.App.S.proj.internal_labor[0].mm["2026-03"] = v; PC.App.S.proj.change_notes = {}; PC.App.A.setPlanView("amount"); }, plMm0);
     await page.evaluate(() => { PC.App.S.proj.contract_revenue = 240000000; PC.App.render(); });
     if (shotDir) await page.screenshot({ path: path.join(shotDir, "light_versions.png"), fullPage: true });
     await page.keyboard.press("Control+s");
