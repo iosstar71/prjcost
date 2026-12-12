@@ -60,6 +60,12 @@ const FIX = JSON.parse(fs.readFileSync(path.join(load.TESTS, "fixtures/sample_v1
     await page.waitForFunction(() => PC.App.S.calc.summary.breakdown.internal_labor === 39600000, null, { timeout: 3000 }).catch(() => {});
     const ed = await page.evaluate(() => ({ state: document.getElementById("saveState").textContent, internal: PC.App.S.calc.summary.breakdown.internal_labor, focus: document.activeElement.dataset.bind || document.activeElement.tagName }));
     check("Editing a month MM recalculates at once and marks the project unsaved; Tab moves to the next month", ed.state.includes("저장 안 됨") && ed.internal === 39600000 && ed.focus === "internal_labor.0.mm.2026-06", JSON.stringify(ed));
+    const cnt = await page.evaluate(() => ({ state: document.getElementById("saveState").textContent, badge: (document.querySelector("#btnSave .save-cnt") || {}).textContent || "" }));
+    check("Unsaved changes show their count on the save state and the save button", cnt.state.includes("1건") && cnt.badge === "1", JSON.stringify(cnt));
+    const [help] = await Promise.all([page.waitForEvent("popup"), page.click('#panel .panel-head [data-act="openHelp"]')]);
+    await help.waitForLoadState("domcontentloaded").catch(() => {});
+    check("The ? in a screen head opens the manual at that screen's section", /manual\/index\.html#labor$/.test(help.url()) && !!(await help.$("#labor")), help.url());
+    await help.close(); await page.bringToFront();
     await page.keyboard.press("Control+s");
     await page.waitForFunction(() => !document.getElementById("saveState").classList.contains("dirty"));
     const after = await page.evaluate(async () => {
@@ -502,7 +508,14 @@ const FIX = JSON.parse(fs.readFileSync(path.join(load.TESTS, "fixtures/sample_v1
     await page.waitForFunction(() => PC.App.S.proj.settings.departments.length === 2, null, { timeout: 3000 }).catch(() => {});
     await page.evaluate(() => document.activeElement.blur());
     const oneDept = await page.evaluate(() => !!document.querySelector('[data-act="showTab"][data-args*="dept"]') || document.querySelectorAll('[data-bind$=".dept"]').length > 0);
-    await page.evaluate(id => PC.App.A.showSettings(id), "features");
+    await page.click('[data-act="showTab"][data-args*="internal"]');
+    const offCols = await page.evaluate(() => ({ tab: !!document.querySelector('.tab.feat-off[data-act="featureOff"][data-args*="depts"]'), th: [...document.querySelectorAll("#panel th.feat-off")].map(x => x.textContent) }));
+    await page.click(".tab.feat-off");
+    await page.waitForSelector(".dialog");
+    const offMsg = await page.textContent(".dialog");
+    await page.click('.dialog [data-id="go"]');
+    const offGo = await page.evaluate(() => ({ tab: PC.App.S.tab, sub: PC.App.S.settingsTab, hl: !!document.querySelector('.feat-item.feat-hl[data-feature="depts"]') }));
+    check("A feature that is off shows a dimmed tab and column; clicking tells where to turn it on and goes there", offCols.tab && offCols.th.includes("부서") && offMsg.includes("[기준정보 > 프로젝트 설정 > 사용 기능]") && offGo.tab === "settings" && offGo.sub === "features" && offGo.hl, JSON.stringify([offCols, offGo]));
     await page.click('[data-feature="depts"] input');
     await page.waitForFunction(() => PC.App.S.proj.features.depts, null, { timeout: 3000 }).catch(() => {});
     await page.click('[data-act="showTab"][data-args*="external"]');
@@ -942,6 +955,7 @@ const FIX = JSON.parse(fs.readFileSync(path.join(load.TESTS, "fixtures/sample_v1
       check("Big table (380 people): only visible rows drawn (also at the bottom), cells are text until edited", v1.v === "1" && v1.rows < 100 && v1.inputs < 40 && v1.lz > 500 && v2.rows < 100 && v2.last && v2.newRow, JSON.stringify({ v1, v2 }));
       await page.click(`${XT} [data-lz="external_labor.370.role"]`);
       const act = await page.evaluate(() => ({ tag: document.activeElement.tagName, b: document.activeElement.dataset.bind }));
+      await page.waitForTimeout(200);   // 글자 칸 → 입력칸으로 바뀐 직후 첫 글자를 잃지 않게 (1.10.0 에서도 가끔 실패하던 시험)
       await page.keyboard.type("시험역할");
       await page.evaluate(T => { document.querySelector(T).closest(".tbl-wrap").scrollTop = 0; }, XT);
       await page.waitForTimeout(400);
@@ -952,6 +966,7 @@ const FIX = JSON.parse(fs.readFileSync(path.join(load.TESTS, "fixtures/sample_v1
       const down = await page.evaluate(() => document.activeElement.dataset.bind);
       await page.keyboard.press("Tab");
       const tab = await page.evaluate(() => document.activeElement.dataset.bind);
+      await page.waitForTimeout(200);   // 입력칸으로 바뀐 직후 첫 글자를 잃지 않게
       await page.keyboard.type("0.75"); await page.keyboard.press("Enter");
       await page.waitForTimeout(300);
       const ent = await page.evaluate(() => ({ v: PC.App.S.proj.external_labor[70].mm["2026-07"], b: document.activeElement.dataset.bind }));

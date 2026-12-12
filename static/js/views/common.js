@@ -82,7 +82,8 @@
   }
   const chk = (path, on, label) => `<input type="checkbox" data-bind="${esc(path)}" data-type="bool"${on ? " checked" : ""}${label ? ` aria-label="${esc(label)}"` : ""}>`;
   const field = (label, control, o = {}) => `<label class="field${o.full ? " full" : ""}${o.span2 ? " span-2" : ""}"><span>${esc(label)}</span>${control}${o.help ? `<small class="help">${esc(o.help)}</small>` : ""}</label>`;
-  const head = (ic, title, desc, right) => `<div class="panel-head"><div class="ph-title">${icon(ic)}<h2>${esc(title)}</h2>${desc ? `<span class="ph-desc">${esc(desc)}</span>` : ""}</div><div class="bar-group">${right || ""}</div></div>`;
+  // 머리 ? : 매뉴얼의 이 화면 절을 새 창으로 (app.js openHelp — 탭 · 기준정보 하위메뉴로 절을 고름)
+  const head = (ic, title, desc, right) => `<div class="panel-head"><div class="ph-title">${icon(ic)}<h2>${esc(title)}</h2><button type="button" class="ph-help" data-act="openHelp" title="이 화면 도움말 — 매뉴얼의 이 절을 새 창으로" aria-label="이 화면 도움말">?</button>${desc ? `<span class="ph-desc">${esc(desc)}</span>` : ""}</div><div class="bar-group">${right || ""}</div></div>`;
   const subHead = (title, desc, right) => `<div class="sec-head"><h3>${esc(title)}</h3>${desc ? `<span class="ph-desc">${esc(desc)}</span>` : ""}<div class="bar-group">${right || ""}</div></div>`;
   const empty = (cols, text) => `<tr><td class="empty" colspan="${cols}">${esc(text)}</td></tr>`;
   const sumBy = (rows, f) => rows.reduce((a, r) => a + num(f(r)), 0);
@@ -142,7 +143,13 @@
 
   // 부서 칸: 부서가 2개 이상일 때만 (하나 이하면 지금과 같은 화면)
   const deptChoices = p => (p.settings.departments || []).filter(d => String(d).trim());
-  const deptColumn = p => (M.multiDept(p) ? [{ b: "dept", t: "text", l: "부서", th: `<th>부서</th>`, cell: (r, base) => `<td>${sel(`${base}.dept`, r.dept || "", [{ v: "", t: "-" }].concat(deptChoices(p)), { label: "부서", cls: "s-md" })}</td>` }] : []);
+  // 꺼진 사용 기능의 열: 숨기지 않고 흐린 좁은 열로 (입력 없음 · 붙여넣기 · 지우기에서 건너뜀) — 누르면 켜는 곳 안내 (app.js featureOff)
+  const offCol = (id, label) => {
+    const a = `data-act="featureOff" data-args="${esc(JSON.stringify([id]))}"`, t = `${label} — 꺼진 사용 기능 (누르면 켜는 곳 안내)`;
+    return { b: `@off_${id}`, t: "skip", l: `${label}(꺼짐)`, ps: true,
+      th: `<th class="feat-off" ${a} title="${esc(t)}">${esc(label)}</th>`, cell: () => `<td class="feat-off" ${a} title="${esc(t)}"></td>` };
+  };
+  const deptColumn = p => (!M.multiDept(p) ? [offCol("depts", "부서")] : [{ b: "dept", t: "text", l: "부서", th: `<th>부서</th>`, cell: (r, base) => `<td>${sel(`${base}.dept`, r.dept || "", [{ v: "", t: "-" }].concat(deptChoices(p)), { label: "부서", cls: "s-md" })}</td>` }]);
 
   // 기준정보 순서로 줄을 다시 세움 (인력: 영역 → 등급(외주는 업체 → 등급), 경비: 계정)
   const sortBtn = list => btn("기준정보 순서로", "sortRows", [list], "sm", "담당 영역 · 등급 · 업체 · 계정을 기준정보에 등록한 순서대로 줄 세우기", "sort");
@@ -631,7 +638,7 @@
     args, btn, foldChip, del, money, inp, mmValStr, mmInp, fxBadge, baseAmt, shortPeriod,
     fxBreakdownLine, fxInpWrap, fxFootLine, sel, chk, field, head, subHead,
     empty, sumBy, amtPct, GRID_HINT, gridTable, monthCols, APPROVER_TITLES, levelOpts,
-    systemCol, siteCol, propCols, deptChoices, deptColumn, sortBtn,
+    systemCol, siteCol, offCol, propCols, deptChoices, deptColumn, sortBtn,
     rateChanges, rateTitle, rateNote, rateNotes, empCol, empNotes, empView,
     sandboxDiffSet, sandboxDiffChip, laborTab, renderFormulaBar, mmTarget, ratioBanner, renderTopDownCmpRows
   };

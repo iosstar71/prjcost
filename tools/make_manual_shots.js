@@ -1,6 +1,7 @@
 // =============================================================================
 // 사용자 매뉴얼 그림 만들기 — node tools/make_manual_shots.js
-//  샘플 프로젝트(부서 2개)로 화면을 열어 manual/img/*.png 를 다시 찍는다 (화면이 바뀌면 다시 실행)
+//  샘플 프로젝트(부서 2개)로 화면을 열어 manual/img/*.webp 를 다시 찍는다 (화면이 바뀌면 다시 실행)
+//  WebP 로 저장: 파이썬 Pillow 가 있으면 무손실, 없으면 브라우저(Chromium) 손실 90% — 화면은 필요한 영역만 찍는다
 //  번호 표시(①②…)는 찍기 전에 화면 위에 잠깐 얹는다. 엑셀 결과 그림은 LibreOffice(soffice) · pdftoppm 이 있으면 만든다
 // =============================================================================
 "use strict";
@@ -13,6 +14,20 @@ const OUT = path.join(ROOT, "manual", "img");
 const W = 1280, H = 800;
 const freePort = () => new Promise(r => { const s = net.createServer(); s.listen(0, "127.0.0.1", () => { const p = s.address().port; s.close(() => r(p)); }); });
 const b64 = f => fs.readFileSync(f).toString("base64");
+// PNG 바이트 → manual/img/<name>.webp (Pillow 무손실 · 없으면 브라우저 인코딩)
+const hasPil = (() => { try { execFileSync("python3", ["-c", "from PIL import features; assert features.check('webp')"], { stdio: "ignore" }); return true; } catch (e) { return false; } })();
+async function saveWebp(page, png, file) {
+  if (hasPil) {
+    execFileSync("python3", ["-c", "import sys,io; from PIL import Image; Image.open(io.BytesIO(sys.stdin.buffer.read())).save(sys.argv[1], 'WEBP', lossless=True, method=6)", file], { input: png });
+    return;
+  }
+  const url = await page.evaluate(async s => {
+    const i = new Image(); i.src = "data:image/png;base64," + s; await i.decode();
+    const c = document.createElement("canvas"); c.width = i.width; c.height = i.height; c.getContext("2d").drawImage(i, 0, 0);
+    return c.toDataURL("image/webp", 0.9);
+  }, png.toString("base64"));
+  fs.writeFileSync(file, Buffer.from(url.split(",")[1], "base64"));
+}
 const has = c => { try { execFileSync("which", [c], { stdio: "ignore" }); return true; } catch (e) { return false; } };
 
 (async () => {
@@ -30,13 +45,15 @@ const has = c => { try { execFileSync("which", [c], { stdio: "ignore" }); return
   const ONLY = process.argv.slice(2), done = new Set();
   const shot = async (name, o = {}) => {
     if (ONLY.length && !ONLY.includes(name)) return;
-    const file = path.join(OUT, `${name}.png`);
+    const file = path.join(OUT, `${name}.webp`);
     if (!o.keepToast) await page.evaluate(() => { document.getElementById("toasts").innerHTML = ""; });
-    if (o.el && o.maxH) { const b = await page.locator(o.el).first().boundingBox(); await page.screenshot({ path: file, fullPage: true, clip: { x: b.x, y: b.y + (await page.evaluate(() => window.scrollY)), width: b.width, height: Math.min(b.height, o.maxH) } }); }
-    else if (o.el) { await page.locator(o.el).first().screenshot({ path: file }); }
-    else await page.screenshot({ path: file, fullPage: !!o.full, clip: o.clip });
+    let png;
+    if (o.el && o.maxH) { const b = await page.locator(o.el).first().boundingBox(); png = await page.screenshot({ fullPage: true, clip: { x: b.x, y: b.y + (await page.evaluate(() => window.scrollY)), width: b.width, height: Math.min(b.height, o.maxH) } }); }
+    else if (o.el) { png = await page.locator(o.el).first().screenshot(); }
+    else png = await page.screenshot({ fullPage: !!o.full, clip: o.clip });
+    await saveWebp(page, png, file);
     console.log("  [OK]", name);
-    if (ONLY.length && ONLY.every(n => fs.existsSync(path.join(OUT, `${n}.png`)) && done.add(name) && ONLY.every(x => done.has(x)))) { await browser.close(); process.exit(0); }   // 고른 그림을 다 찍으면 끝
+    if (ONLY.length && ONLY.every(n => fs.existsSync(path.join(OUT, `${n}.webp`)) && done.add(name) && ONLY.every(x => done.has(x)))) { await browser.close(); process.exit(0); }   // 고른 그림을 다 찍으면 끝
   };
   // 번호 표시: [[선택자, 번호, 위치("tl" 왼쪽 위 · "tr" 오른쪽 위 · "l" 왼쪽 가운데)]]
   const mark = marks => page.evaluate(ms => {
@@ -126,7 +143,7 @@ const has = c => { try { execFileSync("which", [c], { stdio: "ignore" }); return
     await shot("04b_emp_view", { el: "#panel" });
     await page.evaluate(() => { PC.App.A.toggleEmpView("internal_labor"); PC.App.S.proj.internal_labor.splice(2, 1); PC.App.A.showTab("internal"); });
     await tab("external"); await shot("06_external", { el: "#panel" });
-    await tab("expense"); await shot("07_expense", { el: "#panel" });
+    await tab("expense"); await shot("07_expense", { el: "#panel", maxH: 860 });
     await tab("stats"); await shot("08_stats", { el: "#panel" });
     await tab("dept"); await shot("09_dept", { el: "#panel" });
     // 분할계약: 1회차가 2회차 시작 달에 끝나며 경계 몫 0.4, 경비 하나는 회차별 금액
@@ -144,7 +161,7 @@ const has = c => { try { execFileSync("which", [c], { stdio: "ignore" }); return
     // 근무지 견적 할인율(단계 할인 기본값) · 사용 안 함 칸 (견적서 · 제안 단가 그림에 보이게)
     await page.evaluate(() => { const p = PC.App.S.proj, st = p.settings; st.site_discount_rates = { "고객사": 5 }; const r = (st.proposal_roles || [])[0]; if (r) r.off = ["L1"];
       const ws = st.work_sites || []; (p.estimate.labor || []).forEach((l, i) => { l.site = ws[Math.min(ws.length - 1, Math.floor(i / 2))] || ""; }); PC.App.render(); PC.App.A.applyEstimate(); });
-    await tab("estimate"); await shot("11_estimate", { el: "#panel" });
+    await tab("estimate"); await shot("11_estimate", { el: "#panel", maxH: 900 });
     await tab("versions"); await shot("12_versions", { el: "#panel" });
     // 버전 비교 [인력 변경]: 공수 · 착수 변경, 외주 한 명 대체, 신규 한 명, 변경 사유 (그림만 찍고 되돌림)
     const keepPlan = await page.evaluate(() => {
@@ -161,7 +178,7 @@ const has = c => { try { execFileSync("which", [c], { stdio: "ignore" }); return
       S.cmp = Object.assign({}, S.cmp, { view: "staff" }); PC.App.render();
       return keep;
     });
-    await shot("12b_plan_diff", { el: "#panel .plan-diff", maxH: 1300 });
+    await shot("12b_plan_diff", { el: "#panel .plan-diff", maxH: 1000 });
     await page.evaluate(j => { PC.App.S.proj = JSON.parse(j); PC.App.S.cmp.view = "amount"; PC.App.render(); }, keepPlan);
     await page.click('#panel [data-act="saveVersion"]');
     await page.waitForSelector(".dialog");
@@ -212,24 +229,25 @@ const has = c => { try { execFileSync("which", [c], { stdio: "ignore" }); return
     // 6) 밝게 / 어둡게
     await page.click("#btnTheme");
     await tab("info");
-    await shot("18_dark", { clip: { x: 0, y: 0, width: W, height: H } });
+    await shot("18_dark", { clip: { x: 0, y: 0, width: W, height: 560 } });
     await page.click("#btnTheme");
 
     // 6-1) 시뮬레이션 스튜디오 · 직접 시뮬레이션(샌드박스)
     await tab("sim");
-    await shot("19_sim_studio", { el: "#panel" });
+    await shot("19_sim_studio", { el: "#panel", maxH: 800 });
     await page.evaluate(async () => { localStorage.setItem("prjcost.sandbox.skipIntro", "1"); await PC.App.A.startSandbox(); PC.App.A.showTab("internal"); });
     await page.evaluate(() => window.scrollTo(0, 0));
-    await shot("19b_sim_sandbox", { clip: { x: 0, y: 0, width: W, height: H } });
+    await shot("19b_sim_sandbox", { clip: { x: 0, y: 0, width: W, height: 600 } });
     await page.evaluate(() => { localStorage.removeItem("prjcost.sandbox.v1"); localStorage.removeItem("prjcost.sandbox.skipIntro"); });
 
     // 7) 엑셀 결과 그림 (LibreOffice → PDF → PNG)
     if (has("soffice") && has("pdftoppm")) {
       execFileSync("soffice", ["--headless", "--convert-to", "pdf", "--outdir", tmp, tfile, rfile], { stdio: "ignore", env: Object.assign({}, process.env, { HOME: tmp }) });
-      const png = (pdf, page1, name) => { execFileSync("pdftoppm", ["-png", "-r", "100", "-f", String(page1), "-l", String(page1), "-singlefile", path.join(tmp, pdf), path.join(OUT, name)]); console.log("  [OK]", name); };
-      png("review.pdf", 1, "20_review_summary");
-      png("review.pdf", 2, "21_review_detail");
-      png("report.pdf", 1, "22_report");
+      const png = async (pdf, page1, name) => { const base = path.join(tmp, name); execFileSync("pdftoppm", ["-png", "-r", "100", "-f", String(page1), "-l", String(page1), "-singlefile", path.join(tmp, pdf), base]);
+        await saveWebp(page, fs.readFileSync(base + ".png"), path.join(OUT, `${name}.webp`)); console.log("  [OK]", name); };
+      await png("review.pdf", 1, "20_review_summary");
+      await png("review.pdf", 2, "21_review_detail");
+      await png("report.pdf", 1, "22_report");
     } else console.log("  [SKIP] Excel pictures (soffice / pdftoppm not found)");
     fs.rmSync(tmp, { recursive: true, force: true });
   } finally {

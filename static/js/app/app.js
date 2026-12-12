@@ -250,17 +250,29 @@
       tbtn.setAttribute("aria-expanded", String(!S.kpiCollapsed));
     }
   }
-  const shownTabs = () => Views.TABS.filter(t => !t.show || t.show(S.proj));   // 부서별 탭은 부서가 2개 이상일 때만
+  const tabOff = t => !!t.feature && !M.feat(S.proj, t.feature);   // 사용 기능이 꺼진 탭 (부서별매출 — 복수 부서)
+  const shownTabs = () => Views.TABS.filter(t => (!t.show || t.show(S.proj)) && !tabOff(t));
   function renderTabs() {
-    $("tabs").innerHTML = shownTabs().map(t => {
+    $("tabs").innerHTML = Views.TABS.filter(t => !t.show || t.show(S.proj)).map(t => {
+      if (tabOff(t)) return `<button class="tab feat-off" data-act="featureOff" data-args="${esc(JSON.stringify([t.feature]))}" title="꺼진 사용 기능 — 누르면 켜는 곳 안내" aria-label="${esc(t.label)} (꺼진 기능)">${PC.icon(t.icon)}${esc(t.label)}</button>`;
       const n = t.count ? t.count(S.proj) : 0;
       return `<button class="tab${t.id === S.tab ? " active" : ""}" role="tab" aria-selected="${t.id === S.tab}" data-act="showTab" data-args="${esc(JSON.stringify([t.id]))}">${PC.icon(t.icon)}${esc(t.label)}${n ? `<span class="cnt">${n}</span>` : ""}</button>`;
     }).join("");
   }
+  // 저장한 뒤 바뀐 건수 = 고친 횟수(되돌리면 줄어듦). 아직 폴더에 없는 새 파일은 건수 없이
+  const changeCount = () => (S.savedRev < 0 ? 0 : Math.abs(S.rev - S.savedRev));
   function renderSaveState() {
-    const el = $("saveState"), dirty = isDirty();
-    el.textContent = dirty ? "● 저장 안 됨" : "";   // 저장된 상태는 글씨 없음 (바뀐 것이 있을 때만 알림)
+    const el = $("saveState"), dirty = isDirty(), n = dirty ? changeCount() : 0;
+    el.textContent = dirty ? (n ? `● 저장 안 됨 · ${n}건` : "● 저장 안 됨") : "";   // 저장된 상태는 글씨 없음 (바뀐 것이 있을 때만 알림)
     el.className = `save-state${dirty ? " dirty" : ""}`;
+    const sb = $("btnSave");
+    if (sb) {
+      sb.classList.toggle("dirty", dirty);
+      let b = sb.querySelector(".save-cnt");
+      if (dirty && n) { if (!b) { b = document.createElement("span"); b.className = "save-cnt"; sb.appendChild(b); } b.textContent = n > 99 ? "99+" : String(n); }
+      else if (b) b.remove();
+      sb.title = dirty ? `저장 안 된 변경 ${n ? `${n}건 ` : ""}— 저장 (Ctrl+S)` : "저장 (Ctrl+S)";
+    }
     document.title = `${dirty ? "● " : ""}${S.proj.project_name || S.proj.project_id} — ${APP_NAME}`;
   }
   const SANDBOX_LS_KEY = "prjcost.sandbox.v1";
@@ -688,6 +700,7 @@
   }
   const listAt = path => path.split(".").reduce((o, k) => o[k], S.proj);
 
+  const HELP_SEC = { info: "project", internal: "labor", external: "labor-ext", expense: "expense", dept: "dept", phase: "phase", estimate: "estimate", stats: "stats", sim: "sim", versions: "version" };   // 탭 → 매뉴얼 절 id
   const modCtx = () => ({ S, pushUndo, render, listAt, isDirty });
 
   const A = {
@@ -720,6 +733,23 @@
       }
     },
     showSettings(id) { S.settingsTab = id; render(); },
+    // 꺼진 사용 기능(흐린 탭 · 열)을 누름 → 켜는 곳 안내 + 바로 가기
+    async featureOff(id) {
+      const def = M.FEATURES.find(x => x.id === id);
+      if (!def) return;
+      const go = await UI.choose("꺼진 기능", `'${def.label}' 기능이 꺼져 있습니다 — ${def.desc}.\n\n켜려면 [기준정보 > 프로젝트 설정 > 사용 기능]에서 켜세요.`,
+        [{ id: "close", label: "닫기" }, { id: "go", label: "사용 기능 열기", cls: "primary" }]);
+      if (go !== "go") return;
+      S.tab = "settings"; S.settingsTab = "features"; render();
+      const row = document.querySelector(`#panel .feat-item[data-feature="${id}"]`);
+      if (row) { row.classList.add("feat-hl"); row.scrollIntoView({ block: "center" }); const c = row.querySelector("input"); if (c) c.focus(); }
+    },
+    // 화면 머리의 ? → 매뉴얼의 그 절 (새 창)
+    openHelp() {
+      const sub = { features: "features", transfer: "transfer" };
+      const sec = S.tab === "settings" ? (sub[S.settingsTab] || "settings") : (HELP_SEC[S.tab] || "screen");
+      window.open(`manual/index.html#${sec}`, "_blank", "noopener");
+    },
     setOlap(key, v) {
       S.olap[key] = v;
       if (key === "r1" || key === "r2") S.olap.collapsed = {};

@@ -41,7 +41,7 @@ v1.3.6 은 다른 곳에서 만든 소스를 가져와 기준으로 삼았다 (v
 | 사업검토서 양식 채우기 · 자리표시 | `static/js/report/template.js` (`KEYS` · `values` · `fill`), 문서 `docs/TEMPLATE_KEYS.md`. 기본 양식 `data/templates/*.xlsx` → `python3 tools/make_templates.py` → `static/js/report/builtin-templates.js` |
 | 엑셀 수식 (칸 참조 옮기기 · 계산 · 검증) | `static/js/core/formula.js` (`mapRefs` · `evaluate`), LibreOffice 비교 시험 `tools/tests/excel/excel_recalc.js` |
 | 꾸밈 | `static/css/base.css`(`@layer` 선언 · 글꼴), `themes.css`(Light · Dark 토큰), `layout.css`(나머지 · 인쇄) |
-| 사용자 매뉴얼 (머리줄 ? 버튼) | `manual/index.html` — 그림 `manual/img/` 는 `node tools/make_manual_shots.js`. 화면 · 기능을 바꾸면 매뉴얼 글과 그림도 함께 |
+| 사용자 매뉴얼 (머리줄 ? 버튼) | `manual/index.html` — 그림 `manual/img/*.webp`(필요한 영역만) 는 `node tools/make_manual_shots.js`. 화면 · 기능을 바꾸면 매뉴얼 글과 그림도 함께 |
 | Node 시험에서 JS 불러오기 | `tools/tests/load.js` 한 곳 (파일을 옮기면 여기만) |
 
 ## 규칙

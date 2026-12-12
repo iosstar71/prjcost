@@ -4,6 +4,7 @@
 /* [IOSTAR-PM SimpleL 표준] 5단 CSS Cascade Layer 선언 (오프라인 순수 CSS 표준) */
 @layer base, layout, theme, grid, state;
 
+/* 글꼴은 Regular(400) · Bold(700) 2종 — 굵기는 400 · 700 만 쓴다 (v1.10.1) */
 @font-face {
   font-family: "Pretendard";
   font-weight: 400;
@@ -13,24 +14,10 @@
 }
 @font-face {
   font-family: "Pretendard";
-  font-weight: 600;
-  font-style: normal;
-  font-display: swap;
-  src: url("../fonts/Pretendard-SemiBold.subset.woff2") format("woff2");
-}
-@font-face {
-  font-family: "Pretendard";
   font-weight: 700;
   font-style: normal;
   font-display: swap;
   src: url("../fonts/Pretendard-Bold.subset.woff2") format("woff2");
-}
-@font-face {
-  font-family: "Pretendard";
-  font-weight: 800;
-  font-style: normal;
-  font-display: swap;
-  src: url("../fonts/Pretendard-ExtraBold.subset.woff2") format("woff2");
 }
 
 /* =============================================================================

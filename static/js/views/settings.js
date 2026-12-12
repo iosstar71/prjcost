@@ -173,7 +173,7 @@
     { id: "internal", label: "내부 인력", icon: "users", view: internal, count: p => p.internal_labor.length },
     { id: "external", label: "외주 인력", icon: "partner", view: external, count: p => p.external_labor.length },
     { id: "expense", label: "경비", icon: "wallet", view: expense, count: p => p.general_expenses.length + p.custom_costs.length },
-    { id: "dept", label: "부서별매출", icon: "building", view: dept, show: p => M.multiDept(p) },
+    { id: "dept", label: "부서별매출", icon: "building", view: dept, feature: "depts" },   // 사용 기능이 꺼지면 흐린 탭 (누르면 켜는 곳 안내)
     { id: "phase", label: "분할계약", icon: "split", view: phase, count: p => p.phases.length },
     { id: "estimate", label: "견적서", icon: "receipt", view: estimate, count: p => p.estimate.items.length },
     { id: "stats", label: "투입현황 분석", icon: "chart", view: stats },

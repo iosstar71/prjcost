@@ -11,7 +11,7 @@
     args, btn, foldChip, del, money, inp, mmValStr, mmInp, fxBadge, baseAmt, shortPeriod,
     fxBreakdownLine, fxInpWrap, fxFootLine, sel, chk, field, head, subHead,
     empty, sumBy, amtPct, GRID_HINT, gridTable, monthCols,
-    systemCol, siteCol, propCols, deptChoices, deptColumn, sortBtn,
+    systemCol, siteCol, offCol, propCols, deptChoices, deptColumn, sortBtn,
     rateChanges, rateTitle, rateNote, rateNotes, empCol, empNotes, empView,
     sandboxDiffSet, sandboxDiffChip, laborTab, mmTarget, ratioBanner, levelOpts
   } = V;
@@ -127,7 +127,7 @@
       ],
       propCols: [
         ...propCols(p),
-        ...(M.feat(p, "sites") ? [siteCol(p)] : []),
+        ...(M.feat(p, "sites") ? [siteCol(p)] : [offCol("sites", "근무지")]),
         { b: "overhead_eligible", t: "bool", l: "인비례", th: `<th title="내부 인비례 경비(MM × 기준금액)를 매길 인력 — 같은 사람의 일부 달만 빼려면 [이 달부터 나누기]로 나눠 한 줄만 체크">인비례</th>`, cell: (r, base) => `<td class="c">${chk(`${base}.overhead_eligible`, r.overhead_eligible, "인비례")}</td>` },
         empCol(p, "사번", "사번 — 비우면 임시 ID(프로젝트ID-I01). 프로젝트 · 연도가 바뀌어도 같은 사람을 잇는 키")
       ]
@@ -162,7 +162,7 @@
       ],
       propCols: [
         ...propCols(p),
-        ...(M.feat(p, "sites") ? [siteCol(p)] : []),
+        ...(M.feat(p, "sites") ? [siteCol(p)] : [offCol("sites", "근무지")]),
         { b: "overhead_eligible", t: "bool", l: "인비례", th: `<th title="외주 인비례 경비(MM × 기준금액)를 매길 인력 — 기본 체크">인비례</th>`, cell: (r, base) => `<td class="c">${chk(`${base}.overhead_eligible`, r.overhead_eligible !== false, "인비례")}</td>` },
         empCol(p, "사번/ID", "외부 ID (선택) — 비우면 임시 ID(프로젝트ID-E01)")
       ]
@@ -197,7 +197,7 @@
     const accounts = (p.settings.expense_accounts || []).filter(a => a.category === cat).map(a => `<option value="${esc(a.account)}"></option>`).join("");
     const leftCols = [
       { b: "name", t: "text", l: "계정", th: `<th class="l exp-grow">계정 / 항목</th>`, cell: (r, base, i) => `<td class="l"><div class="name-fx-wrap">${inp(`${base}.name`, r.name, { cls: "w-lg", list: `acc_${list}`, label: "계정" })}${r._sim_src === "ai" || r._sim_virtual ? '<span class="sim-virt-tag" title="시나리오 시뮬레이션에서 자동 생성된 행">시뮬생성</span>' : ""}${(r.dist_mode === "pct_revenue" || r.dist_mode === "pct_cost") ? "" : fxBadge(p, list, i, r)}</div></td>` },
-      ...(M.multiDept(p) ? [{ b: "dept", t: "dept", l: "부서", th: `<th class="exp-dept" title="비우면 공통 — 부서별 손익에서 기준에 따라 나눔">부서</th>`, cell: (r, base) => `<td>${sel(`${base}.dept`, r.dept || "", [{ v: "", t: "공통" }].concat(deptChoices(p)), { label: "부서", cls: "s-md" })}</td>` }] : []),
+      ...(!M.multiDept(p) ? [offCol("depts", "부서")] : [{ b: "dept", t: "dept", l: "부서", th: `<th class="exp-dept" title="비우면 공통 — 부서별 손익에서 기준에 따라 나눔">부서</th>`, cell: (r, base) => `<td>${sel(`${base}.dept`, r.dept || "", [{ v: "", t: "공통" }].concat(deptChoices(p)), { label: "부서", cls: "s-md" })}</td>` }]),
       { b: "dist_mode", t: "mode", l: "분배", th: `<th class="exp-mode">분배 방식</th>`, cell: (r, base) => `<td>${sel(`${base}.dist_mode`, r.dist_mode || "equal_total", modesFor(r), { label: "분배 방식", cls: "s-mode" })}</td>` },
       { b: "@amount", t: "num", l: "금액", th: `<th class="exp-amt" title="총액 균등: 전체 금액 / 매달 같은 금액: 한 달 금액 / 비율(%): 매출·직접원가 대비 %">입력 금액 · 비율</th>`, cell: (r, base) => {
         if (r.dist_mode === "manual") return `<td class="c"><span class="tag">달마다</span></td>`;
@@ -489,13 +489,13 @@
     const laborCols = [
       { b: "role", t: "text", l: "제안 직무", th: `<th class="l">제안 직무</th>`, cell: (r, base) => `<td>${sel(`${base}.role`, r.role || "", [{ v: "", t: "고르세요" }].concat(roles), { label: "제안 직무", cls: "s-md" })}</td>` },
       { b: "level", t: "text", l: "제안 등급", th: `<th>제안 등급</th>`, cell: (r, base) => `<td>${sel(`${base}.level`, r.level || "", levelOpts(st, r.role, r.level, "고르세요"), { label: "제안 등급", cls: "s-ko5" })}</td>` },
-      ...(showSite ? [{ b: "site", t: "text", l: "근무지", th: `<th title="근무지별 단가 가중치 · 견적 할인율은 [프로젝트 설정 > 제안 단가]">근무지</th>`, cell: (r, base) => `<td>${sel(`${base}.site`, r.site || "", [{ v: "", t: "기본(100%)" }].concat(sites), { label: "근무지", cls: "s-sm" })}</td>` }] : []),
+      ...(!showSite ? [offCol("sites", "근무지")] : [{ b: "site", t: "text", l: "근무지", th: `<th title="근무지별 단가 가중치 · 견적 할인율은 [프로젝트 설정 > 제안 단가]">근무지</th>`, cell: (r, base) => `<td>${sel(`${base}.site`, r.site || "", [{ v: "", t: "기본(100%)" }].concat(sites), { label: "근무지", cls: "s-sm" })}</td>` }]),
       { b: "mm", t: "mm", l: "견적 MM", th: `<th class="est-mm-th">견적 MM</th>`, cell: (r, base) => `<td>${mmInp(`${base}.mm`, r.mm || "", "견적 MM")}</td>` },
       { b: "unit_price", t: "blank-num", l: "제안 단가", th: `<th class="est-money-th" title="비우면 제안 단가표 × 근무지 가중치">제안 단가 (/MM)</th>`, cell: (r, base) => `<td>${inp(`${base}.unit_price`, r.unit_price, { money: true, kind: "blank-num", cls: "w-md", ph: won(r.master_rate), label: "제안 단가" })}${r.site_factor !== 100 ? `<span class="cell-cost">근무지 ×${r.site_factor}%</span>` : ""}</td>` },
       { b: "@amount", t: "skip", l: "금액", th: `<th class="est-amt-th">금액</th>`, cell: r => `<td class="num"><b>${won(r.amount)}</b></td>` },
       { b: "memo", t: "text", l: "비고", th: `<th class="l">비고</th>`, cell: (r, base) => `<td class="l">${inp(`${base}.memo`, r.memo, { cls: "w-lg", label: "비고" })}</td>` }
     ];
-    const mmAt = showSite ? 3 : 2;
+    const mmAt = 3;   // 직무 · 등급 · 근무지(꺼지면 흐린 열)
     const laborFoot = est.labor.length ? `<tr class="total"><td></td><td class="l" colspan="${mmAt}">인건비 소계</td><td class="num">${estMm.toFixed(2)}</td><td></td><td class="num">${won(est.labor_total)}</td><td></td></tr>` : "";
     const laborList = gridTable({ list: "estimate.labor", rows: est.labor, cols: laborCols, newLabel: "제안 직무 입력", newKey: "role", foot: laborFoot,
       rowCls: l => (l.missing || isOff(l) ? "bad-row" : "") });
