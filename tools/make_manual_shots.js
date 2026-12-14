@@ -247,6 +247,9 @@ const has = c => { try { execFileSync("which", [c], { stdio: "ignore" }); return
         await saveWebp(page, fs.readFileSync(base + ".png"), path.join(OUT, `${name}.webp`)); console.log("  [OK]", name); };
       await png("review.pdf", 1, "20_review_summary");
       await png("review.pdf", 2, "21_review_detail");
+      // 분할계약 회차 시트(선투자 2차) — 첫 줄이 "분할계약 2차" 인 쪽
+      const pages = Number((/Pages:\s+(\d+)/.exec(execFileSync("pdfinfo", [path.join(tmp, "review.pdf")]).toString()) || [])[1] || 0);
+      for (let i = 1; i <= pages; i++) if (/^분할계약 2차/.test(execFileSync("pdftotext", ["-f", String(i), "-l", String(i), path.join(tmp, "review.pdf"), "-"]).toString().trim())) { await png("review.pdf", i, "21b_review_phase"); break; }
       await png("report.pdf", 1, "22_report");
     } else console.log("  [SKIP] Excel pictures (soffice / pdftoppm not found)");
     fs.rmSync(tmp, { recursive: true, force: true });

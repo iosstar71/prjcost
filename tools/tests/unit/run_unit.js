@@ -335,7 +335,7 @@ eq("monthRange reversed → start month only", PC.monthRange("2026-05", "2026-02
   xp.estimate.discount_rate = 0; xp.estimate.round_unit = 100; xp.estimate.items[0].unit_price = 30009999;
   eq("truncation by 100 won (…9,999 → …9,900)", PC.Calc.calculateProjectCost(xp, xp.settings).estimate.supply_total, 232009900);
   // 양식: 기간 밖의 달 열은 숨김 (샘플 6개월 → 5Tier 의 7~12월 열 N~S 숨김, H~M 보임)
-  const t5x = new TextDecoder().decode((await X.unzip(await filled.blob.arrayBuffer()))[Object.keys(await X.unzip(await filled.blob.arrayBuffer())).find(n => /sheet3\.xml$/.test(n))]);
+  const t5x = new TextDecoder().decode((await X.unzip(await filled.blob.arrayBuffer()))[Object.keys(await X.unzip(await filled.blob.arrayBuffer())).find(n => /sheet4\.xml$/.test(n))]);
   const hidden = [...t5x.matchAll(/<col\b[^>]*hidden="1"[^>]*\/>/g)].map(m => Number(/min="(\d+)"/.exec(m[0])[1]));
   eq("template: month columns outside the period are hidden", [8, 13, 14, 19].map(c => hidden.includes(c)), [false, false, true, true]);
   // 수식: 계산기 (사업검토서 합계 수식 검증용) — Excel 과 같은 규칙
@@ -353,10 +353,24 @@ eq("monthRange reversed → start month only", PC.monthRange("2026-05", "2026-02
   const bf = await T.fill(tf, T.values(fbig, PC.Calc.calculateProjectCost(fbig, fbig.settings), {}));
   const bfiles = await X.unzip(await bf.blob.arrayBuffer()), sx = n => new TextDecoder().decode(bfiles[Object.keys(bfiles).find(k => k.endsWith(`/${n}`))]);
   const fOf = (xml, ref) => X.xmlUnesc((new RegExp(`<c r="${ref}"[^>]*><f>([^<]*)</f>`).exec(xml) || [])[1] || "");
-  const s1 = sx("sheet1.xml"), s2 = sx("sheet2.xml"), s3 = sx("sheet3.xml");
+  const s1 = sx("sheet1.xml"), s2 = sx("sheet2.xml"), s3 = sx("sheet4.xml");   // sheet3 = 선투자 (분할계약 회차 시트 양식)
   eq("template formulas: ranges grow with rows, cells below and other-sheet refs move, row formulas per copy",
     [fOf(s2, "P11"), fOf(s2, "O11"), fOf(s2, "H11"), fOf(s2, "O9"), fOf(s2, "P17"), fOf(s2, "P18"), fOf(s1, "D13"), fOf(s1, "D14"), fOf(s1, "D17"), fOf(s3, "G7"), fOf(s3, "G12"), fOf(s3, "H13")],
     ["SUM(P5:P10)", "SUM(O5:O9)", 'COUNTIF(M5:M9,">0")', "ROUND(M9*N9,0)", "SUM(P14:P16)", "P11+P17", "원가상세!P11", "원가상세!P17", 'SUMIF(원가상세!D28:D31,"AI예비비",원가상세!P28:P31)', "SUM(H7:S7)", "SUM(H12:S12)", "SUM(H5:H12)"]);
+  // 분할계약 회차 시트: 양식의 「선투자」 → 회차마다 「선투자 1차」 … (요약표 = 전기간 · 1차 ~ 이번 회차 · 잔액, 이번 회차 열 배경), 회차가 없으면 시트를 뺌
+  for (const tplName of ["Offline사업검토서_단가고정.xlsx", "Offline사업검토서_단가변경.xlsx"]) {
+    const phP = PC.Model.sampleProject(PC.Model.defaultSettings()), phC = PC.Calc.calculateProjectCost(phP, phP.settings), pv = T.values(phP, phC, {});
+    const phF = await T.fill(fs.readFileSync(path.join(load.ROOT, "data", "templates", tplName)), pv), phZ = await X.unzip(await phF.blob.arrayBuffer());
+    const td = n => new TextDecoder().decode(phZ[n]), sheetNames = z => [...new TextDecoder().decode(z["xl/workbook.xml"]).matchAll(/<sheet\b[^>]*\bname="([^"]*)"/g)].map(m => m[1]);
+    const ph2 = td(Object.keys(phZ).find(n => n.endsWith("/phase_2.xml"))), cellOf = (xml, ref) => (new RegExp(`<c r="${ref}"[^>]*>[\\s\\S]*?</c>|<c r="${ref}"[^>]*/>`).exec(xml) || [""])[0];
+    const sOf = (xml, ref) => (/\bs="(\d+)"/.exec(cellOf(xml, ref)) || [])[1];
+    const sameCost = phC.phases.map((x, i) => { const h = pv[`회차_${i + 1}`], k = i + 1; return Math.abs(h[`내부인건비${k}`] + h[`외주인건비${k}`] + h[`재료비${k}`] + h[`경비${k}`] - (x.internal_labor + x.external_labor + x.expense)) < 1; });
+    const p0 = Object.assign(PC.clone(phP), { phases: [] }), noPh = await T.fill(fs.readFileSync(path.join(load.ROOT, "data", "templates", tplName)), T.values(p0, PC.Calc.calculateProjectCost(p0, p0.settings), {}));
+    const noNames = sheetNames(await X.unzip(await noPh.blob.arrayBuffer()));
+    eq(`phase sheets (${tplName.includes("고정") ? "fixed" : "changing"} rates): one per phase, phase cost = program, remainder next to this phase, this phase highlighted, none without phases`,
+      [sheetNames(phZ).filter(n => n.startsWith("선투자")), sameCost, phF.unknown, phF.check.failed.length, X.xmlUnesc((/<f>([^<]*)<\/f>/.exec(cellOf(ph2, "H5")) || [])[1] || ""), cellOf(ph2, "I5").includes("<f>"), sOf(ph2, "G5") !== sOf(ph2, "F5"), noNames.some(n => n.startsWith("선투자")), noPh.unknown],
+      [["선투자 1차", "선투자 2차", "선투자 3차"], [true, true, true], [], 0, "E5-SUM(F5:G5)", false, true, false, []]);
+  }
   eq("5Tier: project type merge runs to the last external row; external rows keep a bottom border", [/<mergeCell ref="B5:B12"\/>/.test(s3), ["C10", "C11", "C12", "D12", "F12", "G12"].map(c => new RegExp(`<c r="${c}" s="(\\d+)"`).exec(s3)[1]).every((v, i, l) => v === l[0] || i > 2)], [true, true]);
   eq("template check: every check row matches the program (cost, ratios, margin, gap, subtotals, 5Tier)", [bf.check.items.length, bf.check.failed.map(x => x.name), bf.check.problems.length], [40, [], 0]);
   eq("template: formula cells carry the computed value (for viewers that do not recalc)", /<c r="D19"[^>]*><f>[^<]*<\/f><v>([\d.]+)<\/v>/.exec(s1)[1], String(PC.Calc.calculateProjectCost(fbig, fbig.settings).summary.total_cost));
