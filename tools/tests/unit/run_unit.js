@@ -370,6 +370,13 @@ eq("monthRange reversed → start month only", PC.monthRange("2026-05", "2026-02
     eq(`phase sheets (${tplName.includes("고정") ? "fixed" : "changing"} rates): one per phase, phase cost = program, remainder next to this phase, this phase highlighted, none without phases`,
       [sheetNames(phZ).filter(n => n.startsWith("선투자")), sameCost, phF.unknown, phF.check.failed.length, X.xmlUnesc((/<f>([^<]*)<\/f>/.exec(cellOf(ph2, "H5")) || [])[1] || ""), cellOf(ph2, "I5").includes("<f>"), sOf(ph2, "G5") !== sOf(ph2, "F5"), noNames.some(n => n.startsWith("선투자")), noPh.unknown],
       [["선투자 1차", "선투자 2차", "선투자 3차"], [true, true, true], [], 0, "E5-SUM(F5:G5)", false, true, false, []]);
+    // 단가변경 양식: 회차 기간 안에 단가가 바뀌면(샘플 1차 — 3월 1차 변경) 원가상세처럼 최초 · 1차 · 2차 변경 열, 아니면 단순 열 / 회차 단계별 MM 합 = 전기간 단계별 MM
+    const ph1 = td(Object.keys(phZ).find(n => n.endsWith("/phase_1.xml"))), splitOf = xml => /<f>M\d+\+N\d+\+O\d+<\/f>/.test(xml);
+    const stepSum = key => phC.phases.reduce((a, x, i) => a + (pv[`회차내부인력_${i + 1}`] || []).reduce((t, r) => t + PC.num(r[key]), 0), 0);
+    const stepAll = key => (pv.내부인력 || []).reduce((t, r) => t + PC.num(r[key]), 0);
+    eq(`phase sheets (${tplName.includes("고정") ? "fixed" : "changing"} rates): split rate columns only for a phase with a rate change, step MM add up to the full period`,
+      [splitOf(ph1), splitOf(ph2), pv._phaseChanged, ["MM최초", "MM1차변경", "MM2차변경"].map(k => Math.abs(stepSum(k) - stepAll(k)) < 1e-6)],
+      [!tplName.includes("고정"), false, [true, false, false], [true, true, true]]);
   }
   eq("5Tier: project type merge runs to the last external row; external rows keep a bottom border", [/<mergeCell ref="B5:B12"\/>/.test(s3), ["C10", "C11", "C12", "D12", "F12", "G12"].map(c => new RegExp(`<c r="${c}" s="(\\d+)"`).exec(s3)[1]).every((v, i, l) => v === l[0] || i > 2)], [true, true]);
   eq("template check: every check row matches the program (cost, ratios, margin, gap, subtotals, 5Tier)", [bf.check.items.length, bf.check.failed.map(x => x.name), bf.check.problems.length], [40, [], 0]);

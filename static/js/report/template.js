@@ -173,16 +173,24 @@
       const ms = split.months[i] || [], part = split.part(i);
       const over = f => ms.reduce((a, m) => a + part(m, num(f(m))), 0);
       const amt = r => R2(own(r, i) ? ms.reduce((a, m) => a + num((own(r, i)[i] || {})[m]), 0) : over(m => (r.calc_monthly || {})[m]));
+      // 단가 변경: 사람의 최초 · 1차 · 2차 변경 단가와 변경월은 원가상세와 같게, MM 은 이 회차 기간의 몫을 단계별로
       const staff = (rows, base) => rows.map((r, k) => {
-        const mm = R2(ms.reduce((a, m) => a + part(m, num((r.calc[m] || {}).mm), 2), 0)), cost = R2(over(m => (r.calc[m] || {}).cost));
-        return Object.assign({}, base[k], { 총MM: mm, 표시MM: mm, 단가: mm ? pyRound(cost / mm, 0) : "", 평균단가: mm ? pyRound(cost / mm, 0) : "", 보정원가: cost, 최종원가: cost, 금액: cost, 투입원가: cost });
+        const mmIn = f => R2(ms.filter(f).reduce((a, m) => a + part(m, num((r.calc[m] || {}).mm), 2), 0));
+        const mm = mmIn(() => true), cost = R2(over(m => (r.calc[m] || {}).cost));
+        const x = PC.Calc.rateChange(r, calc.months), s1 = x.steps[0] || null, s2 = x.steps[1] || null;
+        const step = { MM최초: mmIn(m => !s1 || m < s1.ym), MM1차변경: s1 ? mmIn(m => m >= s1.ym && (!s2 || m < s2.ym)) : 0, MM2차변경: s2 ? mmIn(m => m >= s2.ym) : 0 };
+        const dotYm = ym => (ym ? `${ym.slice(2, 4)}.${ym.slice(5)}` : "");
+        return Object.assign({}, base[k], { 총MM: mm, 표시MM: mm, 단가: mm ? pyRound(cost / mm, 0) : "", 평균단가: mm ? pyRound(cost / mm, 0) : "", 보정원가: cost, 최종원가: cost, 금액: cost, 투입원가: cost,
+          MM최초: step.MM최초 || "", MM1차변경: step.MM1차변경 || "", MM2차변경: step.MM2차변경 || "", 최초단가: calc.months.length ? x.first : "",
+          "1차변경단가": s1 ? s1.rate : "", "1차변경월": s1 ? dotYm(s1.ym) : "", "2차변경단가": s2 ? s2.rate : "", "2차변경월": s2 ? dotYm(s2.ym) : "",
+          _changes: [step.MM최초, step.MM1차변경, step.MM2차변경].filter(v => v).length > 1 });
       }).filter(x => x.총MM);
       const inn = staff(d.internal_labor, out.__in), ext = staff(d.external_labor, out.__ex);
       const mats = (d.materials || []).map(r => ({ 구분: r.category || "", 내용: r.content || "", 금액: amt(r) })).filter(x => x.금액);
       const exps = expRows.map((r, k) => Object.assign({}, exp[k], { 금액: amt(r) })).filter(x => x.금액);
       const ot = R2(over(m => (d.ot_monthly || {})[m]));
       const sum = (rows, k) => R2(rows.reduce((a, x) => a + num(x[k]), 0));
-      return { ph, inn, ext, mats, exps, ot, 내부인건비: R2(sum(inn, "보정원가") + ot), 외주인건비: sum(ext, "보정원가"), 재료비: sum(mats, "금액"), 경비: sum(exps, "금액"), 내부공수: sum(inn, "총MM"), 외주공수: sum(ext, "총MM") };
+      return { ph, inn, ext, mats, exps, ot, changed: inn.concat(ext).some(x => x._changes), 내부인건비: R2(sum(inn, "보정원가") + ot), 외주인건비: sum(ext, "보정원가"), 재료비: sum(mats, "금액"), 경비: sum(exps, "금액"), 내부공수: sum(inn, "총MM"), 외주공수: sum(ext, "총MM") };
     });
     per.forEach((x, i) => {
       const k = i + 1, h = { 차수: k, 제목: x.ph.title || `${k}차`, 시작: dot(x.ph.start_ym || ""), 종료: dot(x.ph.end_ym || ""), 매출: num(x.ph.revenue), OT비용: x.ot || "" };
@@ -195,6 +203,7 @@
       out[`회차내부인력_${k}`] = x.inn; out[`회차외주인력_${k}`] = x.ext; out[`회차재료비항목_${k}`] = x.mats; out[`회차경비항목_${k}`] = x.exps;
     });
     out._phaseCount = per.length;
+    out._phaseChanged = per.map(x => x.changed);   // 회차 기간 안에 단가가 바뀌는 사람이 있으면 「선투자(단가변경)」 틀로
     delete out.__in; delete out.__ex;
     return out;
   }
@@ -413,57 +422,63 @@
     });
   }
   // ---- 분할계약 회차 시트: 양식의 「선투자」 시트를 회차마다 「선투자 1차」 … 로 복제 (채우기 전에) ----
-  //  자리표시 {{회차….이름}} → {{회차…_k.이름}}, 요약표에서 이번 회차 열(머리글 {{회차.열k}} 의 열)은 배경색, 회차가 없으면 시트를 뺌
-  const PHASE_SHEET = "선투자";
+  //  틀: 「선투자」(단순 열), 「선투자(단가변경)」(있으면 — 원가상세처럼 최초 · 1차 · 2차 변경 열, 그 회차 기간 안에 단가가 바뀌는 사람이 있을 때)
+  //  자리표시 {{회차….이름}} → {{회차…_k.이름}}, 요약표에서 이번 회차 열(머리글 {{회차.열k}} 의 열)은 배경색, 회차가 없으면 틀 시트를 뺌
+  const PHASE_SHEET = "선투자", PHASE_SPLIT_SHEET = "선투자(단가변경)";
   const HI_FILL = { head: "FFBDD7EE", body: "FFDDEBF7" };   // 이번 회차 열 (머리글 · 칸)
   function clonePhaseSheets(files, names, vals, find, text, shared) {
     const enc = x => new TextEncoder().encode(x);
     const wbName = find("xl/workbook.xml"), relName = find("xl/_rels/workbook.xml.rels"), ctName = find("[Content_Types].xml");
     if (!wbName || !relName) return;
     let wb = text(wbName), rels = text(relName), ct = ctName ? text(ctName) : "";
-    const tags = wb.match(/<sheet\b[^>]*\/>/g) || [];
-    const idx = tags.findIndex(t => X.xmlUnesc((/\bname="([^"]*)"/.exec(t) || [])[1] || "") === PHASE_SHEET);
-    if (idx < 0) return;
-    const tag = tags[idx], rid = (/\br:id="([^"]+)"/.exec(tag) || [])[1];
-    const relTag = (rels.match(/<Relationship\b[^>]*\/>/g) || []).find(r => (/\bId="([^"]+)"/.exec(r) || [])[1] === rid);
-    if (!relTag) return;
-    const target = (/\bTarget="([^"]+)"/.exec(relTag) || [])[1] || "";
-    const sheetPath = find(target.startsWith("/") ? target.slice(1) : `xl/${target}`);
-    if (!sheetPath) return;
-    const n = Math.max(0, Math.min(MAX_PHASE_COLS, num(vals._phaseCount)));
-    const src = text(sheetPath);
-    // 이번 회차 열: 머리글 칸 {{회차.열1}} 의 열부터 / 칠할 줄: 그 열에 회차 자리표시가 있는 줄 사이 (합계 줄 포함)
+    const tags = wb.match(/<sheet\b[^>]*\/>/g) || [], relTags = rels.match(/<Relationship\b[^>]*\/>/g) || [];
     const cellsOf = xml => (xml.match(CELL) || []).map(cXml => {
       const ctag = /^<c\b[^>]*?\/?>/.exec(cXml)[0], ref = /\br="([A-Z]+)(\d+)"/.exec(ctag);
       return { cXml, ctag, col: ref ? ref[1] : "", row: ref ? Number(ref[2]) : 0, t: cellText(cXml, (/\st="([^"]*)"/.exec(ctag) || [])[1], shared) };
     });
-    const all = cellsOf(src), head = all.find(c => c.t && /^\s*\{\{\s*회차\.열1\s*\}\}\s*$/.test(c.t));
-    const col0 = head ? colNo(head.col) : 0, remCol = col0 + MAX_PHASE_COLS;   // 요약표: 회차 열 col0 … col0+4, 그다음 열 = 잔액
+    const tplOf = name => {
+      const idx = tags.findIndex(t => X.xmlUnesc((/\bname="([^"]*)"/.exec(t) || [])[1] || "") === name);
+      if (idx < 0) return null;
+      const tag = tags[idx], rid = (/\br:id="([^"]+)"/.exec(tag) || [])[1];
+      const relTag = relTags.find(r => (/\bId="([^"]+)"/.exec(r) || [])[1] === rid);
+      const target = relTag ? (/\bTarget="([^"]+)"/.exec(relTag) || [])[1] || "" : "";
+      const sheetPath = relTag && find(target.startsWith("/") ? target.slice(1) : `xl/${target}`);
+      if (!sheetPath) return null;
+      const src = text(sheetPath), all = cellsOf(src), head = all.find(c => c.t && /^\s*\{\{\s*회차\.열1\s*\}\}\s*$/.test(c.t));
+      const col0 = head ? colNo(head.col) : 0;
+      return { idx, tag, relTag, sheetPath, src, all, col0, remCol: col0 + MAX_PHASE_COLS };   // 요약표: 회차 열 col0 … col0+4, 그다음 열 = 잔액
+    };
+    const base = tplOf(PHASE_SHEET);
+    if (!base) return;
+    const split = tplOf(PHASE_SPLIT_SHEET), tpls = [base, split].filter(Boolean);
+    const n = Math.max(0, Math.min(MAX_PHASE_COLS, num(vals._phaseCount)));
     // 꾸밈: 원래 칸 꾸밈(s)에 배경만 바꾼 꾸밈을 styles.xml 에 더함 (같은 것은 한 번)
     const stName = find("xl/styles.xml");
     let st = stName ? text(stName) : "";
     const made = {};
+    const XF = /<xf\b[^>]*\/>|<xf\b[^>]*>[\s\S]*?<\/xf>/g;
     const hiStyle = (sId, kind) => {
       const key = `${sId}:${kind}`;
       if (made[key] !== undefined || !st) return made[key];
       const fm = /<fills\b[^>]*>([\s\S]*?)<\/fills>/.exec(st), xm = /<cellXfs\b[^>]*>([\s\S]*?)<\/cellXfs>/.exec(st);
       if (!fm || !xm) return undefined;
-      const fills = fm[1].match(/<fill\b[^>]*\/>|<fill\b[^>]*>[\s\S]*?<\/fill>/g) || [], xfs = xm[1].match(/<xf\b[^>]*\/>|<xf\b[^>]*>[\s\S]*?<\/xf>/g) || [];
-      const base = xfs[Number(sId) || 0] || "<xf/>";
+      const fills = fm[1].match(/<fill\b[^>]*\/>|<fill\b[^>]*>[\s\S]*?<\/fill>/g) || [], xfs = xm[1].match(XF) || [];
       const fillXml = `<fill><patternFill patternType="solid"><fgColor rgb="${HI_FILL[kind]}"/><bgColor indexed="64"/></patternFill></fill>`;
       let fillId = fills.indexOf(fillXml);
       if (fillId < 0) { fillId = fills.length; fills.push(fillXml); st = st.replace(fm[0], `<fills count="${fills.length}">${fills.join("")}</fills>`); }
-      const xf = base.replace(/\s+fillId="\d+"/, "").replace(/\s+applyFill="\d+"/, "").replace(/^<xf\b/, `<xf fillId="${fillId}" applyFill="1"`);
-      const xm2 = /<cellXfs\b[^>]*>([\s\S]*?)<\/cellXfs>/.exec(st), list = xm2[1].match(/<xf\b[^>]*\/>|<xf\b[^>]*>[\s\S]*?<\/xf>/g) || [];
+      const xf = (xfs[Number(sId) || 0] || "<xf/>").replace(/\s+fillId="\d+"/, "").replace(/\s+applyFill="\d+"/, "").replace(/^<xf\b/, `<xf fillId="${fillId}" applyFill="1"`);
+      const xm2 = /<cellXfs\b[^>]*>([\s\S]*?)<\/cellXfs>/.exec(st), list = xm2[1].match(XF) || [];
       list.push(xf);
       st = st.replace(xm2[0], `<cellXfs count="${list.length}">${list.join("")}</cellXfs>`);
       return (made[key] = list.length - 1);
     };
-    const rowsWith = col => all.filter(c => colNo(c.col) === col && c.t && /\{\{\s*회차\./.test(c.t)).map(c => c.row);
-    const clone = k => {
-      const hc = col0 ? col0 + k - 1 : 0, rs = hc ? rowsWith(hc) : [], r0 = rs.length ? Math.min(...rs) : 0, r1 = rs.length ? Math.max(...rs) : -1;
+    const clone = (k, T) => {
+      const { all, col0, remCol } = T;
+      const hc = col0 ? col0 + k - 1 : 0;
+      const rs = hc ? all.filter(c => colNo(c.col) === hc && c.t && /\{\{\s*회차\./.test(c.t)).map(c => c.row) : [];
+      const r0 = rs.length ? Math.min(...rs) : 0, r1 = rs.length ? Math.max(...rs) : -1;
       const sumEnd = r1 >= 0 ? Math.max(r1, ...all.filter(c => colNo(c.col) === hc && c.row > r1 && /<f\b/.test(c.cXml) && c.row <= r1 + 3).map(c => c.row)) : -1;   // 요약표 바로 아래 합계 줄까지
-      return src.replace(CELL, cXml => {
+      return T.src.replace(CELL, cXml => {
         const ctag = /^<c\b[^>]*?\/?>/.exec(cXml)[0], ref = /\br="([A-Z]+)(\d+)"/.exec(ctag), type = (/\st="([^"]*)"/.exec(ctag) || [])[1];
         let out = cXml;
         const t = cellText(cXml, type, shared);
@@ -476,44 +491,55 @@
         if (hc && rr >= r0 && rr <= sumEnd && cc > hc && cc < remCol) return "";
         if (hc && rr >= r0 && rr <= sumEnd && cc === remCol && remCol !== hc + 1) {
           const to = colName(hc + 1);
-          out = out.replace(/\br="[A-Z]+(\d+)"/, `r="${to}$1"`).replace(/(<f\b[^>]*>)([\s\S]*?)(<\/f>)/, (m, a, fx, z) => a + X.xmlEsc(Fm.mapRefs(X.xmlUnesc(fx), t => {
+          out = out.replace(/\br="[A-Z]+(\d+)"/, `r="${to}$1"`).replace(/(<f\b[^>]*>)([\s\S]*?)(<\/f>)/, (m, a, fx, z) => a + X.xmlEsc(Fm.mapRefs(X.xmlUnesc(fx), tk => {
             const cl = x => x && Object.assign({}, x, { c: x.c === remCol ? hc + 1 : x.c >= hc + 1 && x.c < remCol ? hc : x.c });   // SUM(F:J) → SUM(F:이번 회차), 잔액 열 합계는 옮긴 열
-            return { a: cl(t.a), b: cl(t.b) };
+            return { a: cl(tk.a), b: cl(tk.b) };
           })) + z).replace(/<v>[\s\S]*?<\/v>/, "");
         }
-        if (ref && hc && cc === hc && rr >= r0 && rr <= sumEnd) {
-          const sId = (/\bs="(\d+)"/.exec(out) || [])[1] || "0", ns = hiStyle(sId, Number(ref[2]) === r0 ? "head" : "body");
+        if (hc && cc === hc && rr >= r0 && rr <= sumEnd) {
+          const sId = (/\bs="(\d+)"/.exec(out) || [])[1] || "0", ns = hiStyle(sId, rr === r0 ? "head" : "body");
           if (ns !== undefined) out = /\bs="\d+"/.test(out) ? out.replace(/\bs="\d+"/, `s="${ns}"`) : out.replace(/^<c\b/, `<c s="${ns}"`);
         }
         return out;
       }).replace(/\s+tabSelected="[01]"/g, "");
     };
-    // 새 시트 파일 · 관계 · 시트 목록
-    const dir = sheetPath.replace(/[^/]+$/, ""), ids = (wb.match(/\bsheetId="(\d+)"/g) || []).map(x => Number(x.replace(/\D/g, "")));
-    let maxId = Math.max(0, ...ids), newTags = [], newRels = [], newCt = [];
+    // 새 시트 파일 · 관계 · 시트 목록: 첫 틀 자리에 회차 시트를 넣고 틀은 모두 뺌
+    const changed = vals._phaseChanged || [];
+    const dir = base.sheetPath.replace(/[^/]+$/, ""), ids = (wb.match(/\bsheetId="(\d+)"/g) || []).map(x => Number(x.replace(/\D/g, "")));
+    let maxId = Math.max(0, ...ids);
+    const newTags = [], newRels = [], newCt = [];
     for (let k = 1; k <= n; k++) {
+      const T = split && changed[k - 1] ? split : base;
       const file = `${dir}phase_${k}.xml`, id = `rIdPhase${k}`, nm = `${PHASE_SHEET} ${k}차`;
-      files[file] = enc(clone(k)); names.push(file);
-      newTags.push(tag.replace(/\bname="[^"]*"/, `name="${X.xmlEsc(nm)}"`).replace(/\bsheetId="\d+"/, `sheetId="${++maxId}"`).replace(/\br:id="[^"]+"/, `r:id="${id}"`));
-      newRels.push(relTag.replace(/\bId="[^"]+"/, `Id="${id}"`).replace(/\bTarget="[^"]+"/, `Target="/${file}"`));
+      files[file] = enc(clone(k, T)); names.push(file);
+      newTags.push(base.tag.replace(/\bname="[^"]*"/, `name="${X.xmlEsc(nm)}"`).replace(/\bsheetId="\d+"/, `sheetId="${++maxId}"`).replace(/\br:id="[^"]+"/, `r:id="${id}"`).replace(/\s+state="[^"]*"/, ""));
+      newRels.push(base.relTag.replace(/\bId="[^"]+"/, `Id="${id}"`).replace(/\bTarget="[^"]+"/, `Target="/${file}"`));
       newCt.push(`<Override PartName="/${file}" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`);
     }
-    wb = wb.replace(tag, newTags.join(""));
-    // 시트 번호(localSheetId)로 붙은 이름(인쇄 영역 등): 뒤 시트는 번호를 옮기고, 선투자 시트 것은 회차마다
+    const first = Math.min(...tpls.map(T => T.idx)), gone = new Set(tpls.map(T => T.idx));
+    tpls.forEach(T => { wb = wb.replace(T.tag, T.idx === first ? "\u0000PH\u0000" : ""); });
+    wb = wb.replace("\u0000PH\u0000", newTags.join(""));
+    // 시트 번호(localSheetId)로 붙은 이름(인쇄 영역 등): 틀 시트 것은 빼고, 뒤 시트는 번호를 옮김
     wb = wb.replace(/<definedName\b[^>]*>[\s\S]*?<\/definedName>/g, dn => {
       const m = /\blocalSheetId="(\d+)"/.exec(dn);
       if (!m) return dn;
       const L = Number(m[1]);
-      if (L > idx) return dn.replace(m[0], `localSheetId="${L + n - 1}"`);
-      if (L < idx) return dn;
-      return Array.from({ length: n }, (_, j) => dn.replace(m[0], `localSheetId="${idx + j}"`).replace(/('?)선투자\1!/g, `'${PHASE_SHEET} ${j + 1}차'!`)).join("");
+      if (gone.has(L)) return "";
+      if (L < first) return dn;
+      return dn.replace(m[0], `localSheetId="${L - [...gone].filter(g => g < L).length + n}"`);
     }).replace(/<definedNames>\s*<\/definedNames>/, "");
     files[wbName] = enc(wb);
-    files[relName] = enc(rels.replace(relTag, newRels.join("")));
-    if (ctName) { const ov = (ct.match(/<Override\b[^>]*\/>/g) || []).find(o => o.toLowerCase().includes(`partname="/${sheetPath.toLowerCase()}"`)); files[ctName] = enc(ov ? ct.replace(ov, newCt.join("")) : ct.replace("</Types>", `${newCt.join("")}</Types>`)); }
+    tpls.forEach(T => { rels = rels.replace(T.relTag, T === base ? newRels.join("") : ""); });
+    files[relName] = enc(rels);
+    if (ctName) {
+      tpls.forEach(T => {
+        const ov = (ct.match(/<Override\b[^>]*\/>/g) || []).find(o => o.toLowerCase().includes(`partname="/${T.sheetPath.toLowerCase()}"`));
+        ct = ov ? ct.replace(ov, T === base ? newCt.join("") : "") : T === base ? ct.replace("</Types>", `${newCt.join("")}</Types>`) : ct;
+      });
+      files[ctName] = enc(ct);
+    }
     if (stName && st) files[stName] = enc(st);
-    delete files[sheetPath];
-    names.splice(names.indexOf(sheetPath), 1);
+    tpls.forEach(T => { delete files[T.sheetPath]; names.splice(names.indexOf(T.sheetPath), 1); });
   }
 
   // 시트 칸 읽기 → { "A1": { v, f } } (수식 계산용)

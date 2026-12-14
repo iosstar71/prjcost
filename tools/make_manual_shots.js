@@ -249,7 +249,9 @@ const has = c => { try { execFileSync("which", [c], { stdio: "ignore" }); return
       await png("review.pdf", 2, "21_review_detail");
       // 분할계약 회차 시트(선투자 2차) — 첫 줄이 "분할계약 2차" 인 쪽
       const pages = Number((/Pages:\s+(\d+)/.exec(execFileSync("pdfinfo", [path.join(tmp, "review.pdf")]).toString()) || [])[1] || 0);
-      for (let i = 1; i <= pages; i++) if (/^분할계약 2차/.test(execFileSync("pdftotext", ["-f", String(i), "-l", String(i), path.join(tmp, "review.pdf"), "-"]).toString().trim())) { await png("review.pdf", i, "21b_review_phase"); break; }
+      const firstLine = i => execFileSync("pdftotext", ["-f", String(i), "-l", String(i), path.join(tmp, "review.pdf"), "-"]).toString().trim();
+      for (let i = 1; i <= pages; i++) if (/^분할계약 2차/.test(firstLine(i))) { await png("review.pdf", i, "21b_review_phase"); break; }
+      for (let i = 1; i <= pages; i++) if (/^분할계약 1차/.test(firstLine(i))) { await png("review.pdf", i, "21c_review_phase_split"); break; }   // 1차: 회차 안에서 단가가 바뀜 → 최초 · 1차 · 2차 변경 열
       await png("report.pdf", 1, "22_report");
     } else console.log("  [SKIP] Excel pictures (soffice / pdftoppm not found)");
     fs.rmSync(tmp, { recursive: true, force: true });
