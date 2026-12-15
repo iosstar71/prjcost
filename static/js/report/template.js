@@ -203,7 +203,8 @@
       out[`회차내부인력_${k}`] = x.inn; out[`회차외주인력_${k}`] = x.ext; out[`회차재료비항목_${k}`] = x.mats; out[`회차경비항목_${k}`] = x.exps;
     });
     out._phaseCount = per.length;
-    out._phaseChanged = per.map(x => x.changed);   // 회차 기간 안에 단가가 바뀌는 사람이 있으면 「선투자(단가변경)」 틀로
+    out._phaseChanged = per.map(x => x.changed);
+    out._phasePrefix = PC.Model.phaseSheetPrefix(project);   // 회차 시트 이름: 「선투자 1차」 또는 「분할계약 1차」 (프로젝트의 분할계약 구분)   // 회차 기간 안에 단가가 바뀌는 사람이 있으면 「선투자(단가변경)」 틀로
     delete out.__in; delete out.__ex;
     return out;
   }
@@ -510,7 +511,7 @@
     const newTags = [], newRels = [], newCt = [];
     for (let k = 1; k <= n; k++) {
       const T = split && changed[k - 1] ? split : base;
-      const file = `${dir}phase_${k}.xml`, id = `rIdPhase${k}`, nm = `${PHASE_SHEET} ${k}차`;
+      const file = `${dir}phase_${k}.xml`, id = `rIdPhase${k}`, nm = `${vals._phasePrefix || PHASE_SHEET} ${k}차`;
       files[file] = enc(clone(k, T)); names.push(file);
       newTags.push(base.tag.replace(/\bname="[^"]*"/, `name="${X.xmlEsc(nm)}"`).replace(/\bsheetId="\d+"/, `sheetId="${++maxId}"`).replace(/\br:id="[^"]+"/, `r:id="${id}"`).replace(/\s+state="[^"]*"/, ""));
       newRels.push(base.relTag.replace(/\bId="[^"]+"/, `Id="${id}"`).replace(/\bTarget="[^"]+"/, `Target="/${file}"`));

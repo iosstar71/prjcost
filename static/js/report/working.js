@@ -11,6 +11,8 @@
   const { num, isBlank, pyRound, normalizeYm } = PC;
 
   const FORMAT = "PMHubCost.WorkingReview", SCHEMA = 1;
+  const CTYPE = [{ v: "advance", t: "선투자" }, { v: "contract", t: "고객 분할계약" }];   // 사업개요 '분할계약 구분' (Model.CONTRACT_TYPES 와 같은 값, 칸에는 짧은 이름)
+  const ctLabel = v => (v === "contract" ? "고객 분할계약" : "선투자");
   const SH = { guide: "안내", info: "사업개요", staff: "원가상세", exp: "경비", phase: "분할계약", pexp: "분할계약_경비", check: "검증", lists: "_목록", meta: "_정보" };
   const HEAD = 4, FIRST = 5, SPARE = 10, MAX_PHASES = 5;
   const YELLOW = "FFF4C2", GRAY = "E8EDF3", DARK = "CBD5E1";
@@ -79,7 +81,8 @@
       ["L_dept", "부서", st.departments || []],
       ["L_expkind", "경비 구분", ["일반경비", "기타경비"]],
       ["L_yn", "인비례", ["Y", "N"]],
-      ["L_account", "경비 계정", (st.expense_accounts || []).filter(a => a.category === "general").map(a => a.account)]
+      ["L_account", "경비 계정", (st.expense_accounts || []).filter(a => a.category === "general").map(a => a.account)],
+      ["L_ctype", "분할계약 구분", CTYPE.map(x => x.t)]
     ].map(([name, t, vals]) => ({ name, t, vals: vals.map(String).filter(Boolean) }));
     const listRows = Math.max(1, ...L.map(x => x.vals.length));
     const listSheet = { name: SH.lists, hidden: true, rows: [{ cells: L.map(x => c(x.t)) }].concat(Array.from({ length: listRows }, (_, k) => ({ cells: L.map(x => c(x.vals[k] === undefined ? "" : x.vals[k])) }))) };
@@ -237,7 +240,8 @@
     const b = calc.summary.breakdown || {};
     const infoRows = [
       ["프로젝트 ID", c(p.project_id || "", "pg")], ["프로젝트명", c(p.project_name || "", "in")], ["고객사", c(p.client_name || "", "in")], ["PM", c(p.pm_name || "", "in")], ["영업대표", c(p.sales_rep || "", "in")],
-      ["시작", c(p.start_date || "", "inText")], ["종료", c(p.end_date || "", "inText")], ["계약 매출", c(num(p.contract_revenue), "inMoney")]
+      ["시작", c(p.start_date || "", "inText")], ["종료", c(p.end_date || "", "inText")], ["계약 매출", c(num(p.contract_revenue), "inMoney")],
+      ["분할계약 구분", c(ctLabel(p.contract_type), "in")]
     ];
     const R0 = 4, iRev = R0 + 7, iCost = R0 + infoRows.length + 2;
     const costRows = [
@@ -251,6 +255,7 @@
     const iSum = iCost + costRows.length;
     const infoSheet = {
       name: SH.info, protect: true, freeze: false, cols: [18, 30],
+      validations: [dv("L_ctype", `B${R0 + infoRows.findIndex(([l]) => l === "분할계약 구분")}`)].filter(Boolean),
       rows: [
         { cells: [c("사업개요", "title")] },
         { cells: [c("노랑 칸만 고칩니다. 원가는 시트 수식으로 본 참고값 — 올리면 프로그램이 다시 계산합니다.", "note")] },
@@ -452,6 +457,13 @@
     const months = data.months.length ? data.months : calc.months;
 
     // 사업개요
+    // 분할계약 구분 (선투자 · 고객 분할계약 — 프로젝트 하나)
+    if ("분할계약 구분" in data.info) {
+      const raw = txt(data.info["분할계약 구분"]), hit = CTYPE.find(x => x.t === raw || x.v === raw || x.t.startsWith(raw));
+      const cur = next.contract_type === "contract" ? "contract" : "advance";
+      if (raw && !hit) warnings.push(`분할계약 구분 '${raw}' 을(를) 알 수 없어 그대로 둡니다 (선투자 · 고객 분할계약 중 하나).`);
+      else if (hit && hit.v !== cur) { next.contract_type = hit.v; add("개요", "change", `분할계약 구분: ${ctLabel(cur)} → ${hit.t}`); }
+    }
     const IF = [["프로젝트명", "project_name"], ["고객사", "client_name"], ["PM", "pm_name"], ["영업대표", "sales_rep"], ["시작", "start_date"], ["종료", "end_date"], ["계약 매출", "contract_revenue", true]];
     IF.forEach(([label, key, isNum]) => {
       if (!(label in data.info)) return;

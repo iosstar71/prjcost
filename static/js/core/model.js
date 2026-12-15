@@ -192,7 +192,7 @@
     ["vendor_rates", "systems"].forEach(k => { if (!Array.isArray(st[k])) st[k] = []; });
     return {
       project_id: id || `PRJ-${y}-NEW`, project_name: "신규 프로젝트", client_name: "", pm_name: "", sales_rep: "", description: "",
-      date_mode: "month", start_date: `${y}-01`, end_date: `${y}-06`, contract_revenue: 0, target_hurdle_rate: 18.0,
+      date_mode: "month", start_date: `${y}-01`, end_date: `${y}-06`, contract_revenue: 0, target_hurdle_rate: 18.0, contract_type: "advance",
       min_internal_ratio: 0, min_internal_basis: "mm",
       settings: st,
       internal_labor: [], external_labor: [], general_expenses: [], custom_costs: [], phases: [], estimate: emptyEstimate(), versions: [], scenarios: [], change_notes: {}, dept_revenue: {}, dept_common: {},
@@ -402,6 +402,7 @@
     ensureMmAccounts(out.settings);
     if (!Array.isArray(out.settings.areas)) out.settings.areas = defaultSettings().areas;
     ["internal_labor", "external_labor", "general_expenses", "custom_costs", "phases"].forEach(k => { if (!Array.isArray(out[k])) out[k] = []; });
+    out.contract_type = out.contract_type === "contract" ? "contract" : "advance";   // 분할계약 구분 (프로젝트 하나): 선투자(기본) · 고객 분할계약
     // 단가변경은 기준정보(내부 직급 · 외주업체 단가의 1차 · 2차 변경월 · 단가)뿐
     //  예전 사람별 승진(promotions, v4) · 인상(rate_changes, v0.9.1)은 더 쓰지 않음 — 열 때 알리고(legacyNote) 지움
     const list = v => (Array.isArray(v) ? v : []).filter(r => r && (!isBlank(r.rate) || r.grade));
@@ -743,6 +744,10 @@
     });
   }
 
-  PC.Model = { usableLevels, isLevelOff, FEATURES, FEATURE_IDS, ADV_DIST, BASIC_DIST, allFeatures, feat, featureUse, featureNote, unknownRefs, fixUnknownRefs, normalizeSnap, masterSnapshotOf, snapDiffers, countRateSyncDiffs, syncRateSnapshots, ensureRateSnapshots, changeMonths, ensureStaffIds, isTempEmp, isPlaceholderName, renameTempEmp, empNameConflicts, splitRow, masterGap, PROJECT_ONLY, masterOf, masterChanges, mergeMaster, multiDept, VERSION_NAMES, SCENARIO_NAMES, snapshot, nextVersionName, nextScenarioName, restoreVersion, restoreScenario, CATEGORIES, isMmCategory, defaultSettings, newProject, sampleProject, normalize, fromTemplateRows, emptyEstimate, legacyNote };
+  // 분할계약 구분 (프로젝트 하나 — 회차마다 고르지 않음): 선투자 = 자사 선행투자(계약 전, 회차 매출은 예상), 고객 분할계약 = 고객과 맺은 계약을 회차로 나눔
+  const CONTRACT_TYPES = [{ v: "advance", t: "선투자 (자사 선행투자)" }, { v: "contract", t: "고객 분할계약" }];
+  const isAdvance = p => !p || p.contract_type !== "contract";
+  const phaseSheetPrefix = p => (isAdvance(p) ? "선투자" : "분할계약");
+  PC.Model = { CONTRACT_TYPES, isAdvance, phaseSheetPrefix, usableLevels, isLevelOff, FEATURES, FEATURE_IDS, ADV_DIST, BASIC_DIST, allFeatures, feat, featureUse, featureNote, unknownRefs, fixUnknownRefs, normalizeSnap, masterSnapshotOf, snapDiffers, countRateSyncDiffs, syncRateSnapshots, ensureRateSnapshots, changeMonths, ensureStaffIds, isTempEmp, isPlaceholderName, renameTempEmp, empNameConflicts, splitRow, masterGap, PROJECT_ONLY, masterOf, masterChanges, mergeMaster, multiDept, VERSION_NAMES, SCENARIO_NAMES, snapshot, nextVersionName, nextScenarioName, restoreVersion, restoreScenario, CATEGORIES, isMmCategory, defaultSettings, newProject, sampleProject, normalize, fromTemplateRows, emptyEstimate, legacyNote };
   if (typeof module !== "undefined" && module.exports) module.exports = PC.Model;
 })(typeof window !== "undefined" ? window : globalThis);

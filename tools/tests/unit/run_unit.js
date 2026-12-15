@@ -370,6 +370,10 @@ eq("monthRange reversed → start month only", PC.monthRange("2026-05", "2026-02
     eq(`phase sheets (${tplName.includes("고정") ? "fixed" : "changing"} rates): one per phase, phase cost = program, remainder next to this phase, this phase highlighted, none without phases`,
       [sheetNames(phZ).filter(n => n.startsWith("선투자")), sameCost, phF.unknown, phF.check.failed.length, X.xmlUnesc((/<f>([^<]*)<\/f>/.exec(cellOf(ph2, "H5")) || [])[1] || ""), cellOf(ph2, "I5").includes("<f>"), sOf(ph2, "G5") !== sOf(ph2, "F5"), noNames.some(n => n.startsWith("선투자")), noPh.unknown],
       [["선투자 1차", "선투자 2차", "선투자 3차"], [true, true, true], [], 0, "E5-SUM(F5:G5)", false, true, false, []]);
+    // v1.13.0: 분할계약 구분이 '고객 분할계약' 이면 회차 시트 이름이 「분할계약 1차」 …
+    const pc = Object.assign(PC.clone(phP), { contract_type: "contract" });
+    const cNames = sheetNames(await X.unzip(await (await T.fill(fs.readFileSync(path.join(load.ROOT, "data", "templates", tplName)), T.values(pc, PC.Calc.calculateProjectCost(pc, pc.settings), {}))).blob.arrayBuffer()));
+    eq(`phase sheets (${tplName.includes("고정") ? "fixed" : "changing"} rates): customer contract → 분할계약 n차`, [cNames.filter(n => /^(선투자|분할계약) /.test(n))], [["분할계약 1차", "분할계약 2차", "분할계약 3차"]]);
     // 단가변경 양식: 회차 기간 안에 단가가 바뀌면(샘플 1차 — 3월 1차 변경) 원가상세처럼 최초 · 1차 · 2차 변경 열, 아니면 단순 열 / 회차 단계별 MM 합 = 전기간 단계별 MM
     const ph1 = td(Object.keys(phZ).find(n => n.endsWith("/phase_1.xml"))), splitOf = xml => /<f>M\d+\+N\d+\+O\d+<\/f>/.test(xml);
     const stepSum = key => phC.phases.reduce((a, x, i) => a + (pv[`회차내부인력_${i + 1}`] || []).reduce((t, r) => t + PC.num(r[key]), 0), 0);
@@ -713,6 +717,16 @@ eq("monthRange reversed → start month only", PC.monthRange("2026-05", "2026-02
     const ds = PC.Model.sampleProject(PC.Model.defaultSettings()), td = await trip(ds);
     eq("working review: round trip has no changes, check sheet matches program, date-mode sample too",
       [same.changes.length, same.warnings.length, chk.length > 3 && chk.every(Boolean), W.plan(ds, td.data, { calc: td.c }).changes.length], [0, 0, true, 0]);
+    // v1.13.0: 분할계약 구분 (프로젝트 하나) — 사업개요 칸으로 오가고, 고치면 바뀐 내용 1건, 모르는 값은 경고
+    {
+      const dc = JSON.parse(JSON.stringify(t.data)); dc.info["분할계약 구분"] = "고객 분할계약";
+      const rc = W.plan(p, dc, { stamp: "S1", calc: t.c });
+      const db = JSON.parse(JSON.stringify(t.data)); db.info["분할계약 구분"] = "계약함";
+      const rb = W.plan(p, db, { stamp: "S1", calc: t.c });
+      eq("contract type: default advance (normalize, new project), round trip 선투자, change → 고객 분할계약, unknown value warns",
+        [M.normalize({}).contract_type, M.normalize({ contract_type: "contract" }).contract_type, M.newProject(M.defaultSettings()).contract_type, t.data.info["분할계약 구분"], rc.next.contract_type, rc.changes.map(x => x.text), rb.next.contract_type || "advance", rb.warnings.length],
+        ["advance", "contract", "advance", "선투자", "contract", ["분할계약 구분: 선투자 → 고객 분할계약"], "advance", 1]);
+    }
     // 투입 통계 (사업개요 D~J): 인건비는 원가 (참고) 와 같고, 합계 = 내부 + 외주
     const info = t.sh.find(x => x.name === W.SH.info).rows, at = (r, ci) => info[r - 1].cells[ci].v;
     const byLabel = l => info.find(r => r.cells[0] && r.cells[0].v === l).cells[1].v;

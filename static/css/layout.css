@@ -1778,3 +1778,5 @@ table.grid th.feat-off { color: var(--muted); opacity: .6; font-size: var(--fs-2
 .ph-help { width: 20px; height: 20px; padding: 0; border: 1px solid var(--line-strong); border-radius: 50%; background: transparent; color: var(--muted); font-size: var(--fs-xs); font-weight: 700; line-height: 18px; cursor: pointer; }
 .ph-help:hover, .ph-help:focus-visible { border-color: var(--primary); color: var(--primary); }
 @media print { .ph-help { display: none; } }
+/* 분할계약 구분 (프로젝트 하나 — 선투자 · 고객 분할계약) */
+.phase-type { display: inline-flex; align-items: center; gap: 6px; margin-right: 8px; font-size: var(--fs-sm); color: var(--text-sub); white-space: nowrap; }

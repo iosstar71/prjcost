@@ -378,8 +378,9 @@
         </div></th>`;
     }).join("");
 
+    const adv = M.isAdvance(p);   // 선투자: 회차 매출은 예상(미계약)
     const revRow = `<tr class="rev-row">
-      <td class="l"><b>계약 매출</b></td>
+      <td class="l"><b>계약 매출</b>${adv && phases.length ? '<div class="muted fs-xs">회차 = 예상 매출 (미계약)</div>' : ""}</td>
       <td class="num col-base">${amtPct(`<b>${baseAmt(s.revenue, p)}</b>`)}</td>
       
       ${visIdx.map(i => `<td class="phase-edit-cell">${inp(`phases.${i}.revenue`, phases[i].revenue, { money: true, cls: "phase-rev-inp", label: `${i + 1}회차 매출` })}</td>`).join("")}
@@ -465,7 +466,8 @@
       <p class="phase-exp-note">${icon("info")}<b>회차별 금액배정을 해제하려면 [경비] 탭에서 그 경비의 분배 방식을 바꾸세요.</b> 이 화면에서는 해제할 수 없습니다.</p>
       <div class="tbl-wrap"><table class="phase-exp"><thead><tr><th class="l">경비</th><th>분배</th><th>합계</th>${phases.map((_, k) => `<th>${k + 1}회차</th>`).join("")}</tr></thead><tbody>${expBody}</tbody></table></div></section>` : "";
 
-    const actions = (hasDetails && phases.length ? foldChip(anyOpen ? "모두 접기" : "모두 펼치기", "toggleCompAll", ["phase"], anyOpen, "원가 구성 세부 항목 전체 펼치기/접기") : "")
+    const typeSel = `<label class="phase-type" title="선투자: 계약 전 자사 선행투자 — 회차 매출은 예상(미계약). 고객 분할계약: 고객과 맺은 계약을 회차로 나눔. 사업검토서 회차 시트 이름이 「선투자 n차」 · 「분할계약 n차」로 바뀝니다">분할계약 구분 ${sel("contract_type", p.contract_type || "advance", M.CONTRACT_TYPES, { label: "분할계약 구분" })}</label>`;
+    const actions = typeSel + (hasDetails && phases.length ? foldChip(anyOpen ? "모두 접기" : "모두 펼치기", "toggleCompAll", ["phase"], anyOpen, "원가 구성 세부 항목 전체 펼치기/접기") : "")
       + (full ? `<button class="btn primary sm" disabled title="최대 5회차">${icon("plus")}회차 추가</button>` : btn("회차 추가", "addRow", ["phases"], "primary sm", "", "plus"));
 
     return head("split", "분할계약", revBal && phases.length ? `회차 매출 합이 계약 매출보다 ${baseAmt(Math.abs(revBal), p)} ${revBal > 0 ? "적습니다" : "많습니다"}` : "최대 5회차 · 원가 구성 계층 × [전체 예산 | 회차별 | 잔액(미배정)] 자동 연동 (경비 수기 조정·이월은 [경비] 탭 반영)", actions)

@@ -24,6 +24,7 @@
 | versions[] | 버전(기준선): no · name(초기 계획 · 실계약 …) · memo · saved_at · data(그때의 프로젝트 자료 — versions 는 빼고) |
 | change_notes | 버전 비교 [인력 변경]의 변경 사유 — { 인력ID: 한 줄 } (빈 값은 지움). 버전을 저장하면 그 버전의 data 에도 함께 |
 | general_expenses[] · custom_costs[] | name · dept(비우면 공통) · dist_mode(`equal_total` 총액 균등 / `fill_all` 매달 같은 금액 / `manual` 달마다 / `by_phase` 회차별 금액) · total_input · unit_input · monthly{} · phase_amounts[](by_phase — 회차 순서의 금액, 회차를 지우면 같은 칸도 지움) · memo |
+| contract_type | 분할계약 구분 (v1.13.0, 프로젝트 하나 — 회차마다 고르지 않음): `advance` 선투자(자사 선행투자 · 계약 전, 기본) · `contract` 고객 분할계약. 없거나 다른 값이면 `advance`. 계산에는 쓰지 않음 — 화면 · 사업검토서 회차 시트 이름(「선투자 n차」 · 「분할계약 n차」) · 종합보고서 · 작업용 사업검토서(사업개요 `분할계약 구분`)의 표시. Prism 은 선투자 회차를 인식 이익 0 으로 봄 |
 | phases[] (최대 5) | title · start_ym · end_ym(계산은 월) · start_date · end_date(date_mode 가 `date` 일 때 입력 — 고치면 월도 맞춤) · end_share(0~1, 다음 회차가 같은 달에 시작할 때 그 달의 이 회차 몫 — 비우면 예전처럼 두 회차 모두 그 달 전체. 뒤 회차 화면의 '시작 달 몫'은 1 − 이 값으로 보여 주고 따로 저장하지 않음. 마지막 회차가 프로젝트 끝 달보다 앞선 달에 끝나면 그 달의 몫 — 나머지는 미배정) · revenue · override_cost(비우면 기간 원가 합) · dept_revenue{부서: 원}(회차 × 부서 매출) |
 | estimate | estimate_no · estimate_date · note · applied_to_revenue · labor[{role, level, site, mm(견적 MM), unit_price(비우면 제안 단가), memo}] · items[{item_name, spec, qty, unit_price, no_discount, memo}] (SW · HW 등) · discount_rate · discount2_rate(%, 공통 기본값) · stage_rates{pr|purchase: {근무지 또는 `-`(근무지 없음) · `_items`(할인 항목): %}}(단계 할인율 — 비우면 근무지 견적 할인율, 그다음 공통 할인율. 최초 견적은 할인 없음) · round_unit(절사 단위, 1 = 안 함) |
 
