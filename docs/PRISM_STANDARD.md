@@ -1,4 +1,4 @@
-# PM Hub Prism — IOSTAR-PM 제품군 표준 (다른 AI 작업용 참조 문서)
+# IOSTAR-PM Prism — IOSTAR-PM 제품군 표준 · Cost 연동 약속 (다른 AI 작업용 참조 문서)
 
 > **이 문서를 받은 AI 에게**
 > - Prism 을 고치거나 기능을 더할 때 **먼저 이 문서를 끝까지 읽고** 규칙을 지키세요.
@@ -7,7 +7,8 @@
 > - 규칙과 사용자의 지시가 다르면 **사용자의 지시**를 따르고, 어긋나는 점을 한 줄로 알리세요.
 > - 이 문서의 내용이 Prism 코드와 다르면 코드를 바로 바꾸지 말고, 다른 점을 사용자에게 알린 뒤 정하게 하세요.
 >
-> 기준: IOSTAR-PM Cost v1.7.1 · SimpleL v1.9.21 (2026-12) / Prism 확인본: v0.9.10
+> 기준: IOSTAR-PM Cost v1.13.1 · SimpleL v1.9.21 (2026-12) / Prism 확인본: **v0.23.1** (저장소 `iosstar71/iostar-pm-prism`, 2026-12-15 갱신)
+> Prism 쪽 원본 규칙은 Prism 저장소의 `CLAUDE.md` · `docs/ROADMAP_1.0.md` 입니다. **Cost 와의 연동은 §6A 가 최신 약속**이고, §2 · §3 · §8 · §11 의 '맞출 모양' 중 Prism 이 다르게 정한 것은 §11 에 적었습니다.
 
 ---
 
@@ -17,7 +18,7 @@
 |---|---|---|---|
 | SimpleL · Workgroup (IOSTAR-PM) | **A형** — 모듈이 많은 큰 프로그램 | JSON | Light · Dark · **Pop** |
 | **Cost** (IOSTAR-PM Cost) | **B형** — 작은 단일 화면 프로그램 | 엑셀(xlsx) | Light · Dark |
-| **Prism** (PM Hub Prism) | **B형** (Cost 와 같은 틀) | 엑셀 · CSV 를 읽어 분석 | Light · Dark |
+| **Prism** (IOSTAR-PM Prism) | **B형** (Cost 와 같은 틀) | 엑셀 · CSV 를 읽어 분석 | Light · Dark |
 
 - Prism 은 **Cost 가 저장한 프로젝트 엑셀을 모아 분석**하는 연계 프로그램입니다. 그래서 Cost 와 **겉모습(테마 · 꾸밈)** 과 **자료 형식(§6)** 을 반드시 맞춥니다.
 - **Pop 테마는 SimpleL 계열의 고유 테마입니다. Prism 에 넣지 않습니다.** Prism 의 테마는 Light · Dark 두 가지뿐입니다.
@@ -80,7 +81,7 @@ RELEASE_NOTES.md · README.txt
 |---|---|
 | **반드시** | ES 모듈(`import`/`export`) 금지 — file:// 에서 막힘. 일반 `<script src>` 로 불러옴 |
 | **반드시** | 파일 하나 = 즉시 실행 함수. 엄격 모드 |
-| **반드시** | **전역 이름은 하나만**: Prism 은 `PR` (Cost 는 `PC`). 파일마다 `PR.이름` 에 붙임 (`PR.Config` · `PR.Store` · `PR.Ui` · `PR.Views.dashboard` …). 지금의 `window.PrismXxx` · `var PrismXxx` 여러 개를 차례로 옮김 |
+| **반드시** | **전역 이름은 하나만**: Prism 은 `Prism` (v0.19 에서 정함 — 처음 안의 `PR` 대신. Cost 엔진은 `PC` 그대로). 처음 안: 파일마다 `PR.이름` 에 붙임 (`PR.Config` · `PR.Store` · `PR.Ui` · `PR.Views.dashboard` …). 지금의 `window.PrismXxx` · `var PrismXxx` 여러 개를 차례로 옮김 |
 | **반드시** | Node 시험에서도 불러오도록 `module.exports` 를 둠. 시험의 불러오기는 `tools/tests/load.js` 한 곳 |
 | **반드시** | 이벤트는 앱 파일 한 곳에서 문서 전체 위임으로 받음. 화면 HTML 은 속성만: 단추 · 체크 `data-act="처리기" data-args='["JSON 배열"]'`, 입력칸 `data-bind="상태.경로" data-type="num|text|…"` |
 | **반드시** | 상태는 `S`, 처리기는 `A` (`A[이름](...args)`). 바꾸기 전에 되돌리기 기록 → 바꾸고 → `render()` |
@@ -132,9 +133,22 @@ RELEASE_NOTES.md · README.txt
 
 ---
 
-## 6. Cost 연계 자료 형식 (Prism 이 읽는 것) — **가장 중요**
+## 6A. Cost ↔ Prism 연동 약속 (2026-12, Prism v0.20 ~ 0.23 에서 사용자와 정함) — **가장 중요**
 
-Cost 는 프로젝트를 저장할 때마다 아래 **통합용 시트**를 다시 만듭니다. Prism 은 **이 시트만** 읽습니다. 다시 불러오기용 숨김 시트(`State_Master` · 예전 `State_JSON`)와 보이는 v4 시트(`01_Project_Info` …)는 Cost 내부용이라 **읽지 않습니다**.
+| | 약속 |
+|---|---|
+| **반드시** | **계산은 Cost 엔진 하나.** Prism 은 Cost 의 `static/js` 파일 8개(`common/util.js` · `core/xlsx.js` · `model.js` · `calc.js` · `calc-sim.js` · `workbook.js` · `formula.js` · `report/working.js`)를 `prism/vendor/cost/` 로 **그대로 복사**해 씀 (Prism `tools/sync_cost_engine.py`, 고치지 않음). 같은 자료면 Cost 와 Prism 의 원가 · 이익률이 같음 — Prism 계약 시험(`tools/tests/contract_cost.js`) |
+| **반드시** | Cost 는 위 8개 파일의 **바깥 사용법**(함수 이름 · 인자 · 돌려주는 모양)을 바꾸면 `RELEASE_NOTES.md` 에 적음. Prism 은 다음 동기화 때 계약 시험으로 확인 |
+| **반드시** | **Prism 은 Cost 파일을 쓰지 않음.** Prism 에서 바꾼 계획(가상 프로젝트 · 시뮬레이션 · 실적 반영 계획 수정안)은 **Cost 작업용 사업검토서**(`PC.Working.build`)로 내보내고, Cost [엑셀 열기]가 미리 보기 · '엑셀 반영 전' 버전 저장 후 반영 |
+| **반드시** | Prism 은 `State_Master` 를 **Cost 엔진으로만** 읽어 보관(`meta.costState`)하고 시뮬레이션 · 작업용 사업검토서에 씀. 분석 숫자는 지금처럼 통합용 시트(§6). Prism 코드가 `State_Master` 를 따로 해석하거나 고쳐 쓰지 않음 |
+| **반드시** | 실적은 Prism 자료 (Prism 폴더 `actuals/<프로젝트ID>_실적.xlsx`). Cost 에는 실적을 넣지 않음. 경비 계정 집행 방식(매월 · 적립형 · 일괄)도 Prism 설정(`prism_설정.xlsx`) — Cost 에 넣지 않음 (단일 프로젝트 PM 에게 쓸모없는 항목) |
+| **반드시** | **분할계약 구분** `contract_type` (Cost v1.13.0, 프로젝트 하나): `advance` 선투자(기본) · `contract` 고객 분할계약. Cost 는 표시만(계산 그대로), Prism 은 선투자 회차를 인식 이익 0 · 고객 계약은 진행 기준으로 표시. Cost 파일에 값이 없으면(예전 파일) Prism 설정 → 선투자, Prism 에서 고른 값은 작업용 사업검토서 [사업개요] '분할계약 구분'으로 Cost 에 전달 |
+| **반드시** | 작업용 사업검토서 반영 규칙(Cost v1.13.1): 경비의 달별 금액과 회차 금액이 모두 바뀌었을 때 회차 칸이 **새 달별 금액의 회차 몫과 같으면 달별 금액**을 씀 (Prism 시뮬레이션 파일), 다르면 회차 금액 + 경고 |
+| 권장 | Cost 가 화면 · 양식만 바꾸는 버전은 Prism 동기화가 필요 없음. 8개 엔진 파일이 바뀐 버전은 Prism 에서 `sync_cost_engine.py` → 계약 시험 → 화면 시험 |
+
+## 6. Cost 연계 자료 형식 (Prism 이 읽는 것)
+
+Cost 는 프로젝트를 저장할 때마다 아래 **통합용 시트**를 다시 만듭니다. Prism 의 **분석 숫자는 이 시트에서만** 읽습니다. 숨김 시트 `State_Master`(예전 `State_JSON`)는 §6A 대로 Cost 엔진으로만 읽어 보관하고, 보이는 v4 시트(`01_Project_Info` …)는 읽지 않습니다.
 
 - 형식 확인: `00_Export_Meta` 의 `format = PMHubCost.Project`, `schema_version` (지금 **1.6**)
 - 모든 표의 첫 열 = 프로젝트ID, 한 줄 = 한 건 (세로로 긴 표)
@@ -270,7 +284,7 @@ try { const t = localStorage.getItem("prism.theme"); document.documentElement.da
 ; conf/app.ini (예)
 [app]
 brand=IOSTAR-PM
-display_name=PM Hub Prism
+display_name=IOSTAR-PM Prism
 edition_name=Prism
 version = 0.9.11
 default_lang=ko
@@ -301,20 +315,20 @@ default_theme=light
 
 ---
 
-## 11. Prism v0.9.10 의 지금 차이 → 맞추는 순서
+## 11. Prism 지금 상태 (v0.23.1) — 맞춘 것 · 다르게 정한 것
 
-| 순서 | 지금 (v0.9.10) | 맞출 모양 | 크기 |
-|---|---|---|---|
-| 1 | CSP 메타 없음 | §1 의 CSP 를 넣고, 막히는 인라인 스크립트 · `onclick` 을 파일로 옮김 | 작음 |
-| 2 | 색 · 테마 값이 Cost 와 다름 | §7 의 `themes.css` 를 그대로, `theme-init.js` 로 첫 그림 전 복원 | 작음 |
-| 3 | 레이어 `base, layout, components, theme, utils` | `base, layout, theme, grid, state` | 작음 |
-| 4 | 버전이 `PrismConfig.VERSION` · 파일 머리 주석 | `conf/app.ini` 한 곳 + 생성 도구 | 작음 |
-| 5 | 알림 · 확인 창 함수가 따로 | §4 의 `toast` · `confirm` · `choose` · `form` 모양 (`PR.UI`) | 중간 |
-| 6 | 전역 `PrismXxx` · `window.PrismXxx` 약 20개 | 전역 `PR` 하나 (`PR.Store` · `PR.Views.*` …) — 파일마다 한 줄씩, 옛 이름은 잠깐 별명으로 둠 | 중간 |
-| 7 | 화면마다 `addEventListener` (약 130곳) | `data-act` · `data-bind` + 앱 한 곳에서 받기 — 화면 하나씩 | 큼 |
-| 8 | 루트의 `js/` · `css/` · `fonts/` · `vendor/` | `static/` 아래로 (`index.html` 경로 · 시험의 `load.js` · 배포 도구 함께) | 중간 |
+| 항목 | 지금 |
+|---|---|
+| CSP · 외부 통신 | 맞춤 — `connect-src 'none'`, 인라인 스크립트 없음, file:// 실행 |
+| 폴더 | 맞춤 — `prism/static/{css,js,fonts,img}`, `manual/`, `legal/` (저장소 바깥 틀은 `prism/` · `editions/ai/` · `tools/` · `docs/`) |
+| 전역 이름 | **다르게 정함** — `Prism.*` 하나 (`PR` 아님) |
+| 버전 | **다르게 정함** — `prism/static/js/config/app-config.js` 의 `VERSION` + `tools/build.py` 가 index · README · 매뉴얼 표기를 검사 (`conf/app.ini` 아님). 사용자에게 줄 때마다 번호가 다름 |
+| 이벤트 | 일부 — 상단 · 모달은 `data-act` 중앙 위임(`GLOBAL_ACTIONS`), 화면 안은 화면 모듈의 위임 |
+| 계산 | Cost 엔진(§6A) — Prism 고유 계산은 실적 · 착지예측 · 인식 매출 · 집행 점검 · 집계뿐 |
+| 시험 | 단위 `tools/tests/unit_prism.js` · Cost 계약 `contract_cost.js` · 화면 `e2e/run_e2e.js` (기준 비교) — 빌드 전 자동 |
+| 지표 정의 | `docs/METRICS.md` · 매뉴얼 9장 (원본 `tools/metrics.json`) |
+| AI판 | `editions/ai/` — 최종 연동 환경 정리 때까지 보류 (사용자 결정) |
 
-- 한 버전에 한두 줄씩. 순서를 바꾸려면 사용자에게 물음
 - 계산 결과(금액 · MM · 이익률)가 바뀌는 변경은 따로 버전을 내고, 바뀐 숫자를 시험으로 보여 줌
 
 ---
@@ -326,7 +340,8 @@ default_theme=light
 - 브라우저 `alert` · `confirm` · `prompt` (덮어쓰기 포함)
 - 고정 색 · 인라인 `style=""` · `!important` · 이모지 아이콘
 - Pop 등 Light · Dark 이외의 테마
-- Cost 파일을 열 위치로 읽기, 숨김 시트 `State_Master` 읽기, Cost 파일 형식을 Prism 쪽에서 정하기
+- Cost 파일을 열 위치로 읽기, `State_Master` 를 Cost 엔진 없이 해석 · 고치기, Prism 에서 Cost 파일 쓰기, Cost 파일 형식을 Prism 쪽에서 정하기
+- `prism/vendor/cost/` 의 Cost 엔진 파일을 Prism 에서 고치기 (고칠 것은 Cost 에서 고치고 다시 가져옴)
 - 임시 사번(`<프로젝트ID>-I01`)을 프로젝트 사이에 같은 사람으로 묶기
 - 사용자 자료를 묻지 않고 지우기 · 덮어쓰기
 - 시험 없이 배포, 실패한 시험을 빼거나 건너뛰기

@@ -582,7 +582,12 @@
         if (amts.some(v => v === null)) return;
         const cur = hit.e.dist_mode === "by_phase" ? Array.from({ length: P }, (_, j) => pyRound(num((hit.e.phase_amounts || [])[j]), 2)) : PC.Calc.phaseAmountsOf(p, hit.det.calc_monthly || {});
         if (amts.every((v, j) => Math.abs(v - num(cur[j])) < 0.5)) return;
-        if (hit.monthsMoved) warnings.push(`${hit.e.name}: 달별 금액과 회차 금액을 모두 고쳤습니다 — 회차 금액을 씁니다.`);
+        if (hit.monthsMoved) {
+          // 회차 칸이 새 달별 금액의 회차 몫과 같으면(달별 금액을 고치고 회차 표를 그에 맞춘 파일 — 예: IOSTAR-PM Prism 시뮬레이션) 달별 금액 그대로
+          const fromMonthly = PC.Calc.phaseAmountsOf(p, hit.e.monthly || {});
+          if (amts.every((v, j) => Math.abs(v - num(fromMonthly[j])) < 1)) return;
+          warnings.push(`${hit.e.name}: 달별 금액과 회차 금액을 모두 고쳤습니다 — 회차 금액을 씁니다.`);
+        }
         hit.e.dist_mode = "by_phase"; hit.e.phase_amounts = amts;
         add("경비", "change", `${hit.e.name}: 회차별 금액 ${amts.map((v, j) => `${j + 1}회차 ${PC.won(v)}`).join(" · ")}`);
       });

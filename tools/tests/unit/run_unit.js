@@ -717,6 +717,21 @@ eq("monthRange reversed → start month only", PC.monthRange("2026-05", "2026-02
     const ds = PC.Model.sampleProject(PC.Model.defaultSettings()), td = await trip(ds);
     eq("working review: round trip has no changes, check sheet matches program, date-mode sample too",
       [same.changes.length, same.warnings.length, chk.length > 3 && chk.every(Boolean), W.plan(ds, td.data, { calc: td.c }).changes.length], [0, 0, true, 0]);
+    // v1.13.1: 달별 금액과 회차 금액을 모두 고쳐도, 회차 칸 = 새 달별 금액의 회차 몫이면 달별 금액 그대로 (경고 없음). 다르면 예전처럼 회차 금액 + 경고
+    {
+      const pe = t.data.pexp.head, eh = t.data.exp.head, row0 = t.data.exp.rows.findIndex(r => t.data.pexp.rows.some(q => q[pe["경비ID"]] === r[eh["경비ID"]]));
+      const eid = t.data.exp.rows[row0][eh["경비ID"]], pr = t.data.pexp.rows.findIndex(q => q[pe["경비ID"]] === eid);
+      const both = (match) => {
+        const dd = JSON.parse(JSON.stringify(t.data)), [m, ci] = dd.exp.months.find(([mm, cc]) => PC.num(dd.exp.rows[row0][cc]) > 0);
+        dd.exp.rows[row0][ci] = PC.num(dd.exp.rows[row0][ci]) + 1000000;
+        const monthly = {}; dd.exp.months.forEach(([mm, cc]) => { const v = PC.num(dd.exp.rows[row0][cc]); if (v) monthly[mm] = v; });
+        const amts = PC.Calc.phaseAmountsOf(p, monthly);
+        amts.forEach((v, j) => { if (pe[`${j + 1}회차`] !== undefined) dd.pexp.rows[pr][pe[`${j + 1}회차`]] = match ? v : v + 12345; });
+        const rr = W.plan(p, dd, { stamp: "S1", calc: t.c }), e = rr.next.general_expenses.concat(rr.next.custom_costs).find((x, k) => x.name === t.data.exp.rows[row0][eh["계정 · 항목"]]);
+        return [e.dist_mode, rr.warnings.filter(w => w.includes("회차 금액을 씁니다")).length, e.dist_mode === "manual" ? PC.num(e.monthly[m]) === PC.num(dd.exp.rows[row0][ci]) : true];
+      };
+      eq("working review: months and phases both edited — phase cells = split of new months keeps months (no warning); different → by_phase + warning", [both(true), both(false)], [["manual", 0, true], ["by_phase", 1, true]]);
+    }
     // v1.13.0: 분할계약 구분 (프로젝트 하나) — 사업개요 칸으로 오가고, 고치면 바뀐 내용 1건, 모르는 값은 경고
     {
       const dc = JSON.parse(JSON.stringify(t.data)); dc.info["분할계약 구분"] = "고객 분할계약";
