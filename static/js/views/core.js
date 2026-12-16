@@ -333,7 +333,7 @@
       const zero = Math.abs(v) < 0.005;
       const cls = neg ? "num phase-bal phase-neg" : zero ? "num phase-bal muted" : "num phase-bal";
       const txt = isMm ? (zero ? "0.00 MM" : `${v > 0 ? "" : "-"}${mmFmt(Math.abs(v))} MM`) : (zero ? "0" : `${v < 0 ? "-" : ""}${baseAmt(Math.abs(v), p)}`);
-      return `<td class="${cls}"${neg ? ' title="전체 예산을 초과 배정했습니다"' : ""}>${txt}</td>`;
+      return `<td class="${cls}"${neg ? ' title="전체 예산을 초과 배정했습니다"' : ""}>${amtPct(txt)}</td>`;
     };
 
     const chipsHtml = phases.length ? `<div class="phase-chips">
@@ -396,11 +396,11 @@
       const gBal = PC.pyRound(g.amount - gSum, 2);
       const mainRow = `<tr${rowAttr}>
         <td class="l">${chev}<b>${esc(g.label)}</b>${cntTag}</td>
-        <td class="num col-base"><b>${baseAmt(g.amount, p)}</b></td>
+        <td class="num col-base">${amtPct(`<b>${baseAmt(g.amount, p)}</b>`)}</td>
         
         ${visIdx.map(i => {
           const v = num((((pmPhases[i] || {}).comp || {})[g.key] || {}).amount);
-          return `<td class="num">${v ? baseAmt(v, p) : '<span class="muted">0</span>'}</td>`;
+          return `<td class="num">${amtPct(v ? baseAmt(v, p) : '<span class="muted">0</span>')}</td>`;
         }).join("")}
       ${balCell(gBal, false)}</tr>`;
       const childRows = isOpen ? g.items.map(it => {
@@ -408,11 +408,11 @@
         const itBal = PC.pyRound(it.amount - itSum, 2);
         return `<tr class="ci">
           <td class="l">${esc(it.name)}</td>
-          <td class="num col-base">${baseAmt(it.amount, p)}</td>
+          <td class="num col-base">${amtPct(baseAmt(it.amount, p))}</td>
           
           ${visIdx.map(i => {
             const v = num(((((pmPhases[i] || {}).comp || {})[g.key] || {}).items || {})[it.name]);
-            return `<td class="num">${v ? baseAmt(v, p) : '<span class="muted">0</span>'}</td>`;
+            return `<td class="num">${amtPct(v ? baseAmt(v, p) : '<span class="muted">0</span>')}</td>`;
           }).join("")}
         ${balCell(itBal, false)}</tr>`;
       }).join("") : "";
@@ -420,25 +420,25 @@
     }).join("");
 
     const topSummaryRows = `
-      <tr class="em"><td class="l"><b>총 원가</b></td><td class="num col-base">${amtPct(`<b>${baseAmt(s.total_cost, p)}</b>`)}</td>${visIdx.map(i => `<td class="num"><b>${baseAmt((c.phases[i] || {}).cost || 0, p)}</b></td>`).join("")}${balCell(costBal, false)}</tr>
+      <tr class="em"><td class="l"><b>총 원가</b></td><td class="num col-base">${amtPct(`<b>${baseAmt(s.total_cost, p)}</b>`)}</td>${visIdx.map(i => `<td class="num">${amtPct(`<b>${baseAmt((c.phases[i] || {}).cost || 0, p)}</b>`)}</td>`).join("")}${balCell(costBal, false)}</tr>
       <tr class="profit-row"><td class="l"><b>예상 이익 · 이익률</b></td><td class="num col-base">${amtPct(baseAmt(s.profit, p), s.revenue > 0 ? `(${s.margin_rate.toFixed(1)}%)` : "-", s.revenue > 0 ? (s.hurdle_met ? "ok" : "bad") : "")}</td>${visIdx.map(i => {
         const x = c.phases[i] || { profit: 0, margin_rate: 0, revenue: 0 };
         const pCls = x.revenue > 0 && s.hurdle_rate > 0 ? (x.hurdle_met ? "ok" : "bad") : "";
         return `<td class="num">${amtPct(baseAmt(x.profit, p), x.revenue > 0 ? `(${x.margin_rate.toFixed(1)}%)` : "-", pCls)}</td>`;
       }).join("")}${balCell(profBal, false)}</tr>
-      <tr><td class="l">목표 허들률 (${s.hurdle_rate.toFixed(1)}%)</td><td class="num col-base">${s.revenue > 0 && s.hurdle_rate > 0 ? `<span class="tag ${s.hurdle_met ? "ok" : "bad"}">${s.hurdle_met ? "달성" : "미달"}</span>` : "-"}</td><td class="num phase-bal muted">-</td>${visIdx.map(i => {
+      <tr><td class="l">목표 허들률 (${s.hurdle_rate.toFixed(1)}%)</td><td class="num col-base">${amtPct(s.revenue > 0 && s.hurdle_rate > 0 ? `<span class="tag ${s.hurdle_met ? "ok" : "bad"}">${s.hurdle_met ? "달성" : "미달"}</span>` : "-")}</td>${visIdx.map(i => {
         const x = c.phases[i] || { margin_rate: 0, revenue: 0 };
-        return `<td class="num">${x.revenue > 0 && s.hurdle_rate > 0 ? `<span class="tag ${x.margin_rate >= s.hurdle_rate ? "ok" : "bad"}">${x.margin_rate >= s.hurdle_rate ? "달성" : "미달"}</span>` : '<span class="muted">-</span>'}</td>`;
-      }).join("")}</tr>
-      <tr><td class="l">허들 대비 차이</td><td class="num col-base ${s.revenue > 0 ? (s.hurdle_met ? "up-good" : "up-bad") : "muted"}"><b>${s.revenue > 0 ? `${s.hurdle_gap >= 0 ? "+" : ""}${s.hurdle_gap.toFixed(1)}%p` : "-"}</b></td><td class="num phase-bal muted">-</td>${visIdx.map(i => {
+        return `<td class="num">${amtPct(x.revenue > 0 && s.hurdle_rate > 0 ? `<span class="tag ${x.margin_rate >= s.hurdle_rate ? "ok" : "bad"}">${x.margin_rate >= s.hurdle_rate ? "달성" : "미달"}</span>` : '<span class="muted">-</span>')}</td>`;
+      }).join("")}<td class="num phase-bal muted">${amtPct("-")}</td></tr>
+      <tr><td class="l">허들 대비 차이</td><td class="num col-base ${s.revenue > 0 ? (s.hurdle_met ? "up-good" : "up-bad") : "muted"}">${amtPct(`<b>${s.revenue > 0 ? `${s.hurdle_gap >= 0 ? "+" : ""}${s.hurdle_gap.toFixed(1)}%p` : "-"}</b>`)}</td>${visIdx.map(i => {
         const x = c.phases[i] || { margin_rate: 0, revenue: 0 };
         const g = num(x.hurdle_gap);
-        return `<td class="num ${x.revenue > 0 ? (g >= 0 ? "up-good" : "up-bad") : "muted"}">${x.revenue > 0 ? `${g >= 0 ? "+" : ""}${g.toFixed(1)}%p` : "-"}</td>`;
-      }).join("")}</tr>
+        return `<td class="num ${x.revenue > 0 ? (g >= 0 ? "up-good" : "up-bad") : "muted"}">${amtPct(x.revenue > 0 ? `${g >= 0 ? "+" : ""}${g.toFixed(1)}%p` : "-")}</td>`;
+      }).join("")}<td class="num phase-bal muted">${amtPct("-")}</td></tr>
       <tr class="sec-divider"><td colspan="${visIdx.length + 3}">원가 세부 내역</td></tr>`;
     const staffFootRows = `
       <tr class="sec-divider"><td colspan="${visIdx.length + 3}">인력 구성 (공수 MM)</td></tr>
-      <tr class="em"><td class="l"><b>총 투입</b></td><td class="num col-base"><b>${mmFmt(pm.total_mm || 0)} MM</b></td>${visIdx.map(i => `<td class="num"><b>${mmFmt((pmPhases[i] || {}).total_mm || 0)} MM</b></td>`).join("")}${balCell(mmBal, true)}</tr>`;
+      <tr class="em"><td class="l"><b>총 투입</b></td><td class="num col-base">${amtPct(`<b>${mmFmt(pm.total_mm || 0)} MM</b>`)}</td>${visIdx.map(i => `<td class="num">${amtPct(`<b>${mmFmt((pmPhases[i] || {}).total_mm || 0)} MM</b>`)}</td>`).join("")}${balCell(mmBal, true)}</tr>`;
     const periodSummary = c.months.length ? `${c.months[0].slice(2).replace("-", ".")}~${c.months[c.months.length - 1].slice(2).replace("-", ".")} (${c.months.length}개월)` : "-";
     const matrixHtml = phases.length
       ? `<div class="tbl-wrap"><table class="phase-matrix"><thead><tr>

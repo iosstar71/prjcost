@@ -29,8 +29,8 @@
     ["작성일", "출력한 날 YYYY.MM.DD"], ["최종작성일", "프로젝트를 마지막으로 저장한 날 YYYY.MM.DD"],
     // 원가상세 · 5Tier (12개월 초과 시 월13 … 월N 자동 확장)
     ["월1 … 월N", "달 머리글 (예: 26.01) — 기간 밖은 빈칸, 12개월 초과 시 자동 확장"],
-    ["내부인력.이름", "반복 줄: 성명 · 역할 · 영역 · 시스템 · 부서 · 직급 · 제안직무 · 제안등급 · 단가 · 최초단가 · 1차변경단가 · 1차변경월 · 2차변경단가 · 2차변경월 · 변경단가 · 변경월 · MM최초 · MM1차변경 · MM2차변경 · MM변경 · 총MM · 투입원가 · 보정원가 · 최종원가 · 평균단가 · 금액 · M1 … MN(MM)"],
-    ["외주인력.이름", "반복 줄: 성명 · 역할 · 영역 · 시스템 · 부서 · 업체 · 기술등급 · 제안직무 · 제안등급 · 단가 · 최초단가 · 1차변경단가 · 1차변경월 · 2차변경단가 · 2차변경월 · 변경단가 · 변경월 · MM최초 · MM1차변경 · MM2차변경 · MM변경 · 총MM · 투입원가 · 보정원가 · 최종원가 · 평균단가 · 금액 · M1 … MN(MM)"],
+    ["내부인력.이름", "반복 줄: 성명 · 인비례(Y/N) · 역할 · 영역 · 시스템 · 부서 · 직급 · 제안직무 · 제안등급 · 단가 · 최초단가 · 1차변경단가 · 1차변경월 · 2차변경단가 · 2차변경월 · 변경단가 · 변경월 · MM최초 · MM1차변경 · MM2차변경 · MM변경 · 총MM · 투입원가 · 보정원가 · 최종원가 · 평균단가 · 금액 · M1 … MN(MM)"],
+    ["외주인력.이름", "반복 줄: 성명 · 인비례(Y/N) · 역할 · 영역 · 시스템 · 부서 · 업체 · 기술등급 · 제안직무 · 제안등급 · 단가 · 최초단가 · 1차변경단가 · 1차변경월 · 2차변경단가 · 2차변경월 · 변경단가 · 변경월 · MM최초 · MM1차변경 · MM2차변경 · MM변경 · 총MM · 투입원가 · 보정원가 · 최종원가 · 평균단가 · 금액 · M1 … MN(MM)"],
     ["경비항목.이름", "반복 줄: 구분 · 항목 · 설명(기준정보 계정 설명) · 방식 · 기준금액 · 금액 · M1 … MN(금액)"],
     ["내부합계.이름 · 외주합계.이름 · 인건비합계.이름", "인원수 · 총MM · 표시MM · 금액 · M1 … MN(MM) · C1 … CN(인건비) — 내부 · 전체 금액은 OT비용 포함"],
     ["재료비항목.이름", "반복 줄: 구분 · 내용 · 금액"],
@@ -121,6 +121,7 @@
         보정원가: r.total_cost, 최종원가: r.total_cost, 금액: r.total_cost,
         평균단가: r.avg_rate !== undefined ? r.avg_rate : (r.total_mm > 0 ? pyRound(r.total_cost / r.total_mm, 0) : ""),
         근무지: r.site || "",
+        인비례: (kind === "internal" ? !!r.overhead_eligible : r.overhead_eligible !== false) ? "Y" : "N",   // 인비례 대상: 내부는 체크한 사람, 외주는 끄지 않은 사람 (calc 와 같음)
         _formulaFixed: formulaFixed, _formulaStep: formulaStep, _isFx: isFx, _hasAdj: hasAdj
       }, rs, kind === "internal" ? { 직급: r.grade || "", 기술등급: r.tech_grade || "" } : { 업체: r.vendor || "", 기술등급: r.grade || "" }, perMonth(m => r.calc[m].mm || ""));
     };
@@ -140,12 +141,15 @@
     // 계정 설명: 기준정보(마스터)의 경비 계정 설명 — 같은 구분의 같은 이름, 없으면 이름만 같은 계정
     const accs = (project.settings || {}).expense_accounts || [];
     const descOf = (name, cat) => { const n = String(name || "").trim(), a = accs.find(x => x.account === n && x.category === cat) || accs.find(x => x.account === n); return (a && a.desc) || ""; };
+    // 인비례 경비 칸 수식 = ROUND(기준금액 × SUMIF(인비례 열 "Y", MM 열), 0) — 수식 값이 프로그램 값과 같을 때만 수식 (fill)
+    const ovhMm = rows => pyRound(rows.reduce((a, x) => a + (x.인비례 === "Y" ? num(x.총MM) : 0), 0), 2);
     const exp = [
       ...d.general_expenses.map(e => ({ 구분: "일반경비", 항목: e.name || "", 설명: descOf(e.name, "general"), 방식: MODE[e.dist_mode] || "", 기준금액: (e.dist_mode === "pct_revenue" || e.dist_mode === "pct_cost") ? `${num(e.rate_input)}%` : e.dist_mode === "fill_all" ? num(e.unit_input) : e.dist_mode === "manual" ? "" : num(e.total_input), 금액: e.total_cost, m: e.calc_monthly })),
-      ...(d.mm_overheads || []).map(o => ({ 구분: o.category === "mm_internal" ? "인비례(내부)" : "인비례(외주)", 항목: o.account, 설명: descOf(o.account, o.category), 방식: "MM × 기준금액", 기준금액: o.unit_amount, 금액: o.total_cost, m: o.calc_monthly })),
+      ...(d.mm_overheads || []).map(o => ({ 구분: o.category === "mm_internal" ? "인비례(내부)" : "인비례(외주)", 항목: o.account, 설명: descOf(o.account, o.category), 방식: "MM × 기준금액", 기준금액: o.unit_amount, 금액: o.total_cost, m: o.calc_monthly,
+        _ovh: o.category === "mm_internal" ? "in" : "ex", _ovhFx: fxOn && !!o.currency && o.currency !== baseCur, _ovhMm: ovhMm(o.category === "mm_internal" ? out.내부인력 : out.외주인력) })),
       ...d.custom_costs.map(e => ({ 구분: "기타경비", 항목: e.name || "", 설명: descOf(e.name, "custom"), 방식: MODE[e.dist_mode] || "", 기준금액: (e.dist_mode === "pct_revenue" || e.dist_mode === "pct_cost") ? `${num(e.rate_input)}%` : e.dist_mode === "fill_all" ? num(e.unit_input) : e.dist_mode === "manual" ? "" : num(e.total_input), 금액: e.total_cost, m: e.calc_monthly }))
     ];
-    out.경비항목 = exp.map(e => Object.assign({ 구분: e.구분, 항목: e.항목, 설명: e.설명, 방식: e.방식, 기준금액: e.기준금액, 금액: e.금액 }, perMonth(m => num(e.m[m]))));
+    out.경비항목 = exp.map(e => Object.assign({ 구분: e.구분, 항목: e.항목, 설명: e.설명, 방식: e.방식, 기준금액: e.기준금액, 금액: e.금액 }, e._ovh ? { _ovh: e._ovh, _ovhFx: e._ovhFx, _ovhMm: e._ovhMm } : {}, perMonth(m => num(e.m[m]))));
     const expM = m => sum(exp, e => e.m[m]);
     out.경비합계 = Object.assign({ 금액: sum(exp, e => e.금액) }, perMonth(expM));
     const monthCost = m => pyRound(sum(d.internal_labor, r => r.calc[m].cost) + num(ot[m]) + sum(d.external_labor, r => r.calc[m].cost) + num((d.material_monthly || {})[m]) + expM(m), 2);
@@ -187,7 +191,8 @@
       }).filter(x => x.총MM);
       const inn = staff(d.internal_labor, out.__in), ext = staff(d.external_labor, out.__ex);
       const mats = (d.materials || []).map(r => ({ 구분: r.category || "", 내용: r.content || "", 금액: amt(r) })).filter(x => x.금액);
-      const exps = expRows.map((r, k) => Object.assign({}, exp[k], { 금액: amt(r) })).filter(x => x.금액);
+      const yMm = rows => R2(rows.reduce((a, x) => a + (x.인비례 === "Y" ? num(x.총MM) : 0), 0));
+      const exps = expRows.map((r, k) => Object.assign({}, exp[k], { 금액: amt(r) }, exp[k]._ovh ? { _ovhMm: yMm(exp[k]._ovh === "in" ? inn : ext) } : {})).filter(x => x.금액);
       const ot = R2(over(m => (d.ot_monthly || {})[m]));
       const sum = (rows, k) => R2(rows.reduce((a, x) => a + num(x[k]), 0));
       return { ph, inn, ext, mats, exps, ot, changed: inn.concat(ext).some(x => x._changes), 내부인건비: R2(sum(inn, "보정원가") + ot), 외주인건비: sum(ext, "보정원가"), 재료비: sum(mats, "금액"), 경비: sum(exps, "금액"), 내부공수: sum(inn, "총MM"), 외주공수: sum(ext, "총MM") };
@@ -605,7 +610,8 @@
       return v === null || v === undefined ? "" : v;
     };
     // 칸 하나 채우기 (수식 칸은 칸 참조만 옮김; 보정원가 칸은 일반 행이면 좌측 투입원가 수식 참조)
-    const fillCell = (cXml, list, item, moveF) => {
+    let lay = null;   // 지금 채우는 시트의 인비례 수식 자리 (layoutOf)
+    const fillCell = (cXml, list, item, moveF, tRow) => {
       const tag = /^<c\b[^>]*?\/?>/.exec(cXml)[0];
       if (/<f\b/.test(cXml)) return moveF ? cXml.replace(/(<f\b[^>]*>)([\s\S]*?)(<\/f>)/, (m, a, f, z) => a + X.xmlEsc(moveF(X.xmlUnesc(f))) + z) : cXml;
       const type = (/\st="([^"]*)"/.exec(tag) || [])[1];
@@ -619,7 +625,7 @@
         if (refM) {
           const prevCol = colName(colNo(refM[1]) - 1), row = refM[2];
           if (!item) return `${head}><f>${prevCol}${row}</f></c>`;
-          const expVal = prevCol === "W" ? item._formulaStep : item._formulaFixed;
+          const expVal = lay && lay.step ? item._formulaStep : item._formulaFixed;
           if (!item._isFx && !item._hasAdj && Math.abs(expVal - num(v)) < 0.005) {
             return `${head}><f>${prevCol}${row}</f></c>`;
           }
@@ -627,10 +633,36 @@
         if (typeof v === "number" && Number.isFinite(v)) return `${head}><v>${v}</v></c>`;
         return `${head}/>`;
       }
+      // 인비례 경비 금액: 기준금액 × 인비례 대상(Y) 사람의 MM — 내부 계정은 내부 표, 외주 계정은 외주 표. 외화 계정 · 인비례 열이 없는 양식 · 값이 다르면 프로그램 값
+      if (only && item && item._ovh && moveF && tRow && lay && lay.base && /^(경비항목|회차경비항목(_\d+)?)\.금액$/.test(only[1])) {
+        const tb = lay[item._ovh], v = resolve(only[1], list, item);
+        if (tb && !item._ovhFx && typeof v === "number" && Math.abs(Math.round(num(item.기준금액) * num(item._ovhMm)) - v) < 0.5) {
+          const f = `ROUND(${lay.base}${tRow}*SUMIF(${tb.col}${tb.row}:${tb.col}${tb.row},"Y",${tb.mm}${tb.row}:${tb.mm}${tb.row}),0)`;
+          return `${head}><f>${X.xmlEsc(moveF(f))}</f></c>`;
+        }
+      }
       const v = only ? resolve(only[1], list, item) : t.replace(PH, (m, k) => asText(resolve(k, list, item)));
       if (v === "" || v === null || v === undefined) return `${head}/>`;
       if (typeof v === "number" && Number.isFinite(v)) return `${head}><v>${v}</v></c>`;
       return `${head} t="inlineStr"><is><t xml:space="preserve">${X.xmlEsc(v)}</t></is></c>`;
+    };
+    // 시트의 인비례 수식 자리 (양식 좌표): 인비례 열 · MM 열(총MM 칸, 단가변경 양식은 「통합 MM」 열) · 반복 줄 — 내부 · 외주 표마다, 경비 기준금액 열
+    const layoutOf = xml => {
+      const cells = [];
+      (xml.match(CELL) || []).forEach(cXml => {
+        const tag = /^<c\b[^>]*?\/?>/.exec(cXml)[0], ref = /\br="([A-Z]+)(\d+)"/.exec(tag), t = cellText(cXml, (/\st="([^"]*)"/.exec(tag) || [])[1], shared);
+        if (ref && t) cells.push({ col: ref[1], row: Number(ref[2]), t: t.trim() });
+      });
+      const step = cells.some(c => c.t === "통합 MM"), sumCol = (cells.find(c => c.t === "통합 MM") || {}).col;
+      const table = kind => {
+        const c = cells.find(x => new RegExp(`^\\{\\{\\s*(회차)?${kind}(_\\d+)?\\.인비례\\s*\\}\\}$`).test(x.t));
+        if (!c) return null;
+        const mmCell = cells.find(x => x.row === c.row && /\.총MM\s*\}\}$/.test(x.t));
+        const mm = mmCell ? mmCell.col : step ? sumCol : null;
+        return mm ? { col: c.col, row: c.row, mm } : null;
+      };
+      const b = cells.find(x => /^\{\{\s*(회차)?경비항목(_\d+)?\.기준금액\s*\}\}$/.test(x.t));
+      return { step, in: table("내부인력"), ex: table("외주인력"), base: b ? b.col : null };
     };
     // 이 줄이 반복 줄인가: {{목록.이름}} 의 목록이 배열인 자리표시가 있으면 그 목록 이름
     const repeatList = rowXml => {
@@ -695,6 +727,7 @@
       const sname = nameOf(n), grow = growOf[sname];
       quiet = sname === CHECK_SHEET;
       let xml = unshare(text(n));
+      lay = layoutOf(xml);
       // 첫 번째 시트(사업개요)만 선택 상태로 강제
       xml = xml.replace(/\s+tabSelected="[01]"/g, "");
       if (firstSheetFile && n.toLowerCase() === firstSheetFile) {
@@ -711,9 +744,9 @@
       const newRow = newRowOf(grow);
       xml = xml.replace(/<sheetData>([\s\S]*?)<\/sheetData>/, (m, body) => `<sheetData>${body.replace(ROW, rowXml => {
         const r = rowNo(rowXml), list = repeatList(rowXml);
-        if (!list) return renumber(rowXml, newRow(r)).replace(CELL, c => fillCell(c, null, null, f => shiftFormula(f, sname, r, 0, growOf)));
+        if (!list) return renumber(rowXml, newRow(r)).replace(CELL, c => fillCell(c, null, null, f => shiftFormula(f, sname, r, 0, growOf), r));
         const items = vals[list].length ? vals[list] : [null];   // 항목이 없으면 빈 줄 하나 (양식의 테두리는 남김)
-        return items.map((it, j) => renumber(rowXml, newRow(r) + j).replace(CELL, c => fillCell(c, list, it, f => shiftFormula(f, sname, r, j, growOf)))).join("");
+        return items.map((it, j) => renumber(rowXml, newRow(r) + j).replace(CELL, c => fillCell(c, list, it, f => shiftFormula(f, sname, r, j, growOf), r))).join("");
       })}</sheetData>`);
       const csh = colShiftOf[sname];
       const shiftRef = ref => ref.replace(/(\$?)([A-Z]+)(\$?)(\d+)/g, (m, ca, col, ra, row) => {

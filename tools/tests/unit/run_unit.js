@@ -234,8 +234,16 @@ eq("monthRange reversed → start month only", PC.monthRange("2026-05", "2026-02
   eq("template fill: empty values reported", filled.empty.includes("결재2"), true);
   // 원가상세: 사람마다 한 줄(반복), OT비용은 프로젝트 전체 한 줄, 소계 · 인원수 · 근무지 · 내부 기술등급
   const dsh = fwb.sheet("원가상세").rows, cellAt = (sh, r, c) => (sh[r - 1] || [])[c - 1];
-  eq("detail sheet: one row per person, project OT row, subtotals with head count, external row shifted", [cellAt(dsh, 5, 8), cellAt(dsh, 6, 8), cellAt(dsh, 5, 7), cellAt(dsh, 5, 10), cellAt(dsh, 7, 5), cellAt(dsh, 8, 8), cellAt(dsh, 8, 13), cellAt(dsh, 11, 8), cellAt(dsh, 11, 11), cellAt(dsh, 13, 8)],
+  eq("detail sheet: one row per person, project OT row, subtotals with head count, external row shifted", [cellAt(dsh, 5, 8), cellAt(dsh, 6, 8), cellAt(dsh, 5, 7), cellAt(dsh, 5, 11), cellAt(dsh, 7, 5), cellAt(dsh, 8, 8), cellAt(dsh, 8, 14), cellAt(dsh, 11, 8), cellAt(dsh, 11, 12), cellAt(dsh, 13, 8)],
     ["김철수", "이민지", "본사", "특급", "OT비용", 2, 10.5, "외주개발1", "개발", 3]);
+  // v1.13.2: 성명 오른쪽 「인비례」(Y/N) 열 — 경비의 인비례 금액 = ROUND(기준금액 × SUMIF(인비례 "Y", MM), 0), 대상(Y) 공수만 (복리후생비 300,000 × 6MM, 내부 전체 10.5MM 아님)
+  {
+    const dxml = new TextDecoder().decode((await X.unzip(await filled.blob.arrayBuffer()))[Object.keys(await X.unzip(await filled.blob.arrayBuffer())).find(k => k.endsWith("/sheet2.xml"))]);
+    const ovh = [...dxml.matchAll(/<c r="(Q\d+)"[^>]*><f>([^<]*SUMIF\(I[^<]*)<\/f><v>([\d.]+)<\/v>/g)].map(m => [X.xmlUnesc(m[2]), Number(m[3])]);
+    eq("detail sheet: 인비례 column Y/N per person, overhead expense = base amount × MM of Y people (formula)",
+      [cellAt(dsh, 5, 9), cellAt(dsh, 6, 9), cellAt(dsh, 11, 9), ovh.length, ovh[0] && ovh[0][1], ovh[0] && /^ROUND\(E\d+\*SUMIF\(I5:I6,"Y",N5:N6\),0\)$/.test(ovh[0][0]), filled.check.failed.length],
+      ["Y", "N", "Y", tc.details.mm_overheads.filter(o => !o.currency || o.currency === "KRW").length, 1800000, true, 0]);
+  }
   const t5 = fwb.sheet("인력투입계획 점검(5Tier)").rows;
   eq("5Tier sheet: 자사 ○ for internal rows, BP ○ for external, totals by month", [cellAt(t5, 5, 23), cellAt(t5, 6, 23), cellAt(t5, 7, 24), cellAt(t5, 7, 23), cellAt(t5, 8, 7), cellAt(t5, 8, 9)], ["○", "○", "○", "", 14.5, 3]);
   const odd = await X.read(Buffer.from(await (await T.fill(X.build([{ name: "S", rows: [["{{없는값}}", "합계 {{매출액}}원"]] }]), tv)).blob.arrayBuffer()));
@@ -355,8 +363,8 @@ eq("monthRange reversed → start month only", PC.monthRange("2026-05", "2026-02
   const fOf = (xml, ref) => X.xmlUnesc((new RegExp(`<c r="${ref}"[^>]*><f>([^<]*)</f>`).exec(xml) || [])[1] || "");
   const s1 = sx("sheet1.xml"), s2 = sx("sheet2.xml"), s3 = sx("sheet4.xml");   // sheet3 = 선투자 (분할계약 회차 시트 양식)
   eq("template formulas: ranges grow with rows, cells below and other-sheet refs move, row formulas per copy",
-    [fOf(s2, "P11"), fOf(s2, "O11"), fOf(s2, "H11"), fOf(s2, "O9"), fOf(s2, "P17"), fOf(s2, "P18"), fOf(s1, "D13"), fOf(s1, "D14"), fOf(s1, "D17"), fOf(s3, "G7"), fOf(s3, "G12"), fOf(s3, "H13")],
-    ["SUM(P5:P10)", "SUM(O5:O9)", 'COUNTIF(M5:M9,">0")', "ROUND(M9*N9,0)", "SUM(P14:P16)", "P11+P17", "원가상세!P11", "원가상세!P17", 'SUMIF(원가상세!D28:D31,"AI예비비",원가상세!P28:P31)', "SUM(H7:S7)", "SUM(H12:S12)", "SUM(H5:H12)"]);
+    [fOf(s2, "Q11"), fOf(s2, "P11"), fOf(s2, "H11"), fOf(s2, "P9"), fOf(s2, "Q17"), fOf(s2, "Q18"), fOf(s1, "D13"), fOf(s1, "D14"), fOf(s1, "D17"), fOf(s3, "G7"), fOf(s3, "G12"), fOf(s3, "H13")],
+    ["SUM(Q5:Q10)", "SUM(P5:P9)", 'COUNTIF(N5:N9,">0")', "ROUND(N9*O9,0)", "SUM(Q14:Q16)", "Q11+Q17", "원가상세!Q11", "원가상세!Q17", 'SUMIF(원가상세!D28:D31,"AI예비비",원가상세!Q28:Q31)', "SUM(H7:S7)", "SUM(H12:S12)", "SUM(H5:H12)"]);
   // 분할계약 회차 시트: 양식의 「선투자」 → 회차마다 「선투자 1차」 … (요약표 = 전기간 · 1차 ~ 이번 회차 · 잔액, 이번 회차 열 배경), 회차가 없으면 시트를 뺌
   for (const tplName of ["Offline사업검토서_단가고정.xlsx", "Offline사업검토서_단가변경.xlsx"]) {
     const phP = PC.Model.sampleProject(PC.Model.defaultSettings()), phC = PC.Calc.calculateProjectCost(phP, phP.settings), pv = T.values(phP, phC, {});
@@ -375,7 +383,7 @@ eq("monthRange reversed → start month only", PC.monthRange("2026-05", "2026-02
     const cNames = sheetNames(await X.unzip(await (await T.fill(fs.readFileSync(path.join(load.ROOT, "data", "templates", tplName)), T.values(pc, PC.Calc.calculateProjectCost(pc, pc.settings), {}))).blob.arrayBuffer()));
     eq(`phase sheets (${tplName.includes("고정") ? "fixed" : "changing"} rates): customer contract → 분할계약 n차`, [cNames.filter(n => /^(선투자|분할계약) /.test(n))], [["분할계약 1차", "분할계약 2차", "분할계약 3차"]]);
     // 단가변경 양식: 회차 기간 안에 단가가 바뀌면(샘플 1차 — 3월 1차 변경) 원가상세처럼 최초 · 1차 · 2차 변경 열, 아니면 단순 열 / 회차 단계별 MM 합 = 전기간 단계별 MM
-    const ph1 = td(Object.keys(phZ).find(n => n.endsWith("/phase_1.xml"))), splitOf = xml => /<f>M\d+\+N\d+\+O\d+<\/f>/.test(xml);
+    const ph1 = td(Object.keys(phZ).find(n => n.endsWith("/phase_1.xml"))), splitOf = xml => /<f>N\d+\+O\d+\+P\d+<\/f>/.test(xml);
     const stepSum = key => phC.phases.reduce((a, x, i) => a + (pv[`회차내부인력_${i + 1}`] || []).reduce((t, r) => t + PC.num(r[key]), 0), 0);
     const stepAll = key => (pv.내부인력 || []).reduce((t, r) => t + PC.num(r[key]), 0);
     eq(`phase sheets (${tplName.includes("고정") ? "fixed" : "changing"} rates): split rate columns only for a phase with a rate change, step MM add up to the full period`,
@@ -387,7 +395,7 @@ eq("monthRange reversed → start month only", PC.monthRange("2026-05", "2026-02
   eq("template: formula cells carry the computed value (for viewers that do not recalc)", /<c r="D19"[^>]*><f>[^<]*<\/f><v>([\d.]+)<\/v>/.exec(s1)[1], String(PC.Calc.calculateProjectCost(fbig, fbig.settings).summary.total_cost));
   // 양식 수식이 틀리면 검증에서 잡힘 (내부 소계가 OT 줄을 빠뜨림)
   const tfiles = await X.unzip(tf), tname = Object.keys(tfiles).find(k => k.endsWith("/sheet2.xml"));
-  tfiles[tname] = new TextEncoder().encode(new TextDecoder().decode(tfiles[tname]).replace("<f>SUM(P5:P6)</f>", "<f>SUM(P5:P5)</f>"));
+  tfiles[tname] = new TextEncoder().encode(new TextDecoder().decode(tfiles[tname]).replace("<f>SUM(Q5:Q6)</f>", "<f>SUM(Q5:Q5)</f>"));
   const wr = await T.fill(await (await X.zip(Object.keys(tfiles).map(n => ({ name: n, data: tfiles[n] })))).arrayBuffer(), T.values(fbig, PC.Calc.calculateProjectCost(fbig, fbig.settings), {}));
   eq("template check: a subtotal that misses the OT row is reported", wr.check.failed.map(x => x.name).slice(0, 2), ["사업개요 노무비", "사업개요 원가 합계"]);
   // 사용자 매뉴얼: 머리줄 링크 · 그림 파일이 모두 있는지
@@ -409,7 +417,7 @@ eq("monthRange reversed → start month only", PC.monthRange("2026-05", "2026-02
   const cvf = await T.fill(fs.readFileSync(path.join(load.ROOT, "data", "templates", "Offline사업검토서_단가변경.xlsx")), T.values(cv, PC.Calc.calculateProjectCost(cv, cv.settings), {}));
   const cvb = await X.read(Buffer.from(await cvf.blob.arrayBuffer())), cd = cvb.sheet("원가상세").rows;
   eq("단가변경 template: name, MM at first / change 1 / change 2 rate, total MM, three rates with months, site in G, corrected cost in X, all checks pass",
-    [cellAt(cd, 5, 8), cellAt(cd, 5, 13), cellAt(cd, 5, 14), cellAt(cd, 5, 15), cellAt(cd, 5, 16), cellAt(cd, 5, 17), cellAt(cd, 5, 18), cellAt(cd, 5, 19), cellAt(cd, 5, 20), cellAt(cd, 5, 21), cellAt(cd, 5, 7), cellAt(cd, 5, 24), cvf.check.failed.length, cvf.check.items.length],
+    [cellAt(cd, 5, 8), cellAt(cd, 5, 14), cellAt(cd, 5, 15), cellAt(cd, 5, 16), cellAt(cd, 5, 17), cellAt(cd, 5, 18), cellAt(cd, 5, 19), cellAt(cd, 5, 20), cellAt(cd, 5, 21), cellAt(cd, 5, 22), cellAt(cd, 5, 7), cellAt(cd, 5, 25), cvf.check.failed.length, cvf.check.items.length],
     ["김철수", 2, 2, 2, 6, 8500000, 8800000, "26.03", 9000000, "26.05", "본사", 52600000, 0, 40]);
   eq("rate change: none when the rate stays (first rate, all MM at it)", (() => { const r = PC.Calc.rateChange({ calc: { a: { mm: 1, rate: 5 }, b: { mm: 2, rate: 5 } } }, ["a", "b"]); return [r.first, r.changed, r.mmFirst, r.mmChanged]; })(), [5, null, 3, 0]);
   // 통합용 시트: 원가 월별 합 = 총 원가, 인력 월별 MM 합 = 내부 + 외주 MM, 기준정보 · 부서 손익, 다시 읽어도 State_Master 그대로

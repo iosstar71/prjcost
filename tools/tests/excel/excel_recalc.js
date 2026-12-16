@@ -52,6 +52,12 @@ function cases() {
     p.external_labor = []; p.general_expenses = []; p.custom_costs = [];
     out.push(["no-external-no-expense", p]);
   }
+  {   // v1.13.2 인비례 수식: 대상(Y)이 아닌 사람이 섞임 — 내부 2명 · 외주 1명 끔 (경비 칸 = 기준금액 × 대상 공수, 회차 시트도)
+    const p = base();
+    p.internal_labor[1].overhead_eligible = false; p.internal_labor[3].overhead_eligible = false;
+    p.external_labor[1].overhead_eligible = false;
+    out.push(["overhead-not-all", p]);
+  }
   {   // 아무도 없음
     const p = base();
     p.internal_labor = []; p.external_labor = []; p.general_expenses = []; p.custom_costs = []; p.contract_revenue = 0;
